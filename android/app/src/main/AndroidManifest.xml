@@ -34,10 +34,10 @@
 
         </activity>
 
-        <!-- flutter_web_auth_2 CallbackActivity for OAuth callbacks -->
+        <!-- OAuth callback receiver for flutter_web_auth_2 (see OAuthCallbackActivity) -->
         <!-- Uses private-use URI scheme per atproto spec (RFC 8252) -->
         <activity
-            android:name="com.linusu.flutter_web_auth_2.CallbackActivity"
+            android:name=".OAuthCallbackActivity"
             android:taskAffinity=""
             android:exported="true">
             <intent-filter>
