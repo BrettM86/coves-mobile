@@ -14,6 +14,7 @@ import 'package:coves_flutter/services/post_change_broadcast.dart';
 import 'package:coves_flutter/services/profile_cache.dart';
 import 'package:coves_flutter/services/viewer_state_hydrator.dart';
 import 'package:coves_flutter/services/vote_service.dart';
+import 'package:coves_flutter/widgets/squish_on_press.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -251,6 +252,29 @@ void main() {
       );
       await tester.pump();
     }
+
+    testWidgets('every bottom-nav item squishes on press', (tester) async {
+      await pumpShell(tester);
+      for (final label in [
+        'Home',
+        'Communities',
+        'Create',
+        'Notifications',
+        'Me',
+      ]) {
+        expect(
+          find.descendant(
+            of: find.byWidgetPredicate(
+              (widget) =>
+                  widget is Semantics && widget.properties.label == label,
+            ),
+            matching: find.byType(SquishOnPress),
+          ),
+          findsOneWidget,
+          reason: label,
+        );
+      }
+    });
 
     testWidgets('Home tab: back pops normally (exits the shell)', (
       tester,

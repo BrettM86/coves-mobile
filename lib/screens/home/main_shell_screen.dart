@@ -11,6 +11,7 @@ import '../../providers/unread_notification_count_provider.dart';
 import '../../utils/responsive_utils.dart';
 import '../../widgets/bluesky_profile_import_dialog.dart';
 import '../../widgets/icons/app_icons.dart';
+import '../../widgets/squish_on_press.dart';
 import 'communities_screen.dart';
 import 'create_post_screen.dart';
 import 'feed_screen.dart';
@@ -336,11 +337,13 @@ class _MainShellScreenState extends State<MainShellScreen> {
         label: index == 3 ? _notificationLabel(unreadCount) : label,
         button: true,
         selected: isSelected,
-        child: InkWell(
-          onTap: () => _onItemTapped(index),
-          splashColor: Colors.transparent,
-          highlightColor: Colors.transparent,
-          child: Center(child: icon),
+        child: SquishOnPress(
+          child: InkWell(
+            onTap: () => _onItemTapped(index),
+            splashColor: Colors.transparent,
+            highlightColor: Colors.transparent,
+            child: Center(child: icon),
+          ),
         ),
       ),
     );
