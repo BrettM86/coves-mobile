@@ -25,13 +25,12 @@ class SessionChangedDuringLoadException implements Exception {
 /// Shared cursor pagination state machine.
 ///
 /// Owns the items/cursor/loading/error state every paginated surface needs,
-/// with the guards that used to be re-implemented (inconsistently) per
-/// screen:
+/// with consistent concurrency and error guards:
 ///
 /// - **refresh supersedes**: a [refresh] always starts a fetch and takes
-///   over, whatever is in flight. Dropping it (the old single-flight rule)
-///   left the previous sort's — or previous profile's — content on screen
-///   under the new label whenever the user switched during the first load.
+///   over, whatever is in flight. Dropping it would leave the previous sort's
+///   or profile's content on screen under the new label when switching during
+///   the first load.
 /// - **loadMore is single flight**: a second [loadMore] while one is in
 ///   flight, or while the first page is loading, is ignored.
 /// - **generation counter**: pages from a superseded request are discarded

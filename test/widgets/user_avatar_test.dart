@@ -10,23 +10,23 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-/// UserAvatar contract (PRD_DEFAULT_AVATARS §4.5, D12, D13).
+/// UserAvatar contract.
 ///
 /// A Coves user avatar takes the user's DID. With no usable real avatar it
 /// draws the DID's default: a circle in the DID's tint with the default
 /// picture on top, and the tinted circle alone while that picture is loading
 /// or after it fails. An empty DID draws a plain Mist circle. Setting
-/// `fallbackColor` (the Bluesky cards, D12) keeps the initial-on-colour
+/// `fallbackColor` (used by Bluesky cards) keeps the initial-on-colour
 /// fallback and never asks for the default picture.
 
-/// §4.2 vector: picture 15 `ocean-wave`, tint 5 Seafoam.
+/// Known test vector: picture 15 `ocean-wave`, tint 5 Seafoam.
 const _vectorDid = 'did:plc:ewvi7nxzyoun6zhxrhs64oiz';
 const _seafoam = 0xFFD5E6E3;
 
 /// Host tests run under EnvironmentConfig.test (apiUrl http://127.0.0.1:1).
 const _defaultUrl = 'http://127.0.0.1:1/img/default-avatars/v1/ocean-wave.webp';
 
-/// D13: the plain circle drawn for an empty DID.
+/// Plain circle colour drawn for an empty DID.
 const _mist = 0xFFDCE0EA;
 
 /// BlueskyColors.avatarFallback.

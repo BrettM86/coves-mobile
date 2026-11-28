@@ -1,10 +1,8 @@
 // Shared mockito mocks for widget tests.
 //
-// Widget tests previously imported generated mocks from
-// test/providers/comments_provider_test.mocks.dart, coupling them to another
-// test file's codegen. This helper owns the @GenerateMocks annotation for the
-// interfaces shared across widget tests; import `test_mocks.mocks.dart`
-// (re-exported here) instead of reaching into test/providers.
+// Owns the @GenerateMocks annotation for interfaces shared across widget tests
+// so widget tests import `test_mocks.mocks.dart` (re-exported here) instead of
+// coupling to another test file's generated mocks.
 //
 // Regenerate with:
 //   dart run build_runner build --delete-conflicting-outputs

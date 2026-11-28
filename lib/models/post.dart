@@ -262,32 +262,21 @@ class PostView {
   /// Effective server moderation state; null when the server sent none.
   final ModerationView? moderation;
 
-  /// The post title.
-  ///
-  /// This is a convenience getter for backwards compatibility after the
-  /// refactor to use nested [PostRecord]. Previously title was a top-level
-  /// field; now it lives inside [record].
+  /// Convenience getter for the post title from [record].
   ///
   /// Returns null when [record] is null (e.g., for deleted posts) or when
   /// the post has no title.
   String? get title => record?.title;
 
-  /// The post text content.
-  ///
-  /// This is a convenience getter for backwards compatibility after the
-  /// refactor to use nested [PostRecord]. Previously content was a top-level
-  /// field; now it lives inside [record].
+  /// Convenience getter for the post text content from [record].
   ///
   /// Returns empty string when [record] is null (e.g., for deleted posts).
   /// Check [isDeleted] to distinguish between deleted posts and posts that
   /// genuinely have no content.
   String get text => record?.content ?? '';
 
-  /// Rich text facets for the post content (links, mentions, hashtags).
-  ///
-  /// This is a convenience getter for backwards compatibility after the
-  /// refactor to use nested [PostRecord]. Previously facets were a top-level
-  /// field; now they live inside [record].
+  /// Rich text facets for the post content (links, mentions, hashtags) from
+  /// [record].
   ///
   /// Returns null when [record] is null or when the post has no facets.
   List<RichTextFacet>? get facets => record?.facets;

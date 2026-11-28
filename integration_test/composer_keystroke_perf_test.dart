@@ -1,6 +1,6 @@
 // Profile-mode keystroke cost of the formatting composer on a 10,000
-// character draft with 200 ranges (docs/PRD_COMPOSER_FORMATTING.md,
-// Performance: buildTextSpan plus the block painter under 4 ms). Retype
+// character draft with 200 ranges (target: buildTextSpan plus the block
+// painter under 4 ms). Retype
 // keystrokes carry a composing region, as Gboard's do, so the composing
 // series times the provisional remap; deletes commit and form the committed
 // series.
@@ -31,8 +31,8 @@ import '../test/widgets/composer/perf_fixture.dart';
 const _warmUpEdits = 20;
 const _measuredEdits = 200;
 
-/// The pass criterion (open product question 17-a): the slowest measured
-/// keystroke stays under this many milliseconds.
+/// Pass criterion: the slowest measured keystroke stays under this many
+/// milliseconds.
 const _maxBudgetMs = 4.0;
 
 void main() {

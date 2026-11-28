@@ -11,12 +11,10 @@ import '../test_helpers/default_avatar_expectations.dart';
 /// Regression tests for [ProfileHeader] geometry and the [ProfileDetails]
 /// joined date.
 ///
-/// The header previously drifted across devices because its height was
-/// hardcoded while its content started below a SafeArea whose top inset
-/// varies per device. These tests pin the relationship between the
-/// status-bar inset and where the banner, avatar, and identity block land,
-/// at insets spanning a plain phone (0), a notch (44), and a Dynamic
-/// Island (59).
+/// Pins the relationship between the status-bar inset and where the banner,
+/// avatar, and identity block land across plain phones (0), notches (44), and
+/// Dynamic Island (59), ensuring header geometry adapts to SafeArea top insets
+/// rather than drifting.
 ///
 /// The file also checks that [ProfileDetails] shows the Joined month in the
 /// device's local time.

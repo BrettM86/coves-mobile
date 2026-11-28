@@ -7,7 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'formatting_toolbar_test_helpers.dart';
 
-/// The eight toolbar buttons' semantic labels, in PRD order.
+/// Semantic labels of the eight toolbar buttons, in display order.
 const buttonLabels = [
   'Bold',
   'Italic',

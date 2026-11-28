@@ -149,10 +149,9 @@ class _ProfileViewState extends State<_ProfileView> {
   /// Keep loading while the active tab's content does not fill the
   /// viewport.
   ///
-  /// [PaginationScrollListener] only fires on scroll events. The build-phase
-  /// trigger this screen used to have covered the short-first-page case by
-  /// accident; this covers it on purpose, after layout instead of during
-  /// it. Scheduled from build, at most one callback outstanding.
+  /// [PaginationScrollListener] only fires on scroll events, so a short first
+  /// page would never trigger loading more. This runs after layout instead of
+  /// during build, with at most one callback outstanding.
   void _scheduleViewportFillCheck({
     required bool isLoading,
     required bool isLoadingMore,

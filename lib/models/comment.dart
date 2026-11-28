@@ -344,22 +344,15 @@ class CommentView {
   /// removals attributed to moderation sources.
   final DateTime? deletedAt;
 
-  /// The comment text content.
-  ///
-  /// This is a convenience getter for backwards compatibility after the
-  /// refactor to use nested [CommentRecord]. Previously content was a
-  /// top-level field; now it lives inside [record].
+  /// Convenience getter for the comment text content from [record].
   ///
   /// Returns empty string when [record] is null (e.g., for deleted comments).
   /// Check [isDeleted] to distinguish between deleted comments and comments
   /// that genuinely have no content.
   String get content => record?.content ?? '';
 
-  /// Rich text facets for the comment content (links, mentions, hashtags).
-  ///
-  /// This is a convenience getter for backwards compatibility after the
-  /// refactor to use nested [CommentRecord]. Previously facets were a
-  /// top-level field; now they live inside [record].
+  /// Rich text facets for the comment content (links, mentions, hashtags) from
+  /// [record].
   ///
   /// Returns null when [record] is null or when the comment has no facets.
   List<RichTextFacet>? get contentFacets => record?.facets;

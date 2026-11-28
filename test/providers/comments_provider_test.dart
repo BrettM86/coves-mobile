@@ -569,15 +569,12 @@ void main() {
           ),
         ).called(1);
       });
-
-      // Note: "should not load more if no post loaded" test removed
-      // Providers now always have a post URI at construction time
     });
 
     group('load-more error guard', () {
-      // Regression: the post detail scroll trigger calls loadMoreComments on
-      // every near-bottom scroll tick. A failing page used to be retried
-      // back to back during an outage because nothing stopped the trigger.
+      // The post detail scroll trigger calls loadMoreComments on every
+      // near-bottom scroll tick; once a page fails, subsequent ticks must not
+      // retry back to back until the user explicitly retries.
       late int firstPageCalls;
       late int nextPageCalls;
       late bool failNextPage;

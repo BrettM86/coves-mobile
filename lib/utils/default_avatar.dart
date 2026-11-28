@@ -7,7 +7,7 @@ import 'package:flutter/painting.dart';
 import '../config/environment_config.dart';
 import '../constants/default_avatars.dart';
 
-/// Default avatar assignment for a user DID (PRD_DEFAULT_AVATARS §4.2).
+/// Default avatar assignment for a user DID.
 ///
 /// `digest = SHA-256(UTF-8 DID)`, with the DID exactly as the API returned
 /// it (no normalisation). The picture index is the big-endian uint32 of
@@ -34,7 +34,7 @@ class DefaultAvatar {
 
   Color get tint => defaultAvatarTints[tintIndex];
 
-  /// The picture's URL on the AppView (§4.4).
+  /// The picture's URL on the AppView.
   String get url =>
       '${EnvironmentConfig.current.apiUrl}/img/default-avatars/v1/$slug.webp';
 

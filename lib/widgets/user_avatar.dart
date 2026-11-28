@@ -13,11 +13,11 @@ import '../utils/image_decode_size.dart';
 /// The user-side counterpart to `CommunityAvatar`. Always circular.
 /// - Loads the real avatar from [avatarUrl] via [CachedNetworkImage].
 /// - With no [avatarUrl], an empty one, or a failed load, draws the user's
-///   default avatar (PRD_DEFAULT_AVATARS §4.5): a circle in the tint chosen
-///   from [did] with the default picture on top. While that picture loads,
-///   or if it fails, the tinted circle shows alone.
-/// - An empty [did] draws a plain Mist circle with no picture (D13).
-/// - Setting [fallbackColor] (the Bluesky embed cards, D12) keeps the
+///   default avatar: a circle in the tint chosen from [did] with the default
+///   picture on top. While that picture loads, or if it fails, the tinted
+///   circle shows alone.
+/// - An empty [did] draws a plain Mist circle with no picture.
+/// - Setting [fallbackColor] (used by Bluesky embed cards) keeps the
 ///   initial-on-colour fallback instead and never draws the default.
 ///
 /// Clipping deliberately uses a [ClipRRect] of radius `size / 2` rather than
@@ -45,8 +45,8 @@ class UserAvatar extends StatelessWidget {
   /// Display name or handle, used for the Bluesky-mode fallback initial.
   final String name;
 
-  /// The user's DID, used to pick the default avatar (PRD_DEFAULT_AVATARS
-  /// §4.2). Empty draws a plain Mist circle.
+  /// The user's DID, used to pick the default avatar. Empty draws a plain Mist
+  /// circle.
   final String did;
 
   /// Width and height of the avatar.

@@ -2,12 +2,11 @@ import 'package:coves_flutter/constants/default_avatars.dart';
 import 'package:coves_flutter/utils/default_avatar.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-/// Default avatar assignment (PRD_DEFAULT_AVATARS §4.1, §4.2).
+/// Default avatar assignment from a user DID.
 ///
-/// Every expected value here is a literal. All but one come from the PRD;
-/// the upper-case vector (no normalisation) is not in the PRD. None of them
-/// is computed with the production code, and none is compared against
-/// another client's output.
+/// Every expected value here is a literal, never computed with production code
+/// and never compared against another client's output. Includes an upper-case
+/// DID vector to pin that DIDs are hashed without case normalisation.
 void main() {
   String hexPrefix(List<int> bytes, int length) => bytes
       .take(length)

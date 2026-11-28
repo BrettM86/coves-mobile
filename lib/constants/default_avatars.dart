@@ -2,9 +2,9 @@ import 'package:flutter/painting.dart';
 
 /// v1 default-avatar picture pool, in assignment order.
 ///
-/// Source of truth: PRD_DEFAULT_AVATARS §4.1 and the AppView's embedded
-/// `/img/default-avatars/v1/` files in the coves backend. Frozen (D5):
-/// changing or reordering it moves most users to a different picture.
+/// Source of truth: the AppView's embedded `/img/default-avatars/v1/` files in
+/// the coves backend. Frozen: changing or reordering this list moves most users
+/// to a different picture.
 const List<String> defaultAvatarSlugs = <String>[
   'anchor',
   'beach-bucket-and-spade',
@@ -47,8 +47,8 @@ const List<String> defaultAvatarSlugs = <String>[
   'whale',
 ];
 
-/// v1 default-avatar tint palette, in assignment order (PRD_DEFAULT_AVATARS
-/// §4.1, approved in D10). Used in both light and dark themes.
+/// v1 default-avatar tint palette, in assignment order. Used in both light and
+/// dark themes.
 const List<Color> defaultAvatarTints = <Color>[
   Color(0xFFF3D9C7), // Peach
   Color(0xFFD8E8D4), // Sage
@@ -60,5 +60,5 @@ const List<Color> defaultAvatarTints = <Color>[
   Color(0xFFDCE0EA), // Mist
 ];
 
-/// Plain circle colour for an empty DID (PRD_DEFAULT_AVATARS D13, Mist).
+/// Plain circle colour for an empty DID (Mist).
 const Color defaultAvatarEmptyDidColor = Color(0xFFDCE0EA);

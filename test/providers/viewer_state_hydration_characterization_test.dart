@@ -1,15 +1,13 @@
-// Characterization net for the viewer-state hydration the provider-layer
-// sites perform today (sites 1, 3, 4 and 5 of the eight).
+// Characterization tests for viewer-state hydration across the provider-layer
+// call sites.
 //
-// These tests exist to survive the extraction of that logic into a shared
-// hydrator, so they assert ONLY through the public surfaces the refactor
-// keeps: VoteProvider.isLiked / getVoteState / getAdjustedScore and
-// CommunitySubscriptionProvider.isSubscribed. No private helper is named.
+// Asserts only through public surfaces (VoteProvider.isLiked / getVoteState /
+// getAdjustedScore and CommunitySubscriptionProvider.isSubscribed) rather than
+// private helpers.
 //
-// The sites are deliberately NOT interchangeable. Where two of them treat
-// the same input differently that difference is pinned on purpose - see the
-// "divergence" comments. A test here failing after the refactor means a
-// behaviour changed, not that the test is stale.
+// The call sites are deliberately not interchangeable: where two treat the
+// same input differently, that difference is pinned on purpose (see the
+// "divergence" comments). A failure here indicates a behaviour change.
 //
 // Follows the existing vote-regression files: a real VoteProvider (the
 // routing under test lives there) with a hand-rolled VoteService fake, plus

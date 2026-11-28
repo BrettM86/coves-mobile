@@ -7,7 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http_mock_adapter/http_mock_adapter.dart';
 
-/// Tests for CovesApiService.uploadImage (PRD_IMAGES_MOBILE §3.1).
+/// Tests for CovesApiService.uploadImage.
 ///
 /// The Dio is the production one from [createCovesDio], so the shared 30 s
 /// receive timeout and the JSON default content type are real. Requests go

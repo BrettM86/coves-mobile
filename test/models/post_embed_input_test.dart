@@ -2,7 +2,7 @@ import 'package:coves_flutter/models/post.dart';
 import 'package:coves_flutter/models/post_embed_input.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-/// buildPostEmbed for every row of the PRD_IMAGES_MOBILE §3.4 table.
+/// buildPostEmbed across all combinations of images and optional external link.
 void main() {
   group('buildPostEmbed', () {
     // Blob refs as uploadImage returns them, including a key the client

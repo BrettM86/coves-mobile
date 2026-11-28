@@ -30,16 +30,9 @@ class PDSDiscoveryService {
   /// ```
   Future<String> discoverPDS(String handle) async {
     try {
-      // Step 1: Resolve handle to DID
       final did = await _resolveHandle(handle);
-
-      // Step 2: Fetch DID document
       final didDoc = await _fetchDIDDocument(did);
-
-      // Step 3: Extract PDS endpoint
-      final pdsUrl = _extractPDSEndpoint(didDoc);
-
-      return pdsUrl;
+      return _extractPDSEndpoint(didDoc);
     } catch (e) {
       throw Exception('Failed to discover PDS for $handle: $e');
     }

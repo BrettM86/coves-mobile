@@ -6,8 +6,8 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../test_helpers/image_fixtures.dart';
 
-/// checkPostImage reads the format and dimensions from the bytes alone
-/// (PRD_IMAGES_MOBILE §3.2): no file name or extension is involved.
+/// checkPostImage reads the format and dimensions from the bytes alone; no
+/// file name or extension is involved.
 void main() {
   const formatMessage = 'Use a JPEG, PNG, WebP or GIF image.';
 

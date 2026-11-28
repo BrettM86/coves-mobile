@@ -1,8 +1,7 @@
 // Device-tier check that a removed post's images show "Image removed".
 //
-// Requires the real local stack (coves dfc8d0be or later) and a local admin
-// account. On Android, configure adb reverse through `make mobile-setup` in
-// coves.
+// Requires the real local stack and a local admin account. On Android,
+// configure adb reverse through `make mobile-setup` in coves.
 //
 // Manual steps around the run:
 // 1. In the dev app on the local stack, open a post with images and note its
@@ -17,7 +16,7 @@
 // must come back 404. Two things are recorded separately by the device
 // checker, not by this test: the refetched post shows the moderation
 // tombstone, and an already-cached copy may keep showing in the app until
-// its next fetch fails (PRD §5.4).
+// its next fetch fails.
 import 'package:coves_flutter/config/environment_config.dart';
 import 'package:coves_flutter/constants/app_theme.dart';
 import 'package:coves_flutter/models/post.dart';

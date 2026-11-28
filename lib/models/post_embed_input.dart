@@ -138,9 +138,9 @@ class ImagesWithAttachmentInput implements PostEmbedInput {
   };
 }
 
-/// The embed for a post with [images] and an optional link [external]
-/// (PRD_IMAGES_MOBILE §3.4): none, `embed.external`, `embed.images`, or
-/// `embed.imagesWithAttachment` with the link as its attachment.
+/// The embed for a post with [images] and an optional link [external]: none,
+/// `embed.external`, `embed.images`, or `embed.imagesWithAttachment` with the
+/// link as its attachment.
 PostEmbedInput? buildPostEmbed({
   List<EmbedImageInput> images = const [],
   ExternalEmbedInput? external,
