@@ -386,8 +386,12 @@ class _MediaImage extends StatelessWidget {
     return rendered;
   }
 
+  /// A fullsize [url] shows the thumb while it downloads: the thumb is
+  /// almost always cached from the feed, so the detail view opens on the
+  /// picture instead of a blank fill. The thumb itself shows the fill.
   Widget _networkImage(BuildContext context, String url) {
     final cacheManager = ImageCacheScope.of(context);
+    final blank = MediaFill(iconColor: fill.iconColor, iconSize: fill.iconSize);
     return CachedNetworkImage(
       cacheManager: cacheManager,
       imageUrl: url,
@@ -396,8 +400,18 @@ class _MediaImage extends StatelessWidget {
       // Disable fade animation to prevent scroll jitter
       fadeInDuration: Duration.zero,
       fadeOutDuration: Duration.zero,
-      placeholder: (context, url) =>
-          MediaFill(iconColor: fill.iconColor, iconSize: fill.iconSize),
+      placeholder: (context, _) => url == image.thumb
+          ? blank
+          : CachedNetworkImage(
+              cacheManager: cacheManager,
+              imageUrl: image.thumb,
+              width: double.infinity,
+              fit: fit,
+              fadeInDuration: Duration.zero,
+              fadeOutDuration: Duration.zero,
+              placeholder: (context, _) => blank,
+              errorWidget: (context, _, _) => blank,
+            ),
       errorWidget: (context, url, error) => ImageLoadError(
         url: url,
         error: error,

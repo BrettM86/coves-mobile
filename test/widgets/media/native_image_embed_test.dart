@@ -95,6 +95,73 @@ void main() {
     expect(rendered.fit, BoxFit.contain);
   });
 
+  testWidgets('a fullsize image shows the cached thumb while it loads; the '
+      'feed thumb shows a blank fill', (tester) async {
+    const image = EmbedImage(
+      thumb: 'https://cdn.test/thumb.jpg',
+      fullsize: 'https://cdn.test/full.jpg',
+    );
+    final rows = <({String name, Widget widget, String url, String? held})>[
+      (
+        name: 'feed thumb',
+        widget: const NativeImageThumb(images: [image], keyPrefix: 'post'),
+        url: 'https://cdn.test/thumb.jpg',
+        held: null,
+      ),
+      (
+        name: 'detail thumb, fullsize',
+        widget: const NativeImageThumb(
+          images: [image],
+          keyPrefix: 'post',
+          source: MediaImageSource.fullsize,
+        ),
+        url: 'https://cdn.test/full.jpg',
+        held: 'https://cdn.test/thumb.jpg',
+      ),
+      (
+        name: 'detail gallery',
+        widget: NativeImageGallery(
+          images: const [image],
+          keyPrefix: 'detail',
+          onOpen: (_) {},
+        ),
+        url: 'https://cdn.test/full.jpg',
+        held: 'https://cdn.test/thumb.jpg',
+      ),
+    ];
+
+    for (final row in rows) {
+      await tester.pumpWidget(wrap(row.widget));
+      // Outer first: a fix nests the thumb image inside its placeholder.
+      final finder = find.byType(CachedNetworkImage).first;
+      final outer = tester.widget<CachedNetworkImage>(finder);
+      expect(outer.imageUrl, row.url, reason: row.name);
+
+      final placeholder = outer.placeholder!(
+        tester.element(finder),
+        outer.imageUrl,
+      );
+      await tester.pumpWidget(wrap(placeholder));
+      final inner = find.byType(CachedNetworkImage);
+      if (row.held == null) {
+        expect(inner, findsNothing, reason: row.name);
+      } else {
+        expect(inner, findsOneWidget, reason: '${row.name}: placeholder');
+        expect(
+          tester.widget<CachedNetworkImage>(inner).imageUrl,
+          row.held,
+          reason: row.name,
+        );
+        // Same fit as the fullsize, so the swap doesn't jump.
+        expect(
+          tester.widget<CachedNetworkImage>(inner).fit,
+          BoxFit.contain,
+          reason: row.name,
+        );
+      }
+    }
+  });
+
   group('B1g gallery page dots', () {
     const embedKey = Key('detail-images-embed');
     const indicatorKey = Key('detail-images-page-indicator');

@@ -200,10 +200,26 @@ void main() {
     return tester.widget<AspectRatio>(finder.first).aspectRatio;
   }
 
-  List<String> imageUrlsIn(WidgetTester tester, Key blockKey) {
+  /// URLs of the outer CachedNetworkImages in [blockKey]. A
+  /// CachedNetworkImage nested inside another (a loading placeholder) is
+  /// skipped unless [includePlaceholders] is set, so by default this lists
+  /// the image the block renders.
+  List<String> imageUrlsIn(
+    WidgetTester tester,
+    Key blockKey, {
+    bool includePlaceholders = false,
+  }) {
     return tester
         .widgetList<CachedNetworkImage>(
-          inBlock(blockKey, find.byType(CachedNetworkImage)),
+          inBlock(
+            blockKey,
+            find.byElementPredicate(
+              (element) =>
+                  element.widget is CachedNetworkImage &&
+                  (includePlaceholders ||
+                      !_isInsideCachedNetworkImage(element)),
+            ),
+          ),
         )
         .map((image) => image.imageUrl)
         .toList();
@@ -895,7 +911,7 @@ void main() {
       // H4 behaviour, so assert the mounted reality rather than reaching
       // into the placeholder builder.
       expect(
-        imageUrlsIn(tester, _imageViewerKey),
+        imageUrlsIn(tester, _imageViewerKey, includePlaceholders: true),
         containsAll(<String>[_full1, _thumb1]),
         reason: 'the feed-cached thumb is what makes the viewer feel instant',
       );
@@ -1413,4 +1429,18 @@ void main() {
       expect(find.byKey(_imageViewerKey), findsNothing);
     });
   });
+}
+
+/// Whether [element] sits inside another CachedNetworkImage, as a
+/// placeholder does.
+bool _isInsideCachedNetworkImage(Element element) {
+  var nested = false;
+  element.visitAncestorElements((ancestor) {
+    if (ancestor.widget is CachedNetworkImage) {
+      nested = true;
+      return false;
+    }
+    return true;
+  });
+  return nested;
 }

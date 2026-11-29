@@ -102,9 +102,18 @@ Future<void> _pumpDetail(WidgetTester tester, FeedViewPost post) async {
 
 Finder _bodyText(String text) => find.textContaining(text, findRichText: true);
 
+/// URLs of the outer CachedNetworkImages in [scope]. A CachedNetworkImage
+/// nested inside another (a loading placeholder) is skipped.
 List<String> _imageUrlsIn(WidgetTester tester, Finder scope) => tester
     .widgetList<CachedNetworkImage>(
-      find.descendant(of: scope, matching: find.byType(CachedNetworkImage)),
+      find.descendant(
+        of: scope,
+        matching: find.byElementPredicate(
+          (element) =>
+              element.widget is CachedNetworkImage &&
+              !_isInsideCachedNetworkImage(element),
+        ),
+      ),
     )
     .map((image) => image.imageUrl)
     .toList();
@@ -424,4 +433,18 @@ void main() {
     );
     expect(find.byKey(_block0Key), findsNothing);
   });
+}
+
+/// Whether [element] sits inside another CachedNetworkImage, as a
+/// placeholder does.
+bool _isInsideCachedNetworkImage(Element element) {
+  var nested = false;
+  element.visitAncestorElements((ancestor) {
+    if (ancestor.widget is CachedNetworkImage) {
+      nested = true;
+      return false;
+    }
+    return true;
+  });
+  return nested;
 }
