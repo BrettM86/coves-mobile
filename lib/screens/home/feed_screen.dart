@@ -10,7 +10,10 @@ import '../../widgets/feed_page.dart';
 import '../../widgets/icons/app_icons.dart';
 
 /// Header layout constants
-const double _kHeaderHeight = 44;
+///
+/// The header ([kFeedHeaderHeight]) is as tall as the 48px minimum tap
+/// target, so the feed tabs and the Communities button can fill it.
+const double _kMinTapTarget = 48;
 const double _kTabUnderlineWidth = 28;
 const double _kTabUnderlineHeight = 3;
 const double _kInactiveTabOpacity = 0.5;
@@ -220,7 +223,7 @@ class FeedScreenState extends State<FeedScreen> {
     required bool isAuthenticated,
   }) {
     return Container(
-      height: _kHeaderHeight,
+      height: kFeedHeaderHeight,
       decoration: BoxDecoration(
         // Gradient fade from solid to transparent
         gradient: LinearGradient(
@@ -234,7 +237,9 @@ class FeedScreenState extends State<FeedScreen> {
           stops: const [0.0, 0.6, 1.0],
         ),
       ),
-      padding: const EdgeInsets.symmetric(horizontal: 16),
+      // The right inset is 4 less than the left so the icon centred in the
+      // 48px Communities target stays where it sat in the old 40px target.
+      padding: const EdgeInsets.only(left: 16, right: 12),
       child: Row(
         children: [
           // Feed type tabs in the center
@@ -253,9 +258,14 @@ class FeedScreenState extends State<FeedScreen> {
                 onTap: widget.onSearchTap,
                 borderRadius: BorderRadius.circular(20),
                 splashColor: AppColors.primary.withValues(alpha: 0.2),
-                child: Padding(
-                  padding: const EdgeInsets.all(8),
-                  child: AppIcon.search(color: AppColors.textPrimary),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    minWidth: _kMinTapTarget,
+                    minHeight: _kMinTapTarget,
+                  ),
+                  child: Center(
+                    child: AppIcon.search(color: AppColors.textPrimary),
+                  ),
                 ),
               ),
             ),
@@ -274,6 +284,8 @@ class FeedScreenState extends State<FeedScreen> {
         child: _buildFeedTypeTab(
           label: 'Discover',
           isActive: true,
+          // Discover is the only feed when signed out: a selected label,
+          // not a control.
           onTap: null,
         ),
       );
@@ -303,14 +315,16 @@ class FeedScreenState extends State<FeedScreen> {
     required VoidCallback? onTap,
   }) {
     return Semantics(
-      label: '$label feed${isActive ? ', selected' : ''}',
-      button: true,
+      container: true,
+      label: '$label feed',
+      button: onTap != null,
       selected: isActive,
+      onTap: onTap,
+      excludeSemantics: true,
       child: GestureDetector(
         onTap: onTap,
         behavior: HitTestBehavior.opaque,
         child: Column(
-          mainAxisSize: MainAxisSize.min,
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Text(
@@ -514,28 +528,26 @@ class _FeedTabsWithSlidingUnderline extends StatelessWidget {
     final discoverOpacity = 1.0 - pageValue;
     final forYouOpacity = pageValue;
 
-    return Stack(
-      alignment: Alignment.center,
+    // The tabs fill the header's height so each tap target is 48px tall.
+    // The sliding underline sits in the Discover column, in place of its
+    // underline spacer, so it stays directly under the labels.
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        // Tab labels row
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            _buildTabLabel(
-              label: 'Discover',
-              opacity: discoverOpacity,
-              onTap: onDiscoverTap,
-            ),
-            const SizedBox(width: _tabSpacing),
-            _buildTabLabel(
-              label: 'Subscribed',
-              opacity: forYouOpacity,
-              onTap: onForYouTap,
-            ),
-          ],
+        _buildTabLabel(
+          label: 'Discover',
+          opacity: discoverOpacity,
+          isSelected: pageValue.round() == 0,
+          onTap: onDiscoverTap,
+          underline: _buildSlidingUnderline(),
         ),
-        // Sliding underline positioned absolutely
-        Positioned(bottom: 0, child: _buildSlidingUnderline()),
+        const SizedBox(width: _tabSpacing),
+        _buildTabLabel(
+          label: 'Subscribed',
+          opacity: forYouOpacity,
+          isSelected: pageValue.round() == 1,
+          onTap: onForYouTap,
+        ),
       ],
     );
   }
@@ -543,18 +555,23 @@ class _FeedTabsWithSlidingUnderline extends StatelessWidget {
   Widget _buildTabLabel({
     required String label,
     required double opacity,
+    required bool isSelected,
     required VoidCallback onTap,
+    Widget? underline,
   }) {
     // Use consistent font weight to avoid layout jank during swipe.
     // Only opacity changes smoothly with the swipe.
     return Semantics(
+      container: true,
       label: '$label feed',
       button: true,
+      selected: isSelected,
+      onTap: onTap,
+      excludeSemantics: true,
       child: GestureDetector(
         onTap: onTap,
         behavior: HitTestBehavior.opaque,
         child: Column(
-          mainAxisSize: MainAxisSize.min,
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Text(
@@ -572,8 +589,7 @@ class _FeedTabsWithSlidingUnderline extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 2),
-            // Spacer for underline height
-            const SizedBox(height: _kTabUnderlineHeight),
+            underline ?? const SizedBox(height: _kTabUnderlineHeight),
           ],
         ),
       ),
@@ -585,19 +601,17 @@ class _FeedTabsWithSlidingUnderline extends StatelessWidget {
     // At pageValue 0, underline is centered under "Discover"
     // At pageValue 1, underline is centered under "Subscribed"
     //
-    // The offset calculation accounts for asymmetric tab widths. With the
-    // Row centered, each label's center sits half of (spacing + the other
-    // label's width) from the Row center:
+    // The underline is laid out centered under "Discover" and translated
+    // toward "Subscribed". With the Row centered, each label's center sits
+    // half of (spacing + the other label's width) from the Row center:
     // - "Discover" (~69px): center at -(24 + 91) / 2 = -58px
     // - "Subscribed" (~91px): center at +(24 + 69) / 2 = +47px
-    // Widths measured on the iOS simulator (SF, 16pt w600).
-    // We interpolate between these positions based on pageValue.
-    const discoverOffset = -58.0;
-    const forYouOffset = 47.0;
-    final offset = discoverOffset + pageValue * (forYouOffset - discoverOffset);
+    // Widths measured on the iOS simulator (SF, 16pt w600), so the centers
+    // are 105px apart. We interpolate based on pageValue.
+    const discoverToForYou = 47.0 - -58.0;
 
     return Transform.translate(
-      offset: Offset(offset, 0),
+      offset: Offset(pageValue * discoverToForYou, 0),
       child: Container(
         width: _kTabUnderlineWidth,
         height: _kTabUnderlineHeight,

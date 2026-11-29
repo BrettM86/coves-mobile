@@ -159,13 +159,16 @@ class UserAvatar extends StatelessWidget {
   Widget _buildInitial(Color color) {
     return _buildCircle(
       color,
+      // The initial is decorative: the name is announced beside it.
       child: Center(
-        child: Text(
-          name.isNotEmpty ? name[0].toUpperCase() : '?',
-          style: TextStyle(
-            fontSize: size * 0.45,
-            fontWeight: FontWeight.bold,
-            color: fallbackTextColor ?? Colors.white,
+        child: ExcludeSemantics(
+          child: Text(
+            name.isNotEmpty ? name[0].toUpperCase() : '?',
+            style: TextStyle(
+              fontSize: size * 0.45,
+              fontWeight: FontWeight.bold,
+              color: fallbackTextColor ?? Colors.white,
+            ),
           ),
         ),
       ),

@@ -726,6 +726,9 @@ class _ReplyScreenState extends State<ReplyScreen> with WidgetsBindingObserver {
             }
           },
           child: GestureDetector(
+            // Tap-to-dismiss the keyboard is a pointer convenience; a screen
+            // reader must not see a full-screen button.
+            excludeFromSemantics: true,
             onTap: () {
               // Dismiss keyboard when tapping outside
               FocusManager.instance.primaryFocus?.unfocus();
@@ -1016,9 +1019,10 @@ class _ReplyToolbarState extends State<_ReplyToolbar>
         button: true,
         label: 'Mention user',
         child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
           onTap: widget.onMentionTap,
           child: const Padding(
-            padding: EdgeInsets.all(8),
+            padding: EdgeInsets.all(12),
             child: Icon(
               Icons.alternate_email_rounded,
               size: 24,
@@ -1028,14 +1032,16 @@ class _ReplyToolbarState extends State<_ReplyToolbar>
         ),
       ),
       if (widget.onImageTap != null) ...[
-        const SizedBox(width: 4),
         Semantics(
           button: true,
           label: 'Add image',
           child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
             onTap: widget.onImageTap,
+            // 8px on the left keeps the icon where it sat after the old 4px
+            // gap and 8px padding; 16px on the right keeps the target 48 wide.
             child: const Padding(
-              padding: EdgeInsets.all(8),
+              padding: EdgeInsets.fromLTRB(8, 12, 16, 12),
               child: Icon(
                 Icons.image_outlined,
                 size: 24,
@@ -1104,12 +1110,11 @@ class _ReplyToolbarState extends State<_ReplyToolbar>
               curve: Curves.easeOut,
               margin: EdgeInsets.only(bottom: margin),
               color: AppColors.backgroundSecondary,
-              padding: const EdgeInsets.only(
-                left: 8,
-                right: 8,
-                top: 4,
-                bottom: 4,
-              ),
+              // The 48px Mention target takes the 4px of left and vertical
+              // padding that used to surround its 40px visual, and the Add
+              // image target takes the 4px gap that followed it, so the icons
+              // and the bar's height stay put.
+              padding: const EdgeInsets.only(left: 4, right: 8),
               child: child,
             );
           },

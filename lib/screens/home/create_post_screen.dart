@@ -1002,20 +1002,31 @@ class _CreatePostScreenState extends State<CreatePostScreen>
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          const Text(
-            'NSFW',
-            style: TextStyle(color: AppColors.textPrimary, fontSize: 16),
+          // The switch carries the label, so the visible text is not
+          // announced a second time.
+          const ExcludeSemantics(
+            child: Text(
+              'NSFW',
+              style: TextStyle(color: AppColors.textPrimary, fontSize: 16),
+            ),
           ),
+          // The switch is drawn at 0.8 scale. Its padding grows the switch's
+          // own tappable box (60x48 by default) to 62x62, so after scaling
+          // the tap target is still 49.6x49.6 while the track looks the same.
           Transform.scale(
             scale: 0.8,
-            child: Switch.adaptive(
-              value: _isNsfw,
-              activeTrackColor: AppColors.primary,
-              onChanged: (value) {
-                setState(() {
-                  _isNsfw = value;
-                });
-              },
+            child: Semantics(
+              label: 'NSFW',
+              child: Switch.adaptive(
+                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 7),
+                value: _isNsfw,
+                activeTrackColor: AppColors.primary,
+                onChanged: (value) {
+                  setState(() {
+                    _isNsfw = value;
+                  });
+                },
+              ),
             ),
           ),
         ],

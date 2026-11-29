@@ -925,6 +925,7 @@ class _CommentCardState extends State<CommentCard> {
             : comment.webUrl(WebLinkBuilder.current(), parentPost: parentPost);
 
         return _buildMenuAnchor(
+          inActionRow: true,
           menuChildren: [
             if (parentPost != null) ...[
               MenuItemButton(
@@ -959,7 +960,14 @@ class _CommentCardState extends State<CommentCard> {
 
   /// The "Comment options" trigger and the menu it opens with
   /// [menuChildren].
-  Widget _buildMenuAnchor({required List<Widget> menuChildren}) {
+  ///
+  /// In the action row ([inActionRow]) the trigger is a 48x48 target. The
+  /// removed placeholder's trigger sits in the author/timestamp row, so it
+  /// keeps the icon's own size and leaves that row's height alone.
+  Widget _buildMenuAnchor({
+    required List<Widget> menuChildren,
+    required bool inActionRow,
+  }) {
     return MenuAnchor(
       style: MenuStyle(
         backgroundColor: const WidgetStatePropertyAll(
@@ -980,7 +988,12 @@ class _CommentCardState extends State<CommentCard> {
           ),
           tooltip: 'Comment options',
           padding: EdgeInsets.zero,
-          constraints: const BoxConstraints(),
+          // In the action row: a 48x48 tap target with the icon kept at the
+          // row's leading edge.
+          constraints: inActionRow
+              ? const BoxConstraints(minWidth: 48, minHeight: 48)
+              : const BoxConstraints(),
+          alignment: inActionRow ? Alignment.centerLeft : Alignment.center,
           style: const ButtonStyle(
             tapTargetSize: MaterialTapTargetSize.shrinkWrap,
           ),
@@ -1023,6 +1036,7 @@ class _CommentCardState extends State<CommentCard> {
         return Padding(
           padding: const EdgeInsets.only(left: 8),
           child: _buildMenuAnchor(
+            inActionRow: false,
             menuChildren: [
               MenuItemButton(
                 onPressed: () => _restoreComment(context),

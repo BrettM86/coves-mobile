@@ -284,13 +284,17 @@ class _PostCardContent extends StatelessWidget {
               ContentOnlySelectionExclusion(
                 child: Row(
                   children: [
-                    // Community avatar (tappable for community navigation)
-                    TappableCommunity(
-                      communityDid: post.post.community.did,
-                      child: CommunityAvatar(
-                        name: post.post.community.name,
-                        avatarUrl: post.post.community.avatar,
-                        size: 24,
+                    // Community avatar (tappable for community navigation).
+                    // Hidden from screen readers: the community name link
+                    // beside it does the same thing.
+                    ExcludeSemantics(
+                      child: TappableCommunity(
+                        communityDid: post.post.community.did,
+                        child: CommunityAvatar(
+                          name: post.post.community.name,
+                          avatarUrl: post.post.community.avatar,
+                          size: 24,
+                        ),
                       ),
                     ),
                     const SizedBox(width: 8),

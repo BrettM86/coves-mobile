@@ -49,48 +49,59 @@ class _PrimaryButtonState extends State<PrimaryButton> {
     return SizedBox(
       width: MediaQuery.of(context).size.width * 0.75,
       height: 52,
-      child: GestureDetector(
-        onTapDown: (_) => setState(() => _isPressed = true),
-        onTapUp: (_) => setState(() => _isPressed = false),
-        onTapCancel: () => setState(() => _isPressed = false),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 150),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(100),
-            color: _getBackgroundColor(),
-            border: _getBorder(),
-            boxShadow: _getBoxShadow(),
-          ),
-          child: Material(
-            color: Colors.transparent,
-            child: InkWell(
-              onTap: widget.disabled ? null : widget.onPressed,
+      // One button node carrying the title. The gesture detector and ink
+      // well below would otherwise expose an unlabeled tappable wrapper and
+      // a separate text node.
+      child: Semantics(
+        container: true,
+        button: true,
+        enabled: !widget.disabled,
+        label: widget.title,
+        onTap: widget.disabled ? null : widget.onPressed,
+        excludeSemantics: true,
+        child: GestureDetector(
+          onTapDown: (_) => setState(() => _isPressed = true),
+          onTapUp: (_) => setState(() => _isPressed = false),
+          onTapCancel: () => setState(() => _isPressed = false),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 150),
+            decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(100),
-              splashFactory: NoSplash.splashFactory,
-              highlightColor: Colors.transparent,
-              child: Center(
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (widget.icon != null) ...[
-                      widget.icon!,
-                      const SizedBox(width: 10),
-                    ],
-                    Text(
-                      widget.title,
-                      style: TextStyle(
-                        fontSize: widget.variant == ButtonVariant.tertiary
-                            ? 14
-                            : 16,
-                        fontWeight: widget.variant == ButtonVariant.tertiary
-                            ? FontWeight.w600
-                            : FontWeight.w700,
-                        color: _getTextColor(),
-                        letterSpacing: 0.3,
+              color: _getBackgroundColor(),
+              border: _getBorder(),
+              boxShadow: _getBoxShadow(),
+            ),
+            child: Material(
+              color: Colors.transparent,
+              child: InkWell(
+                onTap: widget.disabled ? null : widget.onPressed,
+                borderRadius: BorderRadius.circular(100),
+                splashFactory: NoSplash.splashFactory,
+                highlightColor: Colors.transparent,
+                child: Center(
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (widget.icon != null) ...[
+                        widget.icon!,
+                        const SizedBox(width: 10),
+                      ],
+                      Text(
+                        widget.title,
+                        style: TextStyle(
+                          fontSize: widget.variant == ButtonVariant.tertiary
+                              ? 14
+                              : 16,
+                          fontWeight: widget.variant == ButtonVariant.tertiary
+                              ? FontWeight.w600
+                              : FontWeight.w700,
+                          color: _getTextColor(),
+                          letterSpacing: 0.3,
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),

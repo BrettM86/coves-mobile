@@ -149,12 +149,15 @@ class CommunityAvatar extends StatelessWidget {
       child: Center(
         child:
             fallbackIcon ??
-            Text(
-              name.isNotEmpty ? name[0].toUpperCase() : '?',
-              style: TextStyle(
-                fontSize: size * 0.45,
-                fontWeight: FontWeight.bold,
-                color: Colors.white,
+            // The initial is decorative: the name is announced beside it.
+            ExcludeSemantics(
+              child: Text(
+                name.isNotEmpty ? name[0].toUpperCase() : '?',
+                style: TextStyle(
+                  fontSize: size * 0.45,
+                  fontWeight: FontWeight.bold,
+                  color: Colors.white,
+                ),
               ),
             ),
       ),

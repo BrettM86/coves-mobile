@@ -28,6 +28,12 @@ class CommentsHeader extends StatelessWidget {
   static const _sortOptions = ['hot', 'top', 'new'];
   static const _sortLabels = ['Hot', 'Top', 'New'];
 
+  /// Display name of [sortType], as the menu lists it.
+  String _sortLabel(String sortType) {
+    final index = _sortOptions.indexOf(sortType);
+    return index == -1 ? sortType : _sortLabels[index];
+  }
+
   /// Get icon for a sort type
   IconData _getSortIcon(String sortType) {
     switch (sortType) {
@@ -77,10 +83,16 @@ class CommentsHeader extends StatelessWidget {
     }
 
     final count = commentCount;
+    final countText = count == null
+        ? 'Comments'
+        : '${DisplayUtils.formatCount(count)} '
+              '${count == 1 ? 'Comment' : 'Comments'}';
 
-    // Show comment count (when resolved) and sort dropdown
+    // Show comment count (when resolved) and sort dropdown. The sort
+    // control's 48px tall tap area replaces the header's vertical padding,
+    // so the count text sits within 2px of where the padded ~21px row put it.
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 16),
       child: Row(
         children: [
           // Comment count with dropdown
@@ -88,37 +100,45 @@ class CommentsHeader extends StatelessWidget {
             child: PopupMenuButton<String>(
               initialValue: currentSort,
               onSelected: onSortChanged,
-              offset: const Offset(0, 40),
+              // Opens where it did when the control was the padded row.
+              offset: const Offset(0, 52),
+              tooltip: 'Sort comments',
               color: AppColors.backgroundSecondary,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(12),
               ),
-              child: Row(
-                children: [
-                  Icon(
-                    _getSortIcon(currentSort),
-                    color: AppColors.textSecondary,
-                    size: 16,
+              // One button announcing the count and the current sort.
+              child: Semantics(
+                button: true,
+                label: '$countText, sorted by ${_sortLabel(currentSort)}',
+                excludeSemantics: true,
+                child: SizedBox(
+                  height: 48,
+                  child: Row(
+                    children: [
+                      Icon(
+                        _getSortIcon(currentSort),
+                        color: AppColors.textSecondary,
+                        size: 16,
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        countText,
+                        style: const TextStyle(
+                          fontSize: 15,
+                          color: AppColors.textSecondary,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      const Icon(
+                        Icons.arrow_drop_down,
+                        color: AppColors.textSecondary,
+                        size: 20,
+                      ),
+                    ],
                   ),
-                  const SizedBox(width: 6),
-                  Text(
-                    count == null
-                        ? 'Comments'
-                        : '${DisplayUtils.formatCount(count)} '
-                              '${count == 1 ? 'Comment' : 'Comments'}',
-                    style: const TextStyle(
-                      fontSize: 15,
-                      color: AppColors.textSecondary,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  const SizedBox(width: 6),
-                  const Icon(
-                    Icons.arrow_drop_down,
-                    color: AppColors.textSecondary,
-                    size: 20,
-                  ),
-                ],
+                ),
               ),
               itemBuilder: (context) => [
                 for (var i = 0; i < _sortOptions.length; i++)

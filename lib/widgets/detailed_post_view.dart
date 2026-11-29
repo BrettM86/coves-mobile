@@ -303,14 +303,16 @@ class _DetailedPostViewState extends State<DetailedPostView> {
               ),
             ),
 
-            // Dot separator
+            // Dot separator, decorative so not announced
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 6),
-              child: Text(
-                '•',
-                style: TextStyle(
-                  fontSize: 12,
-                  color: AppColors.textSecondary.withValues(alpha: 0.6),
+              child: ExcludeSemantics(
+                child: Text(
+                  '•',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: AppColors.textSecondary.withValues(alpha: 0.6),
+                  ),
                 ),
               ),
             ),

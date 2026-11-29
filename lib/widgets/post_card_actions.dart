@@ -177,13 +177,16 @@ class _PostCardActionsState extends State<PostCardActions> {
                               ),
                               if (!compactActions) ...[
                                 const SizedBox(width: 5),
-                                Text(
-                                  DisplayUtils.formatCount(count),
-                                  style: TextStyle(
-                                    color: AppColors.textPrimary.withValues(
-                                      alpha: 0.6,
+                                // The button label already says the count.
+                                ExcludeSemantics(
+                                  child: Text(
+                                    DisplayUtils.formatCount(count),
+                                    style: TextStyle(
+                                      color: AppColors.textPrimary.withValues(
+                                        alpha: 0.6,
+                                      ),
+                                      fontSize: 13,
                                     ),
-                                    fontSize: 13,
                                   ),
                                 ),
                               ],

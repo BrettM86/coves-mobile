@@ -73,40 +73,58 @@ class PostActionBar extends StatelessWidget {
           children: [
             // Comment input field
             Expanded(
-              child: GestureDetector(
-                onTap: onCommentInputTap ?? onCommentTap,
-                child: Container(
-                  height: 40,
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  decoration: const BoxDecoration(
-                    color: AppColors.backgroundSecondary,
-                    borderRadius: BorderRadius.all(Radius.circular(20)),
-                  ),
-                  child: Row(
-                    children: [
-                      LucideGlyph(
-                        LucidePaths.pencilSparkles,
-                        size: 16,
-                        color: AppColors.textPrimary.withValues(alpha: 0.5),
-                      ),
-                      const SizedBox(width: 8),
-                      // This pill is the only child the outer Row can squeeze,
-                      // so it is where a crowded action bar lands. The label
-                      // yields rather than the counts beside it: it is a hint
-                      // whose affordance the edit icon already carries, while
-                      // a truncated number would be misinformation.
-                      Flexible(
-                        child: Text(
-                          'Comment',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: AppColors.textPrimary.withValues(alpha: 0.5),
-                            fontSize: 14,
-                          ),
+              child: Semantics(
+                button: true,
+                label: 'Comment',
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: onCommentInputTap ?? onCommentTap,
+                  // The 48-tall box is the tap target around the 40-tall pill.
+                  child: SizedBox(
+                    height: 48,
+                    child: Center(
+                      child: Container(
+                        height: 40,
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        decoration: const BoxDecoration(
+                          color: AppColors.backgroundSecondary,
+                          borderRadius: BorderRadius.all(Radius.circular(20)),
+                        ),
+                        child: Row(
+                          children: [
+                            LucideGlyph(
+                              LucidePaths.pencilSparkles,
+                              size: 16,
+                              color: AppColors.textPrimary.withValues(
+                                alpha: 0.5,
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            // This pill is the only child the outer Row can
+                            // squeeze, so it is where a crowded action bar
+                            // lands. The label yields rather than the counts
+                            // beside it: it is a hint whose affordance the
+                            // edit icon already carries, while a truncated
+                            // number would be misinformation.
+                            Flexible(
+                              child: ExcludeSemantics(
+                                child: Text(
+                                  'Comment',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: AppColors.textPrimary.withValues(
+                                      alpha: 0.5,
+                                    ),
+                                    fontSize: 14,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                    ],
+                    ),
                   ),
                 ),
               ),
@@ -158,7 +176,6 @@ class PostActionBar extends StatelessWidget {
                 ),
               ),
             ),
-            const SizedBox(width: 16),
             _ActionButton(
               iconWidget: Icon(
                 isSaved ? Icons.bookmark : Icons.bookmark_border,
@@ -169,8 +186,6 @@ class PostActionBar extends StatelessWidget {
               semanticLabel: isSaved ? 'Unsave post' : 'Save post',
               onTap: onSaveTap,
             ),
-            const SizedBox(width: 16),
-
             // Comment count button
             _ActionButton(
               iconWidget: const ReplyIcon(size: 22),
@@ -188,6 +203,9 @@ class PostActionBar extends StatelessWidget {
 }
 
 /// Action button with icon and count
+///
+/// The 16px gap before the button is part of its tap target, so the target
+/// reaches 48x48 while the icons keep their spacing.
 class _ActionButton extends StatelessWidget {
   const _ActionButton({
     required this.iconWidget,
@@ -215,24 +233,35 @@ class _ActionButton extends StatelessWidget {
       button: true,
       label: semanticLabel,
       child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
         onTap: onTap,
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            IconTheme(
-              data: IconThemeData(color: effectiveColor),
-              child: iconWidget,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+          child: Padding(
+            padding: const EdgeInsets.only(left: 16),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                IconTheme(
+                  data: IconThemeData(color: effectiveColor),
+                  child: iconWidget,
+                ),
+                const SizedBox(width: 4),
+                // The label already says what the button does; the count
+                // stays visual only.
+                ExcludeSemantics(
+                  child: Text(
+                    DisplayUtils.formatCount(count),
+                    style: TextStyle(
+                      color: effectiveColor,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(width: 4),
-            Text(
-              DisplayUtils.formatCount(count),
-              style: TextStyle(
-                color: effectiveColor,
-                fontSize: 13,
-                fontWeight: FontWeight.w500,
-              ),
-            ),
-          ],
+          ),
         ),
       ),
     );

@@ -7,6 +7,10 @@ import '../providers/multi_feed_provider.dart';
 import '../utils/responsive_utils.dart';
 import 'post_card.dart';
 
+/// Height of the home feed header that floats over the feed list. The list
+/// is padded by this much so its first item starts below the header.
+const double kFeedHeaderHeight = 48;
+
 /// FeedPage widget for rendering a single feed's content
 ///
 /// Displays a feed with:
@@ -203,8 +207,8 @@ class _FeedPageState extends State<FeedPage>
         // Default platform physics (matches Thunder)
         // Android: ClampingScrollPhysics, iOS: BouncingScrollPhysics
         physics: const AlwaysScrollableScrollPhysics(),
-        // Add top padding so content isn't hidden behind transparent header
-        padding: const EdgeInsets.only(top: 44),
+        // Top padding so content isn't hidden behind the transparent header
+        padding: const EdgeInsets.only(top: kFeedHeaderHeight),
         childrenDelegate: SliverChildBuilderDelegate(
           (context, index) {
             // Footer: loading indicator, error message, or end of feed

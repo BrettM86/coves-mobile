@@ -67,9 +67,19 @@ class ShareButton extends StatelessWidget {
       child: InkWell(
         onTap: () => _handleTap(context),
         borderRadius: BorderRadius.circular(8),
-        child: Padding(
-          padding: padding,
-          child: ShareIcon(size: size, color: effectiveColor),
+        // The 48x48 floor is the minimum tap target; the icon keeps its
+        // padded position at the leading edge.
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            widthFactor: 1,
+            heightFactor: 1,
+            child: Padding(
+              padding: padding,
+              child: ShareIcon(size: size, color: effectiveColor),
+            ),
+          ),
         ),
       ),
     );

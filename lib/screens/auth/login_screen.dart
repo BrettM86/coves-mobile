@@ -351,6 +351,9 @@ class _LoginScreenState extends State<LoginScreen> {
                   Expanded(
                     child: GestureDetector(
                       behavior: HitTestBehavior.opaque,
+                      // Tap-to-dismiss the keyboard is a pointer convenience;
+                      // a screen reader must not see a full-screen button.
+                      excludeFromSemantics: true,
                       onTap: () => FocusScope.of(context).unfocus(),
                       child: SingleChildScrollView(
                         padding: const EdgeInsets.symmetric(horizontal: 24),
@@ -387,7 +390,9 @@ class _LoginScreenState extends State<LoginScreen> {
                               // Info text
                               _buildInfoText(),
 
-                              const SizedBox(height: 40),
+                              // 4px of the help link's 48px tap area
+                              // replaces spacing, so the text stays put.
+                              const SizedBox(height: 36),
 
                               // Help link
                               _buildHelpLink(),
@@ -421,6 +426,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 Icons.arrow_back_rounded,
                 color: AppColors.textSecondary,
               ),
+              tooltip: 'Back',
               onPressed: () => context.pop(),
               style: IconButton.styleFrom(
                 backgroundColor: AppColors.backgroundSecondary,
@@ -513,7 +519,7 @@ class _LoginScreenState extends State<LoginScreen> {
             'YOUR HANDLE',
             style: TextStyle(
               fontSize: 11,
-              color: AppColors.textMuted,
+              color: AppColors.textMeta,
               fontWeight: FontWeight.w700,
               letterSpacing: 1.2,
             ),
@@ -581,7 +587,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 child: Text(
                   '@',
                   style: TextStyle(
-                    color: _isFocused ? AppColors.coral : AppColors.textMuted,
+                    color: _isFocused ? AppColors.coral : AppColors.textMeta,
                     fontSize: 18,
                     fontWeight: FontWeight.w600,
                   ),
@@ -638,28 +644,33 @@ class _LoginScreenState extends State<LoginScreen> {
 
   Widget _buildHelpLink() {
     return Center(
-      child: GestureDetector(
-        onTap: _showHandleHelpDialog,
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 16),
-          child: const Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                Icons.help_outline_rounded,
-                color: AppColors.coral,
-                size: 18,
-              ),
-              SizedBox(width: 8),
-              Text(
-                'What is a handle?',
-                style: TextStyle(
+      child: Semantics(
+        button: true,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: _showHandleHelpDialog,
+          child: Container(
+            // 14px vertical padding makes the tap area 48px tall.
+            padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 16),
+            child: const Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.help_outline_rounded,
                   color: AppColors.coral,
-                  fontWeight: FontWeight.w600,
-                  fontSize: 14,
+                  size: 18,
                 ),
-              ),
-            ],
+                SizedBox(width: 8),
+                Text(
+                  'What is a handle?',
+                  style: TextStyle(
+                    color: AppColors.coral,
+                    fontWeight: FontWeight.w600,
+                    fontSize: 14,
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),

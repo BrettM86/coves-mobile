@@ -235,31 +235,46 @@ class LandingScreen extends StatelessWidget {
           },
         ),
 
-        const SizedBox(height: 24),
+        const SizedBox(height: 20),
 
-        // Explore link
-        GestureDetector(
-          onTap: () => context.go('/feed'),
-          child: Container(
-            padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 20),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(20),
-              color: AppColors.teal.withValues(alpha: 0.1),
-            ),
-            child: const Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(Icons.explore_outlined, size: 18, color: AppColors.teal),
-                SizedBox(width: 8),
-                Text(
-                  'Explore communities',
-                  style: TextStyle(
-                    fontSize: 14,
-                    color: AppColors.teal,
-                    fontWeight: FontWeight.w600,
-                  ),
+        // Explore link. The 4px transparent padding around the 40px pill
+        // makes the tap area 48px tall; the spacing above shrinks to match.
+        Semantics(
+          button: true,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => context.go('/feed'),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  vertical: 10,
+                  horizontal: 20,
                 ),
-              ],
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(20),
+                  color: AppColors.teal.withValues(alpha: 0.1),
+                ),
+                child: const Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.explore_outlined,
+                      size: 18,
+                      color: AppColors.teal,
+                    ),
+                    SizedBox(width: 8),
+                    Text(
+                      'Explore communities',
+                      style: TextStyle(
+                        fontSize: 14,
+                        color: AppColors.teal,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ),
           ),
         ),

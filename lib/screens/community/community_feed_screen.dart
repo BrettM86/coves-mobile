@@ -475,7 +475,11 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen> {
               expandedHeight: 220,
               pinned: true,
               stretch: true,
-              leading: IconButton(icon: const BackIcon(), onPressed: _goBack),
+              leading: IconButton(
+                icon: const BackIcon(),
+                tooltip: 'Back',
+                onPressed: _goBack,
+              ),
               actions: [
                 _buildSubscribeButton(),
                 if (community != null)
@@ -657,11 +661,14 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen> {
 
   /// The 56px feed header: sort chips plus a search button, which scroll away
   /// with the community header, or the search field while a search is open,
-  /// which stays pinned. Vertical padding of 8 leaves exactly 40px
-  /// of content, which is what both rows are sized to.
+  /// which stays pinned. With 4px of padding above and 3px plus the 1px
+  /// bottom border below, exactly 48px of content is left: the tap targets
+  /// fill it and the smaller visuals sit centered in it. The right padding
+  /// is 12 so the 48px trailing buttons keep their icons where the old 40px
+  /// buttons with 16px padding had them.
   Widget _buildFeedSortHeader() {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      padding: const EdgeInsets.fromLTRB(16, 4, 12, 3),
       decoration: const BoxDecoration(
         color: AppColors.background,
         border: Border(bottom: BorderSide(color: AppColors.border)),
@@ -721,8 +728,8 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen> {
             behavior: HitTestBehavior.opaque,
             onTap: _onSearchOpened,
             child: SizedBox(
-              width: 40,
-              height: 40,
+              width: 48,
+              height: 48,
               child: Center(
                 child: AppIcon.search(color: AppColors.textSecondary, size: 20),
               ),
@@ -782,7 +789,6 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen> {
             ),
           ),
         ),
-        const SizedBox(width: 4),
         Semantics(
           button: true,
           label: 'Close search',
@@ -790,9 +796,10 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen> {
             key: const ValueKey('community_feed_search_close'),
             behavior: HitTestBehavior.opaque,
             onTap: _onSearchClosed,
+            // 48 wide takes in the 4px gap that used to sit before it.
             child: const SizedBox(
-              width: 40,
-              height: 40,
+              width: 48,
+              height: 48,
               child: Icon(
                 Icons.close,
                 size: 20,
@@ -877,7 +884,11 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen> {
       backgroundColor: AppColors.background,
       foregroundColor: AppColors.textPrimary,
       title: const Text('Community'),
-      leading: IconButton(icon: const BackIcon(), onPressed: _goBack),
+      leading: IconButton(
+        icon: const BackIcon(),
+        tooltip: 'Back',
+        onPressed: _goBack,
+      ),
     );
   }
 
@@ -1496,38 +1507,60 @@ class _FeedSortChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
+    // One button node with the sort name and its selected state. The 48px
+    // tall tap area holds the smaller chip visual centered.
+    return Semantics(
+      container: true,
+      button: true,
+      selected: isSelected,
+      label: label,
       onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-        decoration: BoxDecoration(
-          color: isSelected
-              ? AppColors.teal.withValues(alpha: 0.15)
-              : Colors.transparent,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-            color: isSelected ? AppColors.teal : AppColors.border,
-          ),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              icon,
-              size: 14,
-              color: isSelected ? AppColors.teal : AppColors.textSecondary,
-            ),
-            const SizedBox(width: 4),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: isSelected ? FontWeight.w600 : FontWeight.normal,
-                color: isSelected ? AppColors.teal : AppColors.textSecondary,
+      excludeSemantics: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: SizedBox(
+          height: 48,
+          child: Center(
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 200),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              decoration: BoxDecoration(
+                color: isSelected
+                    ? AppColors.teal.withValues(alpha: 0.15)
+                    : Colors.transparent,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(
+                  color: isSelected ? AppColors.teal : AppColors.border,
+                ),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    icon,
+                    size: 14,
+                    color: isSelected
+                        ? AppColors.teal
+                        : AppColors.textSecondary,
+                  ),
+                  const SizedBox(width: 4),
+                  Text(
+                    label,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: isSelected
+                          ? FontWeight.w600
+                          : FontWeight.normal,
+                      color: isSelected
+                          ? AppColors.teal
+                          : AppColors.textSecondary,
+                    ),
+                  ),
+                ],
               ),
             ),
-          ],
+          ),
         ),
       ),
     );
@@ -1598,41 +1631,47 @@ class _FeedTimeframeChip extends StatelessWidget {
               customBorder: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(16),
               ),
-              child: Ink(
-                padding: const EdgeInsets.only(
-                  left: 12,
-                  right: 8,
-                  top: 6,
-                  bottom: 6,
-                ),
-                decoration: BoxDecoration(
-                  color: AppColors.teal.withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: AppColors.teal),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(
-                      Icons.access_time,
-                      size: 14,
-                      color: AppColors.teal,
+              // The 48px tall InkWell holds the smaller chip visual centered.
+              child: SizedBox(
+                height: 48,
+                child: Center(
+                  child: Ink(
+                    padding: const EdgeInsets.only(
+                      left: 12,
+                      right: 8,
+                      top: 6,
+                      bottom: 6,
                     ),
-                    const SizedBox(width: 4),
-                    Text(
-                      _labels[timeframe]!,
-                      style: const TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.teal,
-                      ),
+                    decoration: BoxDecoration(
+                      color: AppColors.teal.withValues(alpha: 0.15),
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: AppColors.teal),
                     ),
-                    const Icon(
-                      Icons.arrow_drop_down,
-                      size: 16,
-                      color: AppColors.teal,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(
+                          Icons.access_time,
+                          size: 14,
+                          color: AppColors.teal,
+                        ),
+                        const SizedBox(width: 4),
+                        Text(
+                          _labels[timeframe]!,
+                          style: const TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.teal,
+                          ),
+                        ),
+                        const Icon(
+                          Icons.arrow_drop_down,
+                          size: 16,
+                          color: AppColors.teal,
+                        ),
+                      ],
                     ),
-                  ],
+                  ),
                 ),
               ),
             ),
