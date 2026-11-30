@@ -9,6 +9,7 @@
 import 'package:coves_flutter/constants/app_theme.dart';
 import 'package:coves_flutter/models/post.dart';
 import 'package:coves_flutter/models/user_profile.dart';
+import 'package:coves_flutter/models/viewer_authority.dart';
 import 'package:coves_flutter/screens/home/profile_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -62,7 +63,8 @@ void main() {
       signedInHandle: myHandle,
     );
     apiService = MockCovesApiService();
-    when(apiService.getViewerAuthority()).thenAnswer((_) async => false);
+    when(apiService.getViewerAuthority())
+        .thenAnswer((_) async => const ViewerAuthority(instanceAdmin: false));
     when(apiService.getProfile(actor: myDid)).thenAnswer(
       (_) async => UserProfile(
         did: myDid,

@@ -4,6 +4,7 @@ import 'package:coves_flutter/constants/app_theme.dart';
 import 'package:coves_flutter/models/comment.dart';
 import 'package:coves_flutter/models/post.dart';
 import 'package:coves_flutter/models/post_get_result.dart';
+import 'package:coves_flutter/models/viewer_authority.dart';
 import 'package:coves_flutter/providers/auth_provider.dart';
 import 'package:coves_flutter/providers/block_provider.dart';
 import 'package:coves_flutter/providers/comments_provider.dart';
@@ -200,7 +201,8 @@ class _PostOverBaseRoute {
     // stubbing.
     provideDummy<PostGetResult>(const PostGetNotFound(_postUri));
     // The cold-load loader stamps the post with the viewer's authority.
-    when(api.getViewerAuthority()).thenAnswer((_) async => false);
+    when(api.getViewerAuthority())
+        .thenAnswer((_) async => const ViewerAuthority(instanceAdmin: false));
     when(api.getPost(any)).thenAnswer((_) async {
       // The server answers for whichever session sent the request.
       final viewerDid = auth.did;

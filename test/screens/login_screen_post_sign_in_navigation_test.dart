@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:coves_flutter/constants/app_theme.dart';
 import 'package:coves_flutter/main.dart';
 import 'package:coves_flutter/models/post_get_result.dart';
+import 'package:coves_flutter/models/viewer_authority.dart';
 import 'package:coves_flutter/providers/auth_provider.dart';
 import 'package:coves_flutter/providers/multi_feed_provider.dart';
 import 'package:coves_flutter/screens/auth/login_screen.dart';
@@ -46,7 +47,8 @@ class _LoginHarness {
     // navigation tests. Mockito cannot build a placeholder of the sealed
     // result type while stubbing.
     // The cold-load loader stamps the post with the viewer's authority.
-    when(api.getViewerAuthority()).thenAnswer((_) async => false);
+    when(api.getViewerAuthority())
+        .thenAnswer((_) async => const ViewerAuthority(instanceAdmin: false));
     when(api.getUnreadCount()).thenAnswer((_) async => 0);
     stubNoBlueskyProfileImport(api);
     provideDummy<PostGetResult>(const PostGetNotFound(_missingPostUri));

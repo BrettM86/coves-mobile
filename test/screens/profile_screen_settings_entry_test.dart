@@ -5,6 +5,7 @@ import 'package:coves_flutter/main.dart';
 import 'package:coves_flutter/models/notification_preferences.dart';
 import 'package:coves_flutter/models/post.dart';
 import 'package:coves_flutter/models/user_profile.dart';
+import 'package:coves_flutter/models/viewer_authority.dart';
 import 'package:coves_flutter/providers/auth_provider.dart';
 import 'package:coves_flutter/providers/community_guidelines_provider.dart';
 import 'package:coves_flutter/providers/display_preferences_provider.dart';
@@ -48,7 +49,8 @@ Future<GoRouter> _pumpOwnProfile(WidgetTester tester) async {
   const viewerDid = 'did:plc:viewer';
   final auth = FakeAuthProvider(signedInDid: viewerDid);
   final api = MockCovesApiService();
-  when(api.getViewerAuthority()).thenAnswer((_) async => false);
+  when(api.getViewerAuthority())
+      .thenAnswer((_) async => const ViewerAuthority(instanceAdmin: false));
   when(api.getProfile(actor: viewerDid)).thenAnswer(
     (_) async => UserProfile(did: viewerDid, handle: 'viewer.coves.social'),
   );
@@ -162,7 +164,8 @@ void main() {
     final signal = NotificationPreferencesChangeSignal();
     final pending = Completer<NotificationPreferences>();
     when(api.getNotificationPreferences()).thenAnswer((_) => pending.future);
-    when(api.getViewerAuthority()).thenAnswer((_) async => false);
+    when(api.getViewerAuthority())
+        .thenAnswer((_) async => const ViewerAuthority(instanceAdmin: false));
     final router = createRouter(auth, eula, guidelines);
     addTearDown(() {
       router.dispose();

@@ -15,6 +15,7 @@ import 'package:coves_flutter/constants/app_theme.dart';
 import 'package:coves_flutter/models/comment.dart';
 import 'package:coves_flutter/models/post.dart';
 import 'package:coves_flutter/models/user_profile.dart';
+import 'package:coves_flutter/models/viewer_authority.dart';
 import 'package:coves_flutter/providers/block_provider.dart';
 import 'package:coves_flutter/screens/home/profile_screen.dart';
 import 'package:coves_flutter/services/api_exceptions.dart';
@@ -96,7 +97,8 @@ void main() {
     authProvider = FakeAuthProvider(signedInDid: myDid);
     apiService = MockCovesApiService();
     // The screen's ViewerAuthorityProvider asks once per signed-in session.
-    when(apiService.getViewerAuthority()).thenAnswer((_) async => false);
+    when(apiService.getViewerAuthority())
+        .thenAnswer((_) async => const ViewerAuthority(instanceAdmin: false));
     profileResponses = [];
 
     when(apiService.getProfile(actor: anyNamed('actor'))).thenAnswer((_) {

@@ -4,6 +4,7 @@
 
 import 'package:coves_flutter/constants/app_theme.dart';
 import 'package:coves_flutter/models/comment.dart';
+import 'package:coves_flutter/models/viewer_authority.dart';
 import 'package:coves_flutter/providers/auth_provider.dart';
 import 'package:coves_flutter/providers/block_provider.dart';
 import 'package:coves_flutter/providers/viewer_authority_provider.dart';
@@ -49,7 +50,8 @@ void main() {
   setUp(() {
     api = MockCovesApiService();
     commentService = MockCommentService();
-    when(api.getViewerAuthority()).thenAnswer((_) async => false);
+    when(api.getViewerAuthority())
+        .thenAnswer((_) async => const ViewerAuthority(instanceAdmin: false));
     auth = FakeAuthProvider(
       signedInDid: _viewerDid,
       signedInHandle: 'viewer.coves.test',

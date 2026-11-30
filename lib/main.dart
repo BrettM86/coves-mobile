@@ -28,8 +28,10 @@ import 'providers/viewer_authority_provider.dart';
 import 'providers/vote_provider.dart';
 import 'screens/auth/login_screen.dart';
 import 'screens/community/community_feed_screen.dart';
+import 'screens/community/create_community_screen.dart';
 import 'screens/community_guidelines_screen.dart';
 import 'screens/eula_screen.dart';
+import 'screens/home/communities_admin_panel.dart';
 import 'screens/home/main_shell_screen.dart';
 import 'screens/home/post_detail_loader.dart';
 import 'screens/home/profile_screen.dart';
@@ -387,6 +389,14 @@ GoRouter createRouter(
       ),
       GoRoute(path: '/settings', builder: (_, _) => const SettingsScreen()),
       GoRoute(
+        path: '/communities/create',
+        builder: (_, _) => const CreateCommunityScreen(),
+      ),
+      GoRoute(
+        path: '/admin/communities',
+        builder: (_, _) => const CommunitiesAdminPanel(),
+      ),
+      GoRoute(
         path: '/profile/:actor',
         builder: (context, state) {
           final actor = state.pathParameters['actor']!;
@@ -512,6 +522,13 @@ GoRouter createRouter(
           print('🔄 User authenticated, redirecting to /feed');
         }
         return '/feed';
+      }
+
+      // Creating a community, and the admin tools, need an account.
+      if (!isAuthenticated &&
+          (currentPath == '/communities/create' ||
+              currentPath == '/admin/communities')) {
+        return '/login';
       }
 
       // Allow anonymous users to access /feed for browsing

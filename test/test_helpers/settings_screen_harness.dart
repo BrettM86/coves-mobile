@@ -3,6 +3,7 @@ import 'dart:ui' show Tristate;
 
 import 'package:coves_flutter/constants/app_theme.dart';
 import 'package:coves_flutter/models/notification_preferences.dart';
+import 'package:coves_flutter/models/viewer_authority.dart';
 import 'package:coves_flutter/providers/auth_provider.dart';
 import 'package:coves_flutter/providers/display_preferences_provider.dart';
 import 'package:coves_flutter/providers/notification_preferences_change_signal.dart';
@@ -32,7 +33,8 @@ class SettingsHarness {
            notificationPreferencesChangeSignal ??
            NotificationPreferencesChangeSignal(),
        auth = FakeAuthProvider(signedInDid: signedInDid) {
-    when(api.getViewerAuthority()).thenAnswer((_) async => false);
+    when(api.getViewerAuthority())
+        .thenAnswer((_) async => const ViewerAuthority(instanceAdmin: false));
   }
 
   final NotificationPreferencesChangeSignal notificationPreferencesChangeSignal;

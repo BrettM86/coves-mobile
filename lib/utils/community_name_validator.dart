@@ -50,8 +50,8 @@ abstract final class CommunityNameValidator {
   /// becomes `mycommunity`). The create request normalizes the same way, so
   /// what is sent always matches what was validated.
   ///
-  /// The empty-name branch is currently unreachable from the admin panel —
-  /// its submit button is disabled while any field is blank, and
+  /// The empty-name branch is currently unreachable from the create forms —
+  /// their submit buttons are disabled while a required field is blank, and
   /// [normalize] cannot empty a non-empty string — but it is the contract
   /// for any other caller and is kept deliberately.
   static String? validate(String rawName) {
@@ -68,6 +68,13 @@ abstract final class CommunityNameValidator {
     if (!_dnsNameRegex.hasMatch(name)) {
       return 'Name must use letters, numbers, and hyphens only '
           '(stored lowercase)';
+    }
+
+    // The backend reserves the prefix: it namespaces community handles, and
+    // clients strip one leading `c-` to show them, so `c-sharp` would
+    // display as the different community `sharp`.
+    if (name.startsWith(handlePrefix)) {
+      return 'Name cannot start with "$handlePrefix"';
     }
 
     return null;

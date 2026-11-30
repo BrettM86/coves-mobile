@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:coves_flutter/constants/app_theme.dart';
 import 'package:coves_flutter/models/comment.dart';
 import 'package:coves_flutter/models/moderation_subject_state.dart';
+import 'package:coves_flutter/models/viewer_authority.dart';
 import 'package:coves_flutter/providers/auth_provider.dart';
 import 'package:coves_flutter/providers/block_provider.dart';
 import 'package:coves_flutter/providers/comments_provider.dart';
@@ -56,7 +57,8 @@ void main() {
 
   setUp(() {
     api = MockCovesApiService();
-    when(api.getViewerAuthority()).thenAnswer((_) async => true);
+    when(api.getViewerAuthority())
+        .thenAnswer((_) async => const ViewerAuthority(instanceAdmin: true));
     auth = FakeAuthProvider(
       signedInDid: adminDid,
       signedInHandle: 'admin.coves.test',
@@ -407,8 +409,9 @@ void main() {
     (tester) async {
       const otherDid = 'did:plc:notadmin';
       // Only A is an instance admin; B's responses carry no tokens.
-      when(api.getViewerAuthority())
-          .thenAnswer((_) async => auth.did == adminDid);
+      when(api.getViewerAuthority()).thenAnswer(
+        (_) async => ViewerAuthority(instanceAdmin: auth.did == adminDid),
+      );
       answerThreadRequests(
         (parentRkey) async =>
             parentRkey == null ? page([liveSibling()]) : page(const []),

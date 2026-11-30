@@ -1,4 +1,5 @@
 import 'package:coves_flutter/models/post.dart';
+import 'package:coves_flutter/models/viewer_authority.dart';
 import 'package:coves_flutter/widgets/community_avatar.dart';
 import 'package:coves_flutter/widgets/user_avatar.dart';
 import 'package:flutter/material.dart';
@@ -54,7 +55,8 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final api = MockCovesApiService();
-    when(api.getViewerAuthority()).thenAnswer((_) async => false);
+    when(api.getViewerAuthority())
+        .thenAnswer((_) async => const ViewerAuthority(instanceAdmin: false));
     when(api.getCommunity(community: anyNamed('community')))
         .thenAnswer((_) async => buildFeedTestCommunity());
     when(

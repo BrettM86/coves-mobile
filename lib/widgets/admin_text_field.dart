@@ -17,6 +17,10 @@ class AdminTextField extends StatelessWidget {
     this.helperText,
     this.errorText,
     this.maxLines = 1,
+    this.maxLength,
+    this.enabled = true,
+    this.autocorrect = true,
+    this.textInputAction,
     super.key,
   });
 
@@ -39,6 +43,18 @@ class AdminTextField extends StatelessWidget {
   /// Number of visible lines; more than one makes the field multiline.
   final int maxLines;
 
+  /// Character cap. When set, input past it is blocked and a counter shows.
+  final int? maxLength;
+
+  /// Whether the field accepts input.
+  final bool enabled;
+
+  /// Whether the keyboard offers autocorrect.
+  final bool autocorrect;
+
+  /// The keyboard's action button.
+  final TextInputAction? textInputAction;
+
   @override
   Widget build(BuildContext context) {
     final hasError = errorText != null;
@@ -57,12 +73,19 @@ class AdminTextField extends StatelessWidget {
         TextField(
           controller: controller,
           maxLines: maxLines,
+          maxLength: maxLength,
+          enabled: enabled,
+          autocorrect: autocorrect,
+          enableSuggestions: autocorrect,
+          textInputAction: textInputAction,
           style: const TextStyle(color: Colors.white),
           decoration: InputDecoration(
             hintText: hint,
             hintStyle: TextStyle(color: Colors.white.withValues(alpha: 0.4)),
             helperText: hasError ? null : helperText,
             helperStyle: const TextStyle(color: AppColors.textSecondary),
+            helperMaxLines: 3,
+            counterStyle: const TextStyle(color: AppColors.textSecondary),
             errorText: errorText,
             errorStyle: const TextStyle(color: Colors.red),
             filled: true,

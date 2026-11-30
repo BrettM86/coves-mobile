@@ -5,6 +5,7 @@ import 'package:coves_flutter/models/community.dart';
 import 'package:coves_flutter/models/notification.dart';
 import 'package:coves_flutter/models/post.dart';
 import 'package:coves_flutter/models/user_profile.dart';
+import 'package:coves_flutter/models/viewer_authority.dart';
 import 'package:coves_flutter/screens/home/main_shell_screen.dart';
 import 'package:coves_flutter/screens/home/notifications_screen.dart';
 import 'package:coves_flutter/services/api_exceptions.dart';
@@ -66,7 +67,8 @@ void main() {
       return response.future;
     });
     when(api.getUnreadCount()).thenAnswer((_) async => 0);
-    when(api.getViewerAuthority()).thenAnswer((_) async => false);
+    when(api.getViewerAuthority())
+        .thenAnswer((_) async => const ViewerAuthority(instanceAdmin: false));
     stubNoBlueskyProfileImport(api);
     when(
       api.getDiscover(

@@ -18,6 +18,7 @@ import '../models/post_embed_input.dart';
 import '../models/post_get_result.dart';
 import '../models/upload_image_response.dart';
 import '../models/user_profile.dart';
+import '../models/viewer_authority.dart';
 import 'api_exceptions.dart';
 import 'auth_interceptor.dart';
 import 'coves_http.dart';
@@ -747,16 +748,17 @@ class CovesApiService {
     );
   }
 
-  Future<bool> getViewerAuthority() {
+  Future<ViewerAuthority> getViewerAuthority() {
     return _request(
       operation: 'fetch viewer authority',
       send: () => _dio.get('/xrpc/social.coves.actor.getViewerAuthority'),
       parse: (data) {
-        final authority = _asJsonMap(data)['instanceAdmin'];
-        if (authority is! bool) {
+        final json = _asJsonMap(data);
+        try {
+          return ViewerAuthority.fromJson(json);
+        } on FormatException {
           throw ApiException('Invalid viewer authority response');
         }
-        return authority;
       },
     );
   }

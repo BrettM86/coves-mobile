@@ -48,6 +48,44 @@ class ViewerAuthorityProvider with ChangeNotifier {
   bool get isInstanceAdmin => _status == ViewerAuthorityStatus.instanceAdmin;
   bool get isRevoked => _status == ViewerAuthorityStatus.revoked;
 
+  /// The server's `canCreateCommunity` answer for this session, or null when
+  /// it did not send one.
+  bool? _canCreateCommunityFlag;
+
+  /// Whether to offer community creation to the signed-in viewer.
+  ///
+  /// Uses the server's `canCreateCommunity` flag when it sends one, and
+  /// otherwise falls back to [isInstanceAdmin], which matches the backend's
+  /// default `instance-admins` creation policy. False while signed out,
+  /// loading, unavailable or revoked. The server still enforces the policy:
+  /// this only decides whether the entry point is shown.
+  bool get canCreateCommunity {
+    switch (_status) {
+      case ViewerAuthorityStatus.instanceAdmin:
+      case ViewerAuthorityStatus.notAdmin:
+        return _canCreateCommunityFlag ?? isInstanceAdmin;
+      case ViewerAuthorityStatus.signedOut:
+      case ViewerAuthorityStatus.loading:
+      case ViewerAuthorityStatus.unavailable:
+      case ViewerAuthorityStatus.revoked:
+        return false;
+    }
+  }
+
+  /// Records that the server refused this session a community create with
+  /// `CommunityCreationRestricted`, so the entry point hides until the next
+  /// authority load says otherwise.
+  void markCommunityCreationRestricted() {
+    if (_isDisposed || _signedInDid == null) {
+      return;
+    }
+    if (_canCreateCommunityFlag == false) {
+      return;
+    }
+    _canCreateCommunityFlag = false;
+    notifyListeners();
+  }
+
   /// Identifies the signed-in session: null when signed out, kept across
   /// token refreshes and authority reloads, and new on every account change
   /// (including the same account signing in again). Opaque: compare keys
@@ -109,6 +147,7 @@ class ViewerAuthorityProvider with ChangeNotifier {
 
     _fetchGeneration++;
     _signedInDid = did;
+    _canCreateCommunityFlag = null;
     _sessionKey = _keyForUpcomingSession(did);
     _upcomingSessionKey = null;
     final status = did == null
@@ -129,15 +168,21 @@ class ViewerAuthorityProvider with ChangeNotifier {
   Future<void> _fetchAuthority() async {
     final generation = ++_fetchGeneration;
     try {
-      final isAdmin = await _apiService.getViewerAuthority();
+      final authority = await _apiService.getViewerAuthority();
       if (_isDisposed || generation != _fetchGeneration) {
         return;
       }
-      _setStatus(
-        isAdmin
-            ? ViewerAuthorityStatus.instanceAdmin
-            : ViewerAuthorityStatus.notAdmin,
-      );
+      final flagChanged =
+          _canCreateCommunityFlag != authority.canCreateCommunity;
+      _canCreateCommunityFlag = authority.canCreateCommunity;
+      final status = authority.instanceAdmin
+          ? ViewerAuthorityStatus.instanceAdmin
+          : ViewerAuthorityStatus.notAdmin;
+      if (status == _status && flagChanged) {
+        notifyListeners();
+      } else {
+        _setStatus(status);
+      }
     } on ApiException {
       if (_isDisposed || generation != _fetchGeneration) {
         return;

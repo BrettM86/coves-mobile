@@ -4,6 +4,7 @@
 // what an open menu actually renders.
 import 'package:coves_flutter/models/moderation.dart';
 import 'package:coves_flutter/models/post.dart';
+import 'package:coves_flutter/models/viewer_authority.dart';
 import 'package:coves_flutter/providers/auth_provider.dart';
 import 'package:coves_flutter/providers/block_provider.dart';
 import 'package:coves_flutter/providers/community_subscription_provider.dart';
@@ -157,8 +158,11 @@ class MenuHarness {
     final auth = FakeAuthProvider(signedInDid: signedInDid);
     addTearDown(auth.dispose);
     final api = MockCovesApiService();
-    when(api.getViewerAuthority())
-        .thenAnswer((_) async => viewer == MenuViewer.adminWithRemoveAndLabel);
+    when(api.getViewerAuthority()).thenAnswer(
+      (_) async => ViewerAuthority(
+        instanceAdmin: viewer == MenuViewer.adminWithRemoveAndLabel,
+      ),
+    );
     final authority = ViewerAuthorityProvider(
       apiService: api,
       authProvider: auth,

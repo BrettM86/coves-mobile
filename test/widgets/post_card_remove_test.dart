@@ -5,6 +5,7 @@ import 'package:coves_flutter/models/moderation.dart';
 import 'package:coves_flutter/models/moderation_action.dart';
 import 'package:coves_flutter/models/moderation_subject_state.dart';
 import 'package:coves_flutter/models/post.dart';
+import 'package:coves_flutter/models/viewer_authority.dart';
 import 'package:coves_flutter/providers/auth_provider.dart';
 import 'package:coves_flutter/providers/block_provider.dart';
 import 'package:coves_flutter/providers/community_subscription_provider.dart';
@@ -76,7 +77,8 @@ void main() {
     );
     api = MockCovesApiService();
     broadcast = PostChangeBroadcast();
-    when(api.getViewerAuthority()).thenAnswer((_) async => true);
+    when(api.getViewerAuthority())
+        .thenAnswer((_) async => const ViewerAuthority(instanceAdmin: true));
   });
 
   tearDown(() {

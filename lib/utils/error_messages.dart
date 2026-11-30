@@ -260,11 +260,33 @@ abstract final class ErrorMessage {
     fallback: 'Could not load communities. Please try again.',
   );
 
-  /// Error message for community creation
-  static String createCommunity(Object error) => getErrorMessage(
-    error,
-    fallback: 'Could not create community. Please try again.',
-  );
+  /// Error message for community creation, with a specific message for
+  /// each error code `social.coves.community.create` documents.
+  static String createCommunity(Object error) =>
+      _messageForErrorCode(error, createCommunityMessages) ??
+      getErrorMessage(
+        error,
+        fallback: 'Could not create community. Please try again.',
+      );
+
+  /// Messages for the `social.coves.community.create` error codes.
+  static const createCommunityMessages = <String, String>{
+    communityCreationRestrictedCode: communityCreationRestrictedMessage,
+    communityNameTakenCode: 'That name is already taken.',
+    'TooManyCommunities':
+        "You've reached the limit on communities you can create.",
+  };
+
+  /// The 403 code the AppView answers a create with when its
+  /// `COMMUNITY_CREATION` policy does not cover the caller.
+  static const communityCreationRestrictedCode = 'CommunityCreationRestricted';
+
+  /// Shown when the server answers [communityCreationRestrictedCode].
+  static const communityCreationRestrictedMessage =
+      'Community creation is limited to instance admins right now.';
+
+  /// The 409 code for a community name that is already in use.
+  static const communityNameTakenCode = 'NameTaken';
 
   /// Error message for avatar uploads
   static String uploadAvatar(Object error) =>

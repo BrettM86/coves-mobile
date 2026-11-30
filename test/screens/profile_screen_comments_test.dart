@@ -9,6 +9,7 @@ import 'package:coves_flutter/constants/app_theme.dart';
 import 'package:coves_flutter/models/comment.dart';
 import 'package:coves_flutter/models/post.dart';
 import 'package:coves_flutter/models/user_profile.dart';
+import 'package:coves_flutter/models/viewer_authority.dart';
 import 'package:coves_flutter/screens/compose/reply_screen.dart';
 import 'package:coves_flutter/screens/home/profile_screen.dart';
 import 'package:coves_flutter/services/comment_service.dart';
@@ -60,7 +61,8 @@ void main() {
     );
     apiService = MockCovesApiService();
     // The screen's ViewerAuthorityProvider asks once per signed-in session.
-    when(apiService.getViewerAuthority()).thenAnswer((_) async => false);
+    when(apiService.getViewerAuthority())
+        .thenAnswer((_) async => const ViewerAuthority(instanceAdmin: false));
     commentService = MockCommentService();
 
     when(apiService.getProfile(actor: myDid))

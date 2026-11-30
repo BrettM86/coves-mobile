@@ -5,6 +5,7 @@ import 'package:coves_flutter/models/comment.dart';
 import 'package:coves_flutter/models/moderation.dart';
 import 'package:coves_flutter/models/post.dart';
 import 'package:coves_flutter/models/post_get_result.dart';
+import 'package:coves_flutter/models/viewer_authority.dart';
 import 'package:coves_flutter/providers/auth_provider.dart';
 import 'package:coves_flutter/providers/block_provider.dart';
 import 'package:coves_flutter/providers/comments_provider.dart';
@@ -252,9 +253,11 @@ class _FocusedThreadOverPost {
     this.secondAccountIsAdmin = false,
   }) {
     when(api.getViewerAuthority()).thenAnswer(
-      (_) async =>
-          auth.did == _firstDid ||
-          (secondAccountIsAdmin && auth.did == _secondDid),
+      (_) async => ViewerAuthority(
+        instanceAdmin:
+            auth.did == _firstDid ||
+            (secondAccountIsAdmin && auth.did == _secondDid),
+      ),
     );
     authority = ancestorCapability == null
         ? null

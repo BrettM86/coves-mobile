@@ -28,6 +28,7 @@ import 'package:coves_flutter/services/coves_api_service.dart' as _i13;
 import 'package:dio/dio.dart' as _i22;
 import 'package:mockito/mockito.dart' as _i1;
 import 'package:mockito/src/dummies.dart' as _i19;
+import 'package:coves_flutter/models/viewer_authority.dart' as _i99;
 
 // ignore_for_file: type=lint
 // ignore_for_file: avoid_redundant_argument_values
@@ -701,10 +702,12 @@ class MockCovesApiService extends _i1.Mock implements _i13.CovesApiService {
   ) as _i16.Future<_i7.NotificationPreferences>);
 
   @override
-  _i16.Future<bool> getViewerAuthority() => (super.noSuchMethod(
+  _i16.Future<_i99.ViewerAuthority> getViewerAuthority() => (super.noSuchMethod(
     Invocation.method(#getViewerAuthority, []),
-    returnValue: _i16.Future<bool>.value(false),
-  ) as _i16.Future<bool>);
+    returnValue: _i16.Future<_i99.ViewerAuthority>.value(
+      const _i99.ViewerAuthority(instanceAdmin: false),
+    ),
+  ) as _i16.Future<_i99.ViewerAuthority>);
 
   @override
   _i16.Future<_i8.CommunitiesResponse> listCommunities({

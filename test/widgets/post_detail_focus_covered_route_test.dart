@@ -4,6 +4,7 @@ import 'package:coves_flutter/constants/app_theme.dart';
 import 'package:coves_flutter/models/comment.dart';
 import 'package:coves_flutter/models/post.dart';
 import 'package:coves_flutter/models/post_get_result.dart';
+import 'package:coves_flutter/models/viewer_authority.dart';
 import 'package:coves_flutter/providers/auth_provider.dart';
 import 'package:coves_flutter/providers/block_provider.dart';
 import 'package:coves_flutter/providers/vote_provider.dart';
@@ -84,7 +85,8 @@ void main() {
     auth = MockAuthProvider();
     votes = MockVoteProvider();
     api = MockCovesApiService();
-    when(api.getViewerAuthority()).thenAnswer((_) async => false);
+    when(api.getViewerAuthority())
+        .thenAnswer((_) async => const ViewerAuthority(instanceAdmin: false));
     when(auth.isAuthenticated).thenReturn(true);
     when(auth.isLoading).thenReturn(false);
     when(auth.did).thenReturn('did:plc:viewer');

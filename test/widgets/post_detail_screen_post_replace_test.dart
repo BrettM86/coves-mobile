@@ -7,6 +7,7 @@ import 'package:coves_flutter/models/comment.dart';
 import 'package:coves_flutter/models/moderation.dart';
 import 'package:coves_flutter/models/post.dart';
 import 'package:coves_flutter/models/post_get_result.dart';
+import 'package:coves_flutter/models/viewer_authority.dart';
 import 'package:coves_flutter/providers/vote_provider.dart';
 import 'package:coves_flutter/screens/home/post_detail_loader.dart';
 import 'package:coves_flutter/screens/home/post_detail_screen.dart';
@@ -68,7 +69,8 @@ void main() {
       signedInHandle: 'me.coves.test',
     );
     api = MockCovesApiService();
-    when(api.getViewerAuthority()).thenAnswer((_) async => true);
+    when(api.getViewerAuthority())
+        .thenAnswer((_) async => const ViewerAuthority(instanceAdmin: true));
     when(
       api.getComments(
         postUri: anyNamed('postUri'),

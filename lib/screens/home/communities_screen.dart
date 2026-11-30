@@ -1,34 +1,23 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import '../../constants/app_colors.dart';
-import '../../providers/auth_provider.dart';
+import '../../providers/viewer_authority_provider.dart';
 import '../../widgets/icons/app_icons.dart';
-import 'communities_admin_panel.dart';
 import 'communities_discovery_screen.dart';
 
-/// Communities Screen
+/// Communities tab: the discovery layout with search, for everyone.
 ///
-/// Shows different UI based on user role:
-/// - Admin (kAdminHandles): Full admin panel for community management
-/// - Regular users: Sectioned discovery layout with search
+/// The header offers "Create community" when the viewer's authority says
+/// they may create one, and the admin tools to instance admins. Both read
+/// [ViewerAuthorityProvider], whose answers come from the server.
 class CommunitiesScreen extends StatelessWidget {
   const CommunitiesScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
-    final authProvider = Provider.of<AuthProvider>(context);
-    final handle = authProvider.handle;
-    final isAdmin = kAdminHandles.contains(handle);
-
-    if (kDebugMode) {
-      debugPrint('CommunitiesScreen: handle=$handle, isAdmin=$isAdmin');
-    }
-
-    if (isAdmin) {
-      return const CommunitiesAdminPanel();
-    }
+    final authority = context.watch<ViewerAuthorityProvider>();
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -51,6 +40,21 @@ class CommunitiesScreen extends StatelessWidget {
             ),
           ],
         ),
+        actions: [
+          if (authority.isInstanceAdmin)
+            IconButton(
+              icon: const Icon(Icons.admin_panel_settings_outlined),
+              tooltip: 'Admin tools',
+              onPressed: () => context.push('/admin/communities'),
+            ),
+          if (authority.canCreateCommunity)
+            IconButton(
+              icon: const Icon(Icons.add),
+              tooltip: 'Create community',
+              onPressed: () => context.push('/communities/create'),
+            ),
+          const SizedBox(width: 4),
+        ],
       ),
       body: const CommunitiesDiscoveryScreen(),
     );

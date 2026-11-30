@@ -8,6 +8,7 @@ import 'package:coves_flutter/models/notification_preferences.dart';
 import 'package:coves_flutter/models/post.dart';
 import 'package:coves_flutter/models/post_get_result.dart';
 import 'package:coves_flutter/models/user_profile.dart';
+import 'package:coves_flutter/models/viewer_authority.dart';
 import 'package:coves_flutter/providers/auth_provider.dart';
 import 'package:coves_flutter/providers/display_preferences_provider.dart';
 import 'package:coves_flutter/providers/multi_feed_provider.dart';
@@ -69,7 +70,8 @@ class NotificationsShellHarness {
     this.notificationPreferencesChangeSignal,
   }) {
     when(api.getUnreadCount()).thenAnswer((_) async => count);
-    when(api.getViewerAuthority()).thenAnswer((_) async => false);
+    when(api.getViewerAuthority())
+        .thenAnswer((_) async => const ViewerAuthority(instanceAdmin: false));
     stubNoBlueskyProfileImport(api);
     when(api.updateNotificationsSeen(seenAt: anyNamed('seenAt')))
         .thenAnswer((call) async {

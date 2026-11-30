@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:coves_flutter/models/community.dart';
 import 'package:coves_flutter/models/moderation_action.dart';
 import 'package:coves_flutter/models/user_profile.dart';
+import 'package:coves_flutter/models/viewer_authority.dart';
 import 'package:coves_flutter/providers/viewer_authority_provider.dart';
 import 'package:coves_flutter/services/api_exceptions.dart';
 import 'package:coves_flutter/widgets/loading_error_states.dart';
@@ -79,8 +80,9 @@ void main() {
           (
             name: 'instanceAdmin',
             did: 'did:plc:admin',
-            stubAuthority: () =>
-                when(api.getViewerAuthority()).thenAnswer((_) async => true),
+            stubAuthority: () => when(api.getViewerAuthority()).thenAnswer(
+              (_) async => const ViewerAuthority(instanceAdmin: true),
+            ),
             revoke: false,
             status: ViewerAuthorityStatus.instanceAdmin,
             admin: true,
@@ -96,9 +98,10 @@ void main() {
           (
             name: 'loading',
             did: 'did:plc:admin',
-            stubAuthority: () =>
-                when(api.getViewerAuthority())
-                    .thenAnswer((_) => neverAnswers.future),
+            stubAuthority: () => when(api.getViewerAuthority()).thenAnswer(
+              (_) async =>
+                  ViewerAuthority(instanceAdmin: await neverAnswers.future),
+            ),
             revoke: false,
             status: ViewerAuthorityStatus.loading,
             admin: false,
@@ -106,8 +109,9 @@ void main() {
           (
             name: 'notAdmin',
             did: 'did:plc:admin',
-            stubAuthority: () =>
-                when(api.getViewerAuthority()).thenAnswer((_) async => false),
+            stubAuthority: () => when(api.getViewerAuthority()).thenAnswer(
+              (_) async => const ViewerAuthority(instanceAdmin: false),
+            ),
             revoke: false,
             status: ViewerAuthorityStatus.notAdmin,
             admin: false,
@@ -125,8 +129,9 @@ void main() {
           (
             name: 'revoked',
             did: 'did:plc:admin',
-            stubAuthority: () =>
-                when(api.getViewerAuthority()).thenAnswer((_) async => true),
+            stubAuthority: () => when(api.getViewerAuthority()).thenAnswer(
+              (_) async => const ViewerAuthority(instanceAdmin: true),
+            ),
             revoke: true,
             status: ViewerAuthorityStatus.revoked,
             admin: false,
@@ -557,7 +562,9 @@ void main() {
             name: 'account switch',
             subject: null,
             leave: (auth, _) {
-              when(api.getViewerAuthority()).thenAnswer((_) async => false);
+              when(api.getViewerAuthority()).thenAnswer(
+                (_) async => const ViewerAuthority(instanceAdmin: false),
+              );
               auth.setSignedInDid('did:plc:other');
             },
           ),
@@ -948,7 +955,7 @@ void main() {
       if (authorityRequests == 1) {
         throw ApiException('Unavailable', statusCode: 503);
       }
-      return true;
+      return const ViewerAuthority(instanceAdmin: true);
     });
     stubPublicLog(api);
     stubAdminLog([]);
@@ -1003,7 +1010,8 @@ void main() {
       ),
     );
 
-    when(api.getViewerAuthority()).thenAnswer((_) async => true);
+    when(api.getViewerAuthority())
+        .thenAnswer((_) async => const ViewerAuthority(instanceAdmin: true));
     await tester.fling(
       find.text('No moderation actions yet.'),
       const Offset(0, 400),

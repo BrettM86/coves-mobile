@@ -1,5 +1,6 @@
 import 'package:coves_flutter/constants/app_theme.dart';
 import 'package:coves_flutter/models/moderation_action.dart';
+import 'package:coves_flutter/models/viewer_authority.dart';
 import 'package:coves_flutter/providers/viewer_authority_provider.dart';
 import 'package:coves_flutter/services/api_exceptions.dart';
 import 'package:coves_flutter/widgets/moderation/moderation_action_sheet.dart';
@@ -315,7 +316,9 @@ void main() {
         tester,
       ) async {
         final apiService = MockCovesApiService();
-        when(apiService.getViewerAuthority()).thenAnswer((_) async => true);
+        when(
+          apiService.getViewerAuthority(),
+        ).thenAnswer((_) async => const ViewerAuthority(instanceAdmin: true));
         final auth = FakeAuthProvider(
           signedInDid: 'did:plc:admin',
           signedInHandle: 'admin.coves.test',

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:coves_flutter/models/moderation.dart';
 import 'package:coves_flutter/models/moderation_action.dart';
 import 'package:coves_flutter/models/moderation_subject_state.dart';
+import 'package:coves_flutter/models/viewer_authority.dart';
 import 'package:coves_flutter/providers/viewer_authority_provider.dart';
 import 'package:coves_flutter/services/admin_moderation_flow.dart';
 import 'package:coves_flutter/services/api_exceptions.dart';
@@ -74,7 +75,8 @@ void main() {
   setUp(() async {
     auth = FakeAuthProvider(signedInDid: 'did:plc:admin-a');
     api = MockCovesApiService();
-    when(api.getViewerAuthority()).thenAnswer((_) async => true);
+    when(api.getViewerAuthority())
+        .thenAnswer((_) async => const ViewerAuthority(instanceAdmin: true));
     stateFetches = 0;
     removals = 0;
     stateAnswers = {};
