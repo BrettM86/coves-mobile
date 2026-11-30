@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:coves_flutter/services/retry_interceptor.dart';
 import 'package:dio/dio.dart';
@@ -165,6 +167,33 @@ void main() {
         );
       });
 
+      for (final method in ['POST', 'PUT', 'PATCH', 'DELETE']) {
+        for (final cause in <Object>[
+          const HttpException(
+            'Connection closed before full header was received',
+          ),
+          const SocketException('Connection reset by peer'),
+        ]) {
+          test('does not retry $method on unknown wrapping '
+              '${cause.runtimeType}', () async {
+            final error = DioException(
+              requestOptions: RequestOptions(path: '/vote', method: method),
+              error: cause,
+            );
+
+            final retryCount = await getRetryCount(error);
+
+            expect(
+              retryCount,
+              isNull,
+              reason:
+                  'A dropped socket on a write is ambiguous: the server '
+                  'may have processed it',
+            );
+          });
+        }
+      }
+
       test('should retry POST requests with connectionTimeout', () async {
         // connectionTimeout means the TCP connection was never established,
         // so the server cannot have processed anything - safe to retry.
@@ -226,6 +255,37 @@ void main() {
       });
     });
 
+    group('integration: a dead reused socket on a read', () {
+      for (final cause in <Object>[
+        const HttpException(
+          'Connection closed before full header was received',
+        ),
+        const SocketException('Connection reset by peer'),
+      ]) {
+        test('GET failing with unknown wrapping ${cause.runtimeType} is '
+            'retried and succeeds on the next attempt', () async {
+          final adapterDio = Dio();
+          final adapter = _FailOnceAdapter(cause as Exception);
+          adapterDio
+            ..httpClientAdapter = adapter
+            ..interceptors.add(
+              RetryInterceptor(
+                dio: adapterDio,
+                initialDelay: const Duration(milliseconds: 1),
+                serviceName: 'TestService',
+              ),
+            );
+
+          final response = await adapterDio.get<String>(
+            'http://coves.test/feed',
+          );
+
+          expect(response.data, 'ok');
+          expect(adapter.attempts, 2);
+        });
+      }
+    });
+
     group('integration: POST receiveTimeout prevents duplicates', () {
       test('POST + receiveTimeout results in exactly 1 request', () async {
         // This is the critical integration test that verifies our fix
@@ -272,4 +332,35 @@ void main() {
       });
     });
   });
+}
+
+/// Fails the first request the way dart:io does when a pooled socket the
+/// server already closed is reused, then answers 200 'ok'.
+class _FailOnceAdapter implements HttpClientAdapter {
+  _FailOnceAdapter(this.cause);
+
+  final Exception cause;
+  int attempts = 0;
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
+    attempts++;
+    if (attempts == 1) {
+      throw cause;
+    }
+    return ResponseBody.fromString(
+      'ok',
+      200,
+      headers: {
+        Headers.contentTypeHeader: ['text/plain'],
+      },
+    );
+  }
+
+  @override
+  void close({bool force = false}) {}
 }

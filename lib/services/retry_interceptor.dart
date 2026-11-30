@@ -1,7 +1,17 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
+
+/// HTTP methods, upper-case, that are safe to retry after an ambiguous
+/// failure: they don't mutate server state, so a duplicate delivery is
+/// harmless. Compare with [isIdempotentHttpMethod], which ignores case.
+const Set<String> idempotentHttpMethods = {'GET', 'HEAD', 'OPTIONS'};
+
+/// Whether [method] is one of [idempotentHttpMethods], ignoring case.
+bool isIdempotentHttpMethod(String method) =>
+    idempotentHttpMethods.contains(method.toUpperCase());
 
 /// Retry interceptor for transient network errors
 ///
@@ -9,6 +19,8 @@ import 'package:flutter/foundation.dart';
 /// - Connection timeouts (TCP SYN not acknowledged)
 /// - Send/receive timeouts
 /// - Connection errors (network switch, NAT issues)
+/// - A dead reused keep-alive socket on an idempotent request (dio reports
+///   it as unknown, wrapping an [HttpException] or [SocketException])
 ///
 /// Uses exponential backoff between retries to avoid overwhelming
 /// the server during transient issues.
@@ -93,10 +105,6 @@ class RetryInterceptor extends Interceptor {
     }
   }
 
-  /// HTTP methods that are safe to retry after an ambiguous failure:
-  /// they don't mutate server state, so a duplicate delivery is harmless.
-  static const _idempotentMethods = {'GET', 'HEAD', 'OPTIONS'};
-
   /// Determine if the error is retryable
   ///
   /// Only retry on transient network errors, not:
@@ -104,6 +112,7 @@ class RetryInterceptor extends Interceptor {
   /// - Request cancellation - intentional
   /// - Bad certificate - security issue
   /// - Response transformation timeout - local processing failure
+  /// - Other unknown errors, and dead-socket errors on mutating methods
   /// - Ambiguous failures on mutating methods - see below
   bool _shouldRetry(DioException err) {
     // Never retry mutating requests (POST etc.) when the failure is
@@ -116,7 +125,8 @@ class RetryInterceptor extends Interceptor {
     // reverts the user's vote, a comment posts twice, etc.
     // connectionTimeout/sendTimeout stay retryable: the request never
     // fully reached the server, so it cannot have been processed.
-    if (!_idempotentMethods.contains(err.requestOptions.method) &&
+    final idempotent = isIdempotentHttpMethod(err.requestOptions.method);
+    if (!idempotent &&
         (err.type == DioExceptionType.receiveTimeout ||
             err.type == DioExceptionType.connectionError)) {
       return false;
@@ -133,8 +143,13 @@ class RetryInterceptor extends Interceptor {
       case DioExceptionType.badResponse:
       case DioExceptionType.badCertificate:
       case DioExceptionType.cancel:
-      case DioExceptionType.unknown:
         return false;
+      // dart:io reports a pooled socket the server already closed as an
+      // HttpException or SocketException, which dio wraps as unknown. Only
+      // a read may be retried: a write may already have been processed.
+      case DioExceptionType.unknown:
+        return idempotent &&
+            (err.error is HttpException || err.error is SocketException);
     }
   }
 
