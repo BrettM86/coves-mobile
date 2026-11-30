@@ -1,7 +1,9 @@
-What's new in 1.8.0
+What's new in 1.9.0
 
-• Bring your Bluesky profile over to your Coves profile
-• Communities from Lemmy and PieFed now show their logo, plus a button to open them on their home site (you can hide the logos in Settings > Display)
-• The Hot/New/Top row scrolls away with the community header
-• Wide images fit in the feed better
-• You can select and copy text in the reply preview
+• New Likes tab on your profile with the posts and comments you've liked
+• Select and copy text in posts, comments and profiles
+• Images open faster: the preview shows right away while the full-size image loads
+• Comments load faster
+• Bottom bar icons respond when you tap them
+• Better support for screen readers and larger text sizes
+• Signing in with Firefox no longer leaves a "Login Complete" tab behind

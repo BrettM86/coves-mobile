@@ -1,0 +1,9 @@
+What's new in 1.9.0
+
+• New Likes tab on your profile with the posts and comments you've liked
+• Select and copy text in posts, comments and profiles
+• Images open faster: the preview shows right away while the full-size image loads
+• Comments load faster
+• Bottom bar icons respond when you tap them
+• Better support for screen readers and larger text sizes
+• Signing in with Firefox no longer leaves a "Login Complete" tab behind
