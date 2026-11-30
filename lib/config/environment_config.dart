@@ -31,6 +31,7 @@ class EnvironmentConfig {
     required this.handleResolverUrl,
     required this.plcDirectoryUrl,
     required this.streamableApiUrl,
+    required this.communityHandleDomain,
   });
   final Environment environment;
   final String apiUrl;
@@ -43,6 +44,12 @@ class EnvironmentConfig {
   final String plcDirectoryUrl;
   final String streamableApiUrl;
 
+  /// Domain new community handles are minted under (`c-<name>.<domain>`),
+  /// shown as the `@instance` half of a community's address. Set by the
+  /// AppView's instance domain, which is not the web origin: the local stack
+  /// serves the web client from 127.0.0.1 but mints `coves.social` handles.
+  final String communityHandleDomain;
+
   /// Production configuration, selected when no define, flavor or test
   /// runner applies.
   /// Uses Coves production server with public atproto infrastructure
@@ -54,6 +61,7 @@ class EnvironmentConfig {
         'https://bsky.social/xrpc/com.atproto.identity.resolveHandle',
     plcDirectoryUrl: 'https://plc.directory',
     streamableApiUrl: 'https://api.streamable.com',
+    communityHandleDomain: 'coves.social',
   );
 
   /// Local development configuration
@@ -83,6 +91,7 @@ class EnvironmentConfig {
         'http://localhost:3001/xrpc/com.atproto.identity.resolveHandle',
     plcDirectoryUrl: 'http://localhost:3002',
     streamableApiUrl: 'https://api.streamable.com',
+    communityHandleDomain: 'coves.social',
   );
 
   /// Host-side `flutter test` configuration
@@ -102,6 +111,7 @@ class EnvironmentConfig {
         'http://127.0.0.1:1/xrpc/com.atproto.identity.resolveHandle',
     plcDirectoryUrl: 'http://127.0.0.1:1',
     streamableApiUrl: 'http://127.0.0.1:1',
+    communityHandleDomain: 'coves.social',
   );
 
   /// Resolves the environment from build defines and the process

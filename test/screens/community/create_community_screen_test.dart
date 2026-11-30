@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:coves_flutter/constants/app_theme.dart';
 import 'package:coves_flutter/models/community.dart';
 import 'package:coves_flutter/models/viewer_authority.dart';
@@ -63,6 +65,10 @@ void main() {
       initialLocation: initialLocation,
       routes: [
         GoRoute(path: '/', builder: (_, _) => const CommunitiesScreen()),
+        GoRoute(
+          path: '/feed',
+          builder: (_, _) => const Scaffold(body: Text('FEED')),
+        ),
         GoRoute(
           path: '/communities/create',
           builder: (_, _) => const CreateCommunityScreen(),
@@ -357,6 +363,113 @@ void main() {
         tester.widget<ElevatedButton>(submitButton()).onPressed,
         isNotNull,
       );
+    });
+
+    void stubCreate(Future<CreateCommunityResponse> Function() answer) {
+      when(
+        api.createCommunity(
+          name: anyNamed('name'),
+          displayName: anyNamed('displayName'),
+          description: anyNamed('description'),
+        ),
+      ).thenAnswer((_) => answer());
+    }
+
+    const created = CreateCommunityResponse(
+      uri: 'at://$_did/social.coves.community.profile/self',
+      cid: 'bafy',
+      did: _did,
+      handle: 'c-worldnews.example.org',
+    );
+
+    testWidgets('success names the server handle and replaces the form', (
+      tester,
+    ) async {
+      stubCreate(() async => created);
+      await pumpApp(tester);
+      await tester.tap(find.byTooltip('Create community'));
+      await pumpFrames(tester);
+      await fillForm(tester);
+      await tapSubmit(tester);
+      await pumpFrames(tester);
+
+      // The preview's domain is coves.social; the snackbar must use the
+      // handle the server minted instead.
+      expect(find.text('Created !worldnews@example.org'), findsOneWidget);
+      expect(find.text('COMMUNITY $_did'), findsOneWidget);
+
+      tester.state<NavigatorState>(find.byType(Navigator).first).pop();
+      await pumpFrames(tester);
+      expect(find.byType(CreateCommunityScreen), findsNothing);
+      expect(find.byTooltip('Create community'), findsOneWidget);
+    });
+
+    testWidgets('a pending create blocks Back and a second submit', (
+      tester,
+    ) async {
+      final pending = Completer<CreateCommunityResponse>();
+      stubCreate(() => pending.future);
+      await pumpApp(tester);
+      await tester.tap(find.byTooltip('Create community'));
+      await pumpFrames(tester);
+      await fillForm(tester);
+      await tapSubmit(tester);
+      await tester.pump();
+
+      // While submitting the button shows a spinner instead of its label.
+      final pendingButton = find.byType(ElevatedButton);
+      expect(tester.widget<ElevatedButton>(pendingButton).onPressed, isNull);
+      await tester.tap(pendingButton, warnIfMissed: false);
+      await tester.tap(find.byTooltip('Back'), warnIfMissed: false);
+      await tester.binding.handlePopRoute();
+      await tester.pump();
+      expect(find.byType(CreateCommunityScreen), findsOneWidget);
+
+      pending.complete(created);
+      await pumpFrames(tester);
+      verify(
+        api.createCommunity(
+          name: anyNamed('name'),
+          displayName: anyNamed('displayName'),
+          description: anyNamed('description'),
+        ),
+      ).called(1);
+      expect(find.text('COMMUNITY $_did'), findsOneWidget);
+    });
+
+    testWidgets('Back with nothing below goes to the feed', (tester) async {
+      await pumpApp(tester, initialLocation: '/communities/create');
+      await tester.tap(find.byTooltip('Back'));
+      await pumpFrames(tester);
+      expect(find.text('FEED'), findsOneWidget);
+    });
+
+    testWidgets('focusing the name field keeps a NameTaken error', (
+      tester,
+    ) async {
+      when(
+        api.createCommunity(
+          name: anyNamed('name'),
+          displayName: anyNamed('displayName'),
+          description: anyNamed('description'),
+        ),
+      ).thenThrow(
+        ApiException('taken', statusCode: 409, errorCode: 'NameTaken'),
+      );
+      await pumpApp(tester, initialLocation: '/communities/create');
+      await fillForm(tester);
+      await tapSubmit(tester);
+      await pumpFrames(tester);
+      expect(find.text('That name is already taken.'), findsOneWidget);
+
+      final nameField = find.byType(TextField).first;
+      await tester.ensureVisible(nameField);
+      await tester.pump();
+      await tester.tap(nameField);
+      tester.widget<TextField>(nameField).controller!.selection =
+          const TextSelection.collapsed(offset: 2);
+      await pumpFrames(tester);
+      expect(find.text('That name is already taken.'), findsOneWidget);
     });
   });
 }

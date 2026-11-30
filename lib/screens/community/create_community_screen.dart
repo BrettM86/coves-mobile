@@ -10,6 +10,7 @@ import '../../models/community.dart';
 import '../../providers/viewer_authority_provider.dart';
 import '../../services/api_exceptions.dart';
 import '../../services/coves_api_service.dart';
+import '../../utils/community_handle_utils.dart';
 import '../../utils/community_name_validator.dart';
 import '../../utils/error_messages.dart';
 import '../../widgets/admin_text_field.dart';
@@ -47,11 +48,16 @@ class _CreateCommunityScreenState extends State<CreateCommunityScreen> {
   bool _isSubmitting = false;
   bool _isRestricted = false;
 
+  /// Each field's text as last seen, so a cursor move or selection change
+  /// (which also notifies the controller) is not mistaken for an edit.
+  final Map<TextEditingController, String> _lastText = {};
+
   @override
   void initState() {
     super.initState();
     for (final controller in _controllers) {
-      controller.addListener(_onTextChanged);
+      _lastText[controller] = controller.text;
+      controller.addListener(() => _onControllerChanged(controller));
     }
   }
 
@@ -74,16 +80,17 @@ class _CreateCommunityScreenState extends State<CreateCommunityScreen> {
       _displayNameController.text.trim().isNotEmpty &&
       _descriptionController.text.trim().isNotEmpty;
 
-  /// The instance new communities are created on, for the address preview.
-  static String get _instanceHost =>
-      Uri.parse(EnvironmentConfig.current.webUrl).host;
-
   String get _addressPreview {
     final name = CommunityNameValidator.normalize(_nameController.text);
-    return '!${name.isEmpty ? 'name' : name}@$_instanceHost';
+    return '!${name.isEmpty ? 'name' : name}'
+        '@${EnvironmentConfig.current.communityHandleDomain}';
   }
 
-  void _onTextChanged() {
+  void _onControllerChanged(TextEditingController controller) {
+    if (controller.text == _lastText[controller]) {
+      return;
+    }
+    _lastText[controller] = controller.text;
     setState(() {
       // A name error describes the name as it was; editing clears it, as
       // does any edit after a failed submit.
@@ -109,10 +116,13 @@ class _CreateCommunityScreenState extends State<CreateCommunityScreen> {
     });
 
     final api = context.read<CovesApiService>();
+    final normalizedName = CommunityNameValidator.normalize(
+      _nameController.text,
+    );
     final CreateCommunityResponse response;
     try {
       response = await api.createCommunity(
-        name: CommunityNameValidator.normalize(_nameController.text),
+        name: normalizedName,
         displayName: _displayNameController.text.trim(),
         description: _descriptionController.text.trim(),
       );
@@ -151,9 +161,16 @@ class _CreateCommunityScreenState extends State<CreateCommunityScreen> {
       return;
     }
     setState(() => _isSubmitting = false);
+    // The server's handle, not the preview: it names the address it minted.
+    final address =
+        CommunityHandleUtils.resolveDisplayHandle(
+          name: normalizedName,
+          handle: response.handle,
+        )?.toString() ??
+        response.handle;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text('Created $_addressPreview'),
+        content: Text('Created $address'),
         behavior: SnackBarBehavior.floating,
       ),
     );
@@ -184,8 +201,39 @@ class _CreateCommunityScreenState extends State<CreateCommunityScreen> {
     }
   }
 
+  /// Pops when there is a route below; otherwise (deep-linked or restored
+  /// entry) goes to the feed instead of failing to pop.
+  void _goBack() {
+    if (_isSubmitting) {
+      return;
+    }
+    if (Navigator.of(context).canPop()) {
+      Navigator.of(context).pop();
+    } else {
+      context.go('/feed');
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    return PopScope(
+      // Held while a create is in flight, so leaving cannot discard a
+      // community the server is creating. Route-relative: a dialog above
+      // this route must not count.
+      canPop: !_isSubmitting && (ModalRoute.canPopOf(context) ?? false),
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop || !mounted || _isSubmitting) {
+          return;
+        }
+        if (!(ModalRoute.canPopOf(context) ?? false)) {
+          context.go('/feed');
+        }
+      },
+      child: _buildScaffold(),
+    );
+  }
+
+  Widget _buildScaffold() {
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(
@@ -195,13 +243,15 @@ class _CreateCommunityScreenState extends State<CreateCommunityScreen> {
         leading: IconButton(
           icon: const BackIcon(),
           tooltip: 'Back',
-          onPressed: () => context.pop(),
+          onPressed: _isSubmitting ? null : _goBack,
         ),
         title: const Text('Create a community'),
       ),
       body: SafeArea(
         top: false,
-        child: _isRestricted ? const _RestrictedNotice() : _buildForm(),
+        child: _isRestricted
+            ? _RestrictedNotice(onBack: _goBack)
+            : _buildForm(),
       ),
     );
   }
@@ -365,7 +415,9 @@ class _FormError extends StatelessWidget {
 /// Shown in place of the form once the server refuses this viewer with
 /// `CommunityCreationRestricted`.
 class _RestrictedNotice extends StatelessWidget {
-  const _RestrictedNotice();
+  const _RestrictedNotice({required this.onBack});
+
+  final VoidCallback onBack;
 
   @override
   Widget build(BuildContext context) {
@@ -391,7 +443,7 @@ class _RestrictedNotice extends StatelessWidget {
           ),
           const SizedBox(height: 24),
           OutlinedButton(
-            onPressed: () => context.pop(),
+            onPressed: onBack,
             style: OutlinedButton.styleFrom(
               foregroundColor: AppColors.textPrimary,
               side: const BorderSide(color: AppColors.border),
