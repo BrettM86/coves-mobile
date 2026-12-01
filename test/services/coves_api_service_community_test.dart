@@ -9,6 +9,52 @@ import 'package:http_mock_adapter/http_mock_adapter.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  group('CovesApiService - searchCommunities', () {
+    late Dio dio;
+    late DioAdapter dioAdapter;
+    late CovesApiService apiService;
+
+    setUp(() {
+      dio = Dio(BaseOptions(baseUrl: 'https://api.test.coves.social'));
+      dioAdapter = DioAdapter(dio: dio);
+      apiService = CovesApiService(
+        sessionKeyOf: () => (did: 'did:plc:test', sessionId: 'session-1'),
+        dio: dio,
+        tokenGetter: () async => 'test-token',
+      );
+    });
+
+    tearDown(() {
+      apiService.dispose();
+    });
+
+    test('sends q and limit to community.search and parses the results '
+        '(the numeric cursor is ignored)', () async {
+      dioAdapter.onGet(
+        '/xrpc/social.coves.community.search',
+        (server) => server.reply(200, {
+          'communities': [
+            {
+              'did': 'did:plc:blastrick',
+              'name': 'blastrick',
+              'displayName': 'Blastrick',
+              'viewer': {'subscribed': true},
+            },
+          ],
+          'cursor': 1,
+          'total': 1,
+        }),
+        queryParameters: {'q': 'blast', 'limit': 50},
+      );
+
+      final response = await apiService.searchCommunities(query: 'blast');
+
+      expect(response.communities.single.did, 'did:plc:blastrick');
+      expect(response.communities.single.displayName, 'Blastrick');
+      expect(response.cursor, isNull);
+    });
+  });
+
   group('CovesApiService - listCommunities', () {
     late Dio dio;
     late DioAdapter dioAdapter;

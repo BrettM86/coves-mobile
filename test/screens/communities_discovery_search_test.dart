@@ -262,6 +262,63 @@ void main() {
     await unmount(tester);
   });
 
+  testWidgets('A4 a response landing after the text changed but before the '
+      'debounce fires is not shown', (tester) async {
+    await pumpDiscovery(tester);
+
+    await typeSearch(tester, 'ga');
+    // Inside the 300ms debounce: no "gam" request yet.
+    await tester.enterText(find.byType(TextField), 'gam');
+    await tester.pump(const Duration(milliseconds: 50));
+    await answer(tester, 'ga', [gamingCommunity, gardenCommunity]);
+
+    expect(
+      find.text('Garden'),
+      findsNothing,
+      reason: '"Garden" is from the "ga" response, and the field says "gam"',
+    );
+
+    await tester.pump(pastDebounce);
+    expect(searches.map((search) => search.query), ['ga', 'gam']);
+    await answer(tester, 'gam', [gamingCommunity]);
+    expect(find.text('Gaming'), findsOneWidget);
+    expect(find.text('1 result'), findsOneWidget);
+
+    await unmount(tester);
+  });
+
+  testWidgets('A5 editing away and back to the in-flight query searches '
+      'again instead of waiting on the abandoned request', (tester) async {
+    await pumpDiscovery(tester);
+
+    await typeSearch(tester, 'gam');
+    await tester.enterText(find.byType(TextField), 'gamx');
+    await tester.pump(const Duration(milliseconds: 50));
+    await typeSearch(tester, 'gam');
+
+    expect(searches.map((search) => search.query), ['gam', 'gam']);
+    await answer(tester, 'gam', [gamingCommunity]);
+    expect(find.text('Gaming'), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+
+    await unmount(tester);
+  });
+
+  testWidgets('A6 a full page of results is labelled as possibly incomplete', (
+    tester,
+  ) async {
+    await pumpDiscovery(tester);
+
+    await typeSearch(tester, 'gam');
+    await answer(tester, 'gam', [
+      for (var i = 0; i < 50; i++)
+        CommunityView(did: 'did:plc:many$i', name: 'gam$i'),
+    ]);
+    expect(find.text('50+ results'), findsOneWidget);
+
+    await unmount(tester);
+  });
+
   group('when the search request fails', () {
     // Section fixtures for the failure fallback, which filters the
     // deduplicated section data. "Gamers" matches both "ga" and "gam" and
@@ -317,6 +374,28 @@ void main() {
       expect(find.text('1 result'), findsOneWidget);
       expect(find.text('· tap to retry'), findsOneWidget);
       expect(find.textContaining('Could not search all'), findsOneWidget);
+
+      await unmount(tester);
+    });
+
+    testWidgets('B1b a failure whose fallback finds nothing says the search '
+        'failed, not that nothing matches, and can retry', (tester) async {
+      await pumpDiscovery(tester);
+
+      await typeSearch(tester, 'zzz');
+      await fail(tester, 'zzz');
+
+      expect(find.textContaining('No communities match'), findsNothing);
+      expect(find.text("Couldn't search all communities"), findsOneWidget);
+
+      await tester.pump(const Duration(seconds: 10));
+      await tester.pump(const Duration(seconds: 1));
+      await tester.tap(find.text('Try again'));
+      await tester.pump();
+      expect(searches.map((search) => search.query), ['zzz', 'zzz']);
+
+      await answer(tester, 'zzz', []);
+      expect(find.text('No communities match "zzz"'), findsOneWidget);
 
       await unmount(tester);
     });
