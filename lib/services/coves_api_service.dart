@@ -842,6 +842,29 @@ class CovesApiService {
     );
   }
 
+  /// Search communities by name, display name or description
+  ///
+  /// Server-side search over every community the AppView knows, so a
+  /// result does not depend on which sorted page the client happened to
+  /// load. Ranked by the server: exact and prefix name matches first.
+  ///
+  /// Parameters:
+  /// - [query]: Search text (required, non-empty)
+  /// - [limit]: Number of results (default: 50, max: 100)
+  Future<CommunitiesResponse> searchCommunities({
+    required String query,
+    int limit = 50,
+  }) {
+    return _request(
+      operation: 'search communities',
+      send: () => _dio.get(
+        '/xrpc/social.coves.community.search',
+        queryParameters: {'q': query, 'limit': limit},
+      ),
+      parse: (data) => CommunitiesResponse.fromJson(_asJsonMap(data)),
+    );
+  }
+
   /// Get a single community by identifier
   ///
   /// Fetches community details by DID or handle.

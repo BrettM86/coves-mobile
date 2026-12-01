@@ -1,7 +1,11 @@
-// Acceptance tests for the Communities discovery search when the query
-// changes while the first full-list fetch (listCommunities(limit: 100)) is
-// still in flight: the results shown after the fetch completes must follow
-// what the search field says now, not the query that started the fetch.
+// Acceptance tests for the Communities discovery search.
+//
+// Search runs on the server (social.coves.community.search). It used to
+// filter the first 100 *popular* communities on the device, so a community
+// outside that page, which is most new ones, showed up under "Recently
+// Created" but never in search. These tests pin the server search, and that
+// a slow response for an older query never replaces the results for what the
+// field says now.
 
 import 'dart:async';
 
@@ -31,8 +35,8 @@ final List<CommunityView> newFixtures = [
   CommunityView(did: 'did:plc:new1', name: 'hiking', displayName: 'Hiking'),
 ];
 
-// Full-list-only fixtures. "Gaming" matches both "ga" and "gam";
-// "Garden" matches "ga" but not "gam" (name, displayName and description).
+// Server-only fixtures: in no section, so the screen can only show them if
+// it asked the server.
 final CommunityView gamingCommunity = CommunityView(
   did: 'did:plc:gaming',
   name: 'gaming',
@@ -44,12 +48,22 @@ final CommunityView gardenCommunity = CommunityView(
   displayName: 'Garden',
 );
 
+/// One in-flight community.search request.
+class PendingSearch {
+  PendingSearch(this.query);
+
+  final String query;
+  final Completer<CommunitiesResponse> completer =
+      Completer<CommunitiesResponse>();
+}
+
 void main() {
   late MockCovesApiService mockApiService;
-  late Completer<CommunitiesResponse> fullListCompleter;
+  late List<PendingSearch> searches;
 
   setUp(() {
     mockApiService = MockCovesApiService();
+    searches = [];
 
     when(
       mockApiService.listCommunities(
@@ -69,22 +83,24 @@ void main() {
         subscribed: anyNamed('subscribed'),
       ),
     ).thenAnswer((_) async => CommunitiesResponse(communities: newFixtures));
+    // Each request gets its own completer, created when the screen asks, so
+    // it completes on the testWidgets fake-async zone that tester.pump
+    // drives.
     when(
-      mockApiService.listCommunities(
-        limit: 100,
-        cursor: anyNamed('cursor'),
-        sort: anyNamed('sort'),
-        subscribed: anyNamed('subscribed'),
+      mockApiService.searchCommunities(
+        query: anyNamed('query'),
+        limit: anyNamed('limit'),
       ),
-    ).thenAnswer((_) => fullListCompleter.future);
+    ).thenAnswer((invocation) {
+      final search = PendingSearch(
+        invocation.namedArguments[#query] as String,
+      );
+      searches.add(search);
+      return search.completer.future;
+    });
   });
 
   Future<void> pumpDiscovery(WidgetTester tester) async {
-    // Created inside the test body so its completion is scheduled on the
-    // testWidgets fake-async zone that tester.pump drives; a Completer made
-    // in setUp completes on the real zone and never reaches the screen.
-    fullListCompleter = Completer<CommunitiesResponse>();
-
     final auth = FakeAuthProvider();
     final subscriptions = FakeSubscriptionProvider(
       authProvider: auth,
@@ -124,25 +140,44 @@ void main() {
     await tester.pump();
   }
 
-  void verifyFullListRequestedOnce() {
-    verify(
-      mockApiService.listCommunities(
-        limit: 100,
-        cursor: anyNamed('cursor'),
-        sort: anyNamed('sort'),
-        subscribed: anyNamed('subscribed'),
-      ),
-    ).called(1);
-  }
-
-  Future<void> completeFullList(
-    WidgetTester tester,
-    List<CommunityView> communities,
-  ) async {
-    fullListCompleter.complete(CommunitiesResponse(communities: communities));
+  Future<void> settle(WidgetTester tester) async {
     await tester.pump();
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
+  }
+
+  /// Completes the most recent request for [query].
+  Future<void> answer(
+    WidgetTester tester,
+    String query,
+    List<CommunityView> communities,
+  ) async {
+    searches
+        .lastWhere((search) => search.query == query)
+        .completer
+        .complete(CommunitiesResponse(communities: communities));
+    await settle(tester);
+  }
+
+  Future<void> fail(WidgetTester tester, String query) async {
+    searches
+        .lastWhere((search) => search.query == query)
+        .completer
+        .completeError(Exception('search unavailable'));
+    await settle(tester);
+  }
+
+  void expectBrowseSections() {
+    expect(
+      find.text('Popular'),
+      findsOneWidget,
+      reason: 'the search field is blank, so the browse sections must show',
+    );
+    expect(find.text('Recently Created'), findsOneWidget);
+    expect(find.textContaining(RegExp(r'^\d+ results?$')), findsNothing);
+    expect(find.textContaining('No communities match'), findsNothing);
+    expect(find.text('Gaming'), findsNothing);
+    expect(find.text('Garden'), findsNothing);
   }
 
   Future<void> unmount(WidgetTester tester) async {
@@ -150,80 +185,44 @@ void main() {
     await tester.pump(const Duration(seconds: 5));
   }
 
-  testWidgets('A1 results follow the query typed while the first full-list '
-      'fetch was in flight', (tester) async {
+  testWidgets('A0 search asks the server and finds a community that is in no '
+      'loaded section', (tester) async {
     await pumpDiscovery(tester);
 
-    await typeSearch(tester, 'ga');
-    verifyFullListRequestedOnce();
+    await typeSearch(tester, ' Gam ');
+    expect(searches.map((search) => search.query), ['gam']);
 
-    await typeSearch(tester, 'gam');
-
-    await completeFullList(tester, [gamingCommunity, gardenCommunity]);
+    await answer(tester, 'gam', [gamingCommunity]);
     expect(find.text('Gaming'), findsOneWidget);
-    expect(
-      find.text('Garden'),
-      findsNothing,
-      reason: '"Garden" matches the stale query "ga" but not "gam"',
-    );
     expect(find.text('1 result'), findsOneWidget);
-
-    await unmount(tester);
-  });
-
-  testWidgets('A2 clearing the search while the first full-list fetch was in '
-      'flight leaves the browse sections showing', (tester) async {
-    await pumpDiscovery(tester);
-
-    await typeSearch(tester, 'ga');
-    verifyFullListRequestedOnce();
-
-    await typeSearch(tester, '');
-    expect(find.text('Popular'), findsOneWidget);
-
-    await completeFullList(tester, [gamingCommunity, gardenCommunity]);
-
-    expect(
-      find.text('Popular'),
-      findsOneWidget,
-      reason: 'the search field is empty, so the browse sections must show',
+    verifyNever(
+      mockApiService.listCommunities(
+        limit: 100,
+        cursor: anyNamed('cursor'),
+        sort: anyNamed('sort'),
+        subscribed: anyNamed('subscribed'),
+      ),
     );
-    expect(find.text('Recently Created'), findsOneWidget);
-    expect(find.textContaining(RegExp(r'^\d+ results?$')), findsNothing);
-    expect(find.textContaining('No communities match'), findsNothing);
-    expect(find.text('Gaming'), findsNothing);
-    expect(find.text('Garden'), findsNothing);
 
     await unmount(tester);
   });
 
-  // The B tests complete the fetch BEFORE the debounce for the new text
-  // fires: 50ms after entering text plus completeFullList's 100ms is 150ms,
-  // under the 300ms debounce. So the completion itself must read the field;
-  // reusing the last debounced query would still apply "ga".
-  Future<void> enterTextWithinDebounce(WidgetTester tester, String text) async {
-    await tester.enterText(find.byType(TextField), text);
-    await tester.pump(const Duration(milliseconds: 50));
-  }
-
-  testWidgets('B1 a fetch completing before the next debounce applies the '
-      'normalized text currently in the field', (tester) async {
+  testWidgets('A1 a stale response for an earlier query does not replace the '
+      'results for the query now in the field', (tester) async {
     await pumpDiscovery(tester);
 
     await typeSearch(tester, 'ga');
-    verifyFullListRequestedOnce();
+    await typeSearch(tester, 'gam');
+    expect(searches.map((search) => search.query), ['ga', 'gam']);
 
-    await enterTextWithinDebounce(tester, ' GAM ');
-
-    await completeFullList(tester, [gamingCommunity, gardenCommunity]);
+    await answer(tester, 'gam', [gamingCommunity]);
+    await answer(tester, 'ga', [gamingCommunity, gardenCommunity]);
 
     expect(find.text('Gaming'), findsOneWidget);
     expect(
       find.text('Garden'),
       findsNothing,
-      reason:
-          '"Garden" matches the stale query "ga" but not the field text '
-          '" GAM " normalized to "gam"',
+      reason: '"Garden" is from the stale "ga" response',
     );
     expect(find.text('1 result'), findsOneWidget);
 
@@ -234,35 +233,36 @@ void main() {
     ('empty text', ''),
     ('whitespace-only text', '   '),
   ]) {
-    testWidgets('B2 a fetch completing before the next debounce after the '
-        'field was cleared ($label) leaves the browse sections showing', (
-      tester,
-    ) async {
+    testWidgets('A2 a response arriving after the field was cleared ($label) '
+        'leaves the browse sections showing', (tester) async {
       await pumpDiscovery(tester);
 
       await typeSearch(tester, 'ga');
-      verifyFullListRequestedOnce();
+      await typeSearch(tester, clearedText);
+      expect(find.text('Popular'), findsOneWidget);
 
-      await enterTextWithinDebounce(tester, clearedText);
-
-      await completeFullList(tester, [gamingCommunity, gardenCommunity]);
-
-      expect(
-        find.text('Popular'),
-        findsOneWidget,
-        reason: 'the search field is blank, so the browse sections must show',
-      );
-      expect(find.text('Recently Created'), findsOneWidget);
-      expect(find.textContaining(RegExp(r'^\d+ results?$')), findsNothing);
-      expect(find.textContaining('No communities match'), findsNothing);
-      expect(find.text('Gaming'), findsNothing);
-      expect(find.text('Garden'), findsNothing);
+      await answer(tester, 'ga', [gamingCommunity, gardenCommunity]);
+      expectBrowseSections();
 
       await unmount(tester);
     });
   }
 
-  group('when the full-list fetch fails', () {
+  testWidgets('A3 an edit that normalizes to the same query does not search '
+      'again', (tester) async {
+    await pumpDiscovery(tester);
+
+    await typeSearch(tester, 'gam');
+    await answer(tester, 'gam', [gamingCommunity]);
+    await typeSearch(tester, ' GAM ');
+
+    expect(searches.map((search) => search.query), ['gam']);
+    expect(find.text('Gaming'), findsOneWidget);
+
+    await unmount(tester);
+  });
+
+  group('when the search request fails', () {
     // Section fixtures for the failure fallback, which filters the
     // deduplicated section data. "Gamers" matches both "ga" and "gam" and
     // appears in popular AND new under one DID, so it must be listed once;
@@ -305,142 +305,57 @@ void main() {
       );
     });
 
-    Future<void> failFullList(WidgetTester tester) async {
-      fullListCompleter.completeError(Exception('full list unavailable'));
-      await tester.pump();
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 100));
-    }
-
-    testWidgets('B3a the fallback filters the deduplicated sections by the '
-        'query typed while the fetch was in flight', (tester) async {
+    testWidgets('B1 the fallback filters the deduplicated sections and offers '
+        'a retry', (tester) async {
       await pumpDiscovery(tester);
 
-      await typeSearch(tester, 'ga');
-      verifyFullListRequestedOnce();
-
       await typeSearch(tester, 'gam');
-
-      await failFullList(tester);
+      await fail(tester, 'gam');
 
       expect(find.text('Gamers'), findsOneWidget);
-      expect(
-        find.text('Gardeners'),
-        findsNothing,
-        reason: '"Gardeners" matches the stale query "ga" but not "gam"',
-      );
+      expect(find.text('Gardeners'), findsNothing);
       expect(find.text('1 result'), findsOneWidget);
+      expect(find.text('· tap to retry'), findsOneWidget);
+      expect(find.textContaining('Could not search all'), findsOneWidget);
 
       await unmount(tester);
     });
 
-    testWidgets('B3b the fallback leaves the browse sections showing when the '
-        'field was cleared while the fetch was in flight', (tester) async {
+    testWidgets('B2 a failure arriving after the field was cleared leaves the '
+        'browse sections showing', (tester) async {
       await pumpDiscovery(tester);
 
       await typeSearch(tester, 'ga');
-      verifyFullListRequestedOnce();
-
       await typeSearch(tester, '');
+      await fail(tester, 'ga');
+
       expect(find.text('Popular'), findsOneWidget);
-
-      await failFullList(tester);
-
-      expect(
-        find.text('Popular'),
-        findsOneWidget,
-        reason: 'the search field is empty, so the browse sections must show',
-      );
       expect(find.text('Recently Created'), findsOneWidget);
       expect(find.textContaining(RegExp(r'^\d+ results?$')), findsNothing);
-      expect(find.textContaining('No communities match'), findsNothing);
+      expect(find.textContaining('Could not search all'), findsNothing);
 
       await unmount(tester);
     });
 
-    // Leaves the retry fetch pending: the first fetch failed while the field
-    // said "gam", then the user tapped "· tap to load more".
-    Future<void> tapRetryAfterFailedGamSearch(WidgetTester tester) async {
+    testWidgets('B3 tapping retry searches the server again and replaces the '
+        'fallback', (tester) async {
       await pumpDiscovery(tester);
 
       await typeSearch(tester, 'gam');
-      verifyFullListRequestedOnce();
-      await failFullList(tester);
+      await fail(tester, 'gam');
+      // Let the failure snackbar go so it cannot cover the retry link.
+      await tester.pump(const Duration(seconds: 10));
+      await tester.pump(const Duration(seconds: 1));
 
-      expect(find.text('Gamers'), findsOneWidget);
-      expect(find.text('1 result'), findsOneWidget);
-      expect(find.text('· tap to load more'), findsOneWidget);
-
-      // The full-list stub answers with whichever completer is current, so
-      // the retry gets its own.
-      fullListCompleter = Completer<CommunitiesResponse>();
-      await tester.tap(find.text('· tap to load more'));
+      await tester.tap(find.text('· tap to retry'));
       await tester.pump();
-
-      // The first request was verified above, so this counts the retry alone.
-      verifyFullListRequestedOnce();
+      expect(searches.map((search) => search.query), ['gam', 'gam']);
       expect(find.byType(CircularProgressIndicator), findsOneWidget);
-      expect(find.text('· tap to load more'), findsNothing);
-    }
 
-    // The retry's full list. "gard" matches Garden and Gardeners; "gam", the
-    // query in the field when the retry started, matches only Gaming.
-    final retryFullList = [
-      gamingCommunity,
-      gardenCommunity,
-      gardenersCommunity,
-    ];
-
-    testWidgets('B4a a retry completing after the query changed applies the '
-        'query now in the field', (tester) async {
-      await tapRetryAfterFailedGamSearch(tester);
-
-      await typeSearch(tester, 'gard');
-      expect(
-        find.byType(CircularProgressIndicator),
-        findsOneWidget,
-        reason: 'the "gard" debounce must fire while the retry is pending',
-      );
-
-      await completeFullList(tester, retryFullList);
-
-      expect(
-        find.text('2 results'),
-        findsOneWidget,
-        reason:
-            '"gard" matches Garden and Gardeners; "gam" matches only Gaming',
-      );
-      expect(find.text('Garden'), findsOneWidget);
-      expect(find.text('Gardeners'), findsOneWidget);
-      expect(
-        find.text('Gaming'),
-        findsNothing,
-        reason: '"Gaming" matches the stale query "gam" but not "gard"',
-      );
-      expect(find.text('· tap to load more'), findsNothing);
-
-      await unmount(tester);
-    });
-
-    testWidgets('B4b a retry completing after the field was cleared leaves '
-        'the browse sections showing', (tester) async {
-      await tapRetryAfterFailedGamSearch(tester);
-
-      await typeSearch(tester, '');
-      expect(find.text('Popular'), findsOneWidget);
-
-      await completeFullList(tester, retryFullList);
-
-      expect(
-        find.text('Popular'),
-        findsOneWidget,
-        reason: 'the search field is empty, so the browse sections must show',
-      );
-      expect(find.text('Recently Created'), findsOneWidget);
-      expect(find.textContaining(RegExp(r'^\d+ results?$')), findsNothing);
-      expect(find.textContaining('No communities match'), findsNothing);
-      expect(find.text('Gaming'), findsNothing);
-      expect(find.text('Garden'), findsNothing);
+      await answer(tester, 'gam', [gamingCommunity]);
+      expect(find.text('Gaming'), findsOneWidget);
+      expect(find.text('Gamers'), findsNothing);
+      expect(find.text('· tap to retry'), findsNothing);
 
       await unmount(tester);
     });

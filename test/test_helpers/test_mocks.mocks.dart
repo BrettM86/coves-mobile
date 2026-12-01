@@ -733,6 +733,23 @@ class MockCovesApiService extends _i1.Mock implements _i13.CovesApiService {
   ) as _i16.Future<_i8.CommunitiesResponse>);
 
   @override
+  _i16.Future<_i8.CommunitiesResponse> searchCommunities({
+    required String? query,
+    int? limit = 50,
+  }) => (super.noSuchMethod(
+    Invocation.method(#searchCommunities, [], {#query: query, #limit: limit}),
+    returnValue: _i16.Future<_i8.CommunitiesResponse>.value(
+      _FakeCommunitiesResponse_8(
+        this,
+        Invocation.method(#searchCommunities, [], {
+          #query: query,
+          #limit: limit,
+        }),
+      ),
+    ),
+  ) as _i16.Future<_i8.CommunitiesResponse>);
+
+  @override
   _i16.Future<_i8.CommunityView> getCommunity({required String? community}) =>
       (super.noSuchMethod(
         Invocation.method(#getCommunity, [], {#community: community}),
