@@ -73,7 +73,7 @@ class _CommunitiesDiscoveryScreenState
 
   /// Results per search. A full page is labelled "50+" rather than as a
   /// complete count.
-  static const int _searchLimit = 50;
+  static const int _searchLimit = CovesApiService.communitySearchLimit;
 
   // Loading state per section
   bool _isLoadingSubscribed = false;
@@ -292,10 +292,7 @@ class _CommunitiesDiscoveryScreenState
     });
 
     try {
-      final response = await _apiService.searchCommunities(
-        query: query,
-        limit: _searchLimit,
-      );
+      final response = await _apiService.searchCommunities(query: query);
       if (!mounted || generation != _searchGeneration) {
         return;
       }

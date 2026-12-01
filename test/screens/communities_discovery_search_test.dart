@@ -92,9 +92,7 @@ void main() {
         limit: anyNamed('limit'),
       ),
     ).thenAnswer((invocation) {
-      final search = PendingSearch(
-        invocation.namedArguments[#query] as String,
-      );
+      final search = PendingSearch(invocation.namedArguments[#query] as String);
       searches.add(search);
       return search.completer.future;
     });

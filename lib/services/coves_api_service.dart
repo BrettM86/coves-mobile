@@ -842,6 +842,9 @@ class CovesApiService {
     );
   }
 
+  /// Default page size for [searchCommunities].
+  static const int communitySearchLimit = 50;
+
   /// Search communities by name, display name or description
   ///
   /// Server-side search over every community the AppView knows, so a
@@ -853,7 +856,7 @@ class CovesApiService {
   /// - [limit]: Number of results (default: 50, max: 100)
   Future<CommunitiesResponse> searchCommunities({
     required String query,
-    int limit = 50,
+    int limit = communitySearchLimit,
   }) {
     return _request(
       operation: 'search communities',
