@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:go_router/go_router.dart';
 
 import '../models/post.dart';
+import '../widgets/seen_tracker.dart';
 
 /// The `/post/:postUri` route extra for in-app navigation: the post to show
 /// and the session key it was loaded under.
@@ -24,13 +25,15 @@ class PostDetailRouteExtra {
 }
 
 /// Opens [post]'s detail, handing it over with the session it was loaded
-/// under.
+/// under. Opened from a feed card, it also reports a clickthrough for the
+/// card, without delaying the navigation.
 void pushPostDetail(
   BuildContext context, {
   required FeedViewPost post,
   required Object? sessionStamp,
   int initialImageIndex = 0,
 }) {
+  SeenTracker.reportClickthrough(context, post);
   final encodedUri = Uri.encodeComponent(post.post.uri);
   context.push(
     '/post/$encodedUri',

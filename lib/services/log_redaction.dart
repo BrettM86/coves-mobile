@@ -28,6 +28,11 @@ bool isPrivateNotificationPath(String requestPath) =>
 bool isPrivateLikesPath(String requestPath) =>
     requestPath.split('?').first == '/xrpc/social.coves.actor.getLikes';
 
+/// Whether [requestPath] reports the signed-in user's feed interactions
+/// (which posts they saw and opened).
+bool isPrivateFeedInteractionsPath(String requestPath) =>
+    requestPath.split('?').first == '/xrpc/social.coves.feed.sendInteractions';
+
 /// Matches a bearer scheme (case-insensitive) followed by any run of
 /// non-whitespace characters. Greedy on purpose: a charset-based match
 /// would leak the tail of tokens containing characters outside the set.

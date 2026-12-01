@@ -292,6 +292,10 @@ void main() {
     final replacement = _post('p', title: 'Updated title', score: 7);
     var feedNotifications = 0;
     feeds.addListener(() => feedNotifications++);
+    // Loaded items are stamped copies of the fetched ones; neighbours must
+    // stay the exact objects the feed held before the replace.
+    final discoverBefore = feeds.getState(FeedType.discover).posts;
+    final forYouBefore = feeds.getState(FeedType.forYou).posts;
 
     broadcast.replacePost(replacement);
 
@@ -321,9 +325,9 @@ void main() {
     expect(identical(discover[1].reason, discoverP.reason), isTrue);
     expect(identical(forYou[0].reason, forYouP.reason), isTrue);
     expect(identical(author[0].reason, profileP.reason), isTrue);
-    expect(identical(discover[0], a), isTrue);
-    expect(identical(discover[2], b), isTrue);
-    expect(identical(forYou[1], c), isTrue);
+    expect(identical(discover[0], discoverBefore[0]), isTrue);
+    expect(identical(discover[2], discoverBefore[2]), isTrue);
+    expect(identical(forYou[1], forYouBefore[1]), isTrue);
     expect(identical(author[1], d), isTrue);
   });
 
@@ -345,13 +349,14 @@ void main() {
     var feedNotifications = 0;
     feeds.addListener(() => feedNotifications++);
     final replacement = _post('p', title: 'Updated title', score: 7);
+    final forYouBefore = feeds.getState(FeedType.forYou).posts;
 
     broadcast.replacePost(replacement);
 
     final forYou = feeds.getState(FeedType.forYou).posts;
     expect(identical(forYou[0].post, replacement), isTrue);
     expect(identical(forYou[0].reason, forYouP.reason), isTrue);
-    expect(identical(forYou[1], c), isTrue);
+    expect(identical(forYou[1], forYouBefore[1]), isTrue);
     expect(feedNotifications, 1);
   });
 
@@ -380,13 +385,14 @@ void main() {
     var profileNotifications = 0;
     feeds.addListener(() => feedNotifications++);
     profile.addListener(() => profileNotifications++);
+    final discoverBefore = feeds.getState(FeedType.discover).posts;
 
     broadcast.replacePost(_post('not-loaded', title: 'Updated title'));
 
     expect(feedNotifications, 0);
     expect(profileNotifications, 0);
     expect(
-      identical(feeds.getState(FeedType.discover).posts[1], discoverP),
+      identical(feeds.getState(FeedType.discover).posts[1], discoverBefore[1]),
       isTrue,
     );
     expect(identical(profile.postsState.posts[0], profileP), isTrue);

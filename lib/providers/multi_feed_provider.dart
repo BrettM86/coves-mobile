@@ -7,6 +7,7 @@ import '../models/post.dart';
 import '../services/api_exceptions.dart';
 import '../services/coves_api_service.dart';
 import '../services/post_change_broadcast.dart';
+import '../services/seen_reporter.dart';
 import '../services/viewer_state_hydrator.dart';
 import '../utils/error_messages.dart';
 import 'auth_provider.dart';
@@ -491,6 +492,7 @@ class MultiFeedProvider with ChangeNotifier {
                   feedPost,
             ],
             cursor: response.cursor,
+            reqId: response.reqId,
           );
         }
       }
@@ -708,6 +710,22 @@ class MultiFeedProvider with ChangeNotifier {
     ];
   }
 
+  /// Stamps every item of [response] with [recordKey], the seen-reporting
+  /// key of the request that loaded it.
+  static TimelineResponse _withSeenRecordKey(
+    TimelineResponse response,
+    String recordKey,
+  ) {
+    return TimelineResponse(
+      feed: [
+        for (final feedPost in response.feed)
+          feedPost.copyWith(seenRecordKey: recordKey),
+      ],
+      cursor: response.cursor,
+      reqId: response.reqId,
+    );
+  }
+
   /// Fetch timeline feed (authenticated)
   ///
   /// Fetches the user's personalized timeline.
@@ -719,11 +737,14 @@ class MultiFeedProvider with ChangeNotifier {
     return _fetchFeed(
       type: type,
       refresh: refresh,
-      fetcher: (cursor) => _apiService.getTimeline(
-        sort: sort,
-        timeframe: timeframe,
-        cursor: cursor,
-      ),
+      fetcher: (cursor) => _apiService
+          .getTimeline(sort: sort, timeframe: timeframe, cursor: cursor)
+          .then(
+            (response) => _withSeenRecordKey(
+              response,
+              seenRecordKeyFor(source: SeenFeedSource.home, sort: sort),
+            ),
+          ),
       feedName: 'Timeline',
       isDiscoverHot: false,
     );
@@ -740,11 +761,14 @@ class MultiFeedProvider with ChangeNotifier {
     return _fetchFeed(
       type: type,
       refresh: refresh,
-      fetcher: (cursor) => _apiService.getDiscover(
-        sort: sort,
-        timeframe: timeframe,
-        cursor: cursor,
-      ),
+      fetcher: (cursor) => _apiService
+          .getDiscover(sort: sort, timeframe: timeframe, cursor: cursor)
+          .then(
+            (response) => _withSeenRecordKey(
+              response,
+              seenRecordKeyFor(source: SeenFeedSource.discover, sort: sort),
+            ),
+          ),
       feedName: 'Discover',
       isDiscoverHot: type == FeedType.discover && sort == 'hot',
     );

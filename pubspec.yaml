@@ -61,6 +61,7 @@ dependencies:
   flutter_image_compress: ^2.5.1
   path_provider: ^2.1.6
   crypto: ^3.0.7
+  visibility_detector: ^0.4.0+2
 
 dev_dependencies:
   flutter_test:
@@ -91,6 +92,7 @@ dev_dependencies:
 
   # Launcher icons
   flutter_launcher_icons: ^0.14.1
+  fake_async: ^1.3.3
 
 # Launcher icon configuration
 flutter_launcher_icons:

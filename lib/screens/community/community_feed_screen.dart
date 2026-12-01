@@ -18,6 +18,7 @@ import '../../providers/vote_provider.dart';
 import '../../services/api_exceptions.dart';
 import '../../services/coves_api_service.dart';
 import '../../services/post_change_broadcast.dart';
+import '../../services/seen_reporter.dart';
 import '../../services/viewer_state_hydrator.dart';
 import '../../utils/community_handle_utils.dart';
 import '../../utils/cursor_pagination_controller.dart';
@@ -34,6 +35,7 @@ import '../../widgets/icons/back_icon.dart';
 import '../../widgets/loading_error_states.dart';
 import '../../widgets/paginated_sliver_list.dart';
 import '../../widgets/post_card.dart';
+import '../../widgets/seen_tracker.dart';
 import '../../widgets/separated_selection_area.dart';
 import '../../widgets/share_button.dart';
 
@@ -340,21 +342,36 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen> {
 
   Future<CursorPage<FeedViewPost>> _fetchFeedPage(String? cursor) async {
     final query = _submittedQuery;
-    final response = query != null
-        ? await _apiService.searchPosts(
-            q: query,
-            community: widget.identifier,
-            cursor: cursor,
-          )
-        : await _apiService.getCommunityFeed(
-            community: widget.identifier,
-            sort: _feedSort,
-            timeframe: _feedSort == 'top' ? _feedTimeframe : null,
-            cursor: cursor,
-          );
+    if (query != null) {
+      // Search results are never reported as seen, so they stay unstamped.
+      final response = await _apiService.searchPosts(
+        q: query,
+        community: widget.identifier,
+        cursor: cursor,
+      );
+      return CursorPage<FeedViewPost>(
+        items: response.feed,
+        cursor: response.cursor,
+      );
+    }
 
+    // Captured before the request: cards keep the sort that loaded them.
+    final sort = _feedSort;
+    final response = await _apiService.getCommunityFeed(
+      community: widget.identifier,
+      sort: sort,
+      timeframe: sort == 'top' ? _feedTimeframe : null,
+      cursor: cursor,
+    );
+    final recordKey = seenRecordKeyFor(
+      source: SeenFeedSource.community,
+      sort: sort,
+    );
     return CursorPage<FeedViewPost>(
-      items: response.feed,
+      items: [
+        for (final feedPost in response.feed)
+          feedPost.copyWith(seenRecordKey: recordKey),
+      ],
       cursor: response.cursor,
     );
   }
@@ -1043,10 +1060,13 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen> {
       endOfFeedWidget: _buildEndOfFeed(),
       emptyWidget: _buildEmptyPostsState(),
       itemBuilder: (context, post, index) {
-        final postCard = PostCard(
+        final postCard = SeenTracker(
           post: post,
-          currentTime: _currentTime,
-          sessionStamp: _feedController.sessionStamp,
+          child: PostCard(
+            post: post,
+            currentTime: _currentTime,
+            sessionStamp: _feedController.sessionStamp,
+          ),
         );
 
         // Constrain width on tablets for better readability

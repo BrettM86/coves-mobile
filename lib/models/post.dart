@@ -17,7 +17,7 @@ import 'moderation.dart';
 export 'facet.dart' show RichTextFacet, parseFacetsFromRecord;
 
 class TimelineResponse {
-  TimelineResponse({required this.feed, this.cursor});
+  TimelineResponse({required this.feed, this.cursor, this.reqId});
 
   factory TimelineResponse.fromJson(Map<String, dynamic> json) {
     // Handle a null or non-list feed array from the backend
@@ -49,34 +49,68 @@ class TimelineResponse {
     // federated record, but a wrong-typed value must degrade like every
     // other field here, not abort the whole feed parse.
     final cursor = json['cursor'];
+    // The request id identifies this response for feed interaction reports;
+    // each item carries it so a report can name the response it came from.
+    final rawReqId = json['reqId'];
+    final reqId = rawReqId is String ? rawReqId : null;
     return TimelineResponse(
-      feed: feedList,
+      feed: reqId == null
+          ? feedList
+          : [for (final item in feedList) item.copyWith(reqId: reqId)],
       cursor: cursor is String ? cursor : null,
+      reqId: reqId,
     );
   }
   final List<FeedViewPost> feed;
   final String? cursor;
+  final String? reqId;
 }
 
 class FeedViewPost {
-  FeedViewPost({required this.post, this.reason});
+  FeedViewPost({
+    required this.post,
+    this.reason,
+    this.feedContext,
+    this.reqId,
+    this.seenRecordKey,
+  });
 
   factory FeedViewPost.fromJson(Map<String, dynamic> json) {
+    final feedContext = json['feedContext'];
     return FeedViewPost(
       post: PostView.fromJson(json['post'] as Map<String, dynamic>),
       reason: json['reason'] != null
           ? FeedReason.fromJson(json['reason'] as Map<String, dynamic>)
           : null,
+      feedContext: feedContext is String ? feedContext : null,
     );
   }
   final PostView post;
   final FeedReason? reason;
+  final String? feedContext;
+  final String? reqId;
+
+  /// The feed generator record key of the request that loaded this item,
+  /// stamped by the client; null means the item is never reported as seen.
+  final String? seenRecordKey;
 
   /// Returns a copy with the given fields replaced.
   ///
   /// Omitted fields are carried over; passing null does not clear a field.
-  FeedViewPost copyWith({PostView? post, FeedReason? reason}) {
-    return FeedViewPost(post: post ?? this.post, reason: reason ?? this.reason);
+  FeedViewPost copyWith({
+    PostView? post,
+    FeedReason? reason,
+    String? feedContext,
+    String? reqId,
+    String? seenRecordKey,
+  }) {
+    return FeedViewPost(
+      post: post ?? this.post,
+      reason: reason ?? this.reason,
+      feedContext: feedContext ?? this.feedContext,
+      reqId: reqId ?? this.reqId,
+      seenRecordKey: seenRecordKey ?? this.seenRecordKey,
+    );
   }
 }
 

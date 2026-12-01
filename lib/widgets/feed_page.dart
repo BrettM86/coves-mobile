@@ -6,6 +6,7 @@ import '../models/post.dart';
 import '../providers/multi_feed_provider.dart';
 import '../utils/responsive_utils.dart';
 import 'post_card.dart';
+import 'seen_tracker.dart';
 
 /// Height of the home feed header that floats over the feed list. The list
 /// is padded by this much so its first item starts below the header.
@@ -237,10 +238,13 @@ class _FeedPageState extends State<FeedPage>
                     '$authorName. '
                     '${post.post.title ?? ""}',
                 button: true,
-                child: PostCard(
+                child: SeenTracker(
                   post: post,
-                  currentTime: widget.currentTime,
-                  sessionStamp: widget.sessionStamp,
+                  child: PostCard(
+                    post: post,
+                    currentTime: widget.currentTime,
+                    sessionStamp: widget.sessionStamp,
+                  ),
                 ),
               ),
             );

@@ -101,11 +101,12 @@ InterceptorsWrapper createAuthInterceptor({
       return handler.next(options);
     },
     onError: (error, handler) async {
-      // Like history is private like notifications and is logged the same
-      // way.
+      // Like history and feed interactions are private like notifications
+      // and are logged the same way.
       final privateNotification =
           isPrivateNotificationPath(error.requestOptions.path) ||
-          isPrivateLikesPath(error.requestOptions.path);
+          isPrivateLikesPath(error.requestOptions.path) ||
+          isPrivateFeedInteractionsPath(error.requestOptions.path);
       final notificationMetadata =
           '${error.requestOptions.method} '
           '${error.requestOptions.path.split('?').first} '

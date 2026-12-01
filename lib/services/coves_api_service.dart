@@ -23,10 +23,12 @@ import 'auth_interceptor.dart';
 import 'coves_http.dart';
 import 'log_redaction.dart';
 import 'retry_interceptor.dart';
+import 'seen_reporter.dart';
 
 /// Preserve Dio's debug logging for public routes while withholding the
-/// headers, query values and bodies of private moderation, notification and
-/// like-history (`social.coves.actor.getLikes`) requests, and the bytes of
+/// headers, query values and bodies of private moderation, notification,
+/// like-history (`social.coves.actor.getLikes`) and feed interaction
+/// (`social.coves.feed.sendInteractions`) requests, and the bytes of
 /// raw upload bodies.
 class _ModerationSafeLogInterceptor extends Interceptor {
   _ModerationSafeLogInterceptor()
@@ -43,7 +45,8 @@ class _ModerationSafeLogInterceptor extends Interceptor {
   static bool _isPrivatePath(String path) =>
       isPrivateModerationPath(path) ||
       isPrivateNotificationPath(path) ||
-      isPrivateLikesPath(path);
+      isPrivateLikesPath(path) ||
+      isPrivateFeedInteractionsPath(path);
 
   @override
   void onRequest(RequestOptions options, RequestInterceptorHandler handler) {
@@ -140,8 +143,8 @@ class CovesApiService {
       ),
     );
 
-    // Log private moderation, notification and like-history requests
-    // without headers, queries or bodies.
+    // Log private moderation, notification, like-history and feed
+    // interaction requests without headers, queries or bodies.
     // All other routes keep the existing redacted Dio logging.
     if (kDebugMode) {
       _dio.interceptors.add(_ModerationSafeLogInterceptor());
@@ -711,6 +714,51 @@ class CovesApiService {
       send: () => _dio.post(
         '/xrpc/social.coves.notification.updateSeen',
         data: {'seenAt': seenAt},
+      ),
+      parse: (_) {},
+    );
+  }
+
+  /// Fetches the at-uris of the feed generators the AppView describes.
+  ///
+  /// Entries that are not at-uri strings are skipped.
+  Future<List<String>> describeFeedGeneratorUris() {
+    return _request(
+      operation: 'describe feed generators',
+      send: () => _dio.get('/xrpc/social.coves.feed.describeFeedGenerator'),
+      parse: (data) {
+        final feeds = _asJsonMap(data)['feeds'];
+        if (feeds is! List) {
+          throw FormatException(
+            'Expected feeds to be a List but got ${feeds.runtimeType}',
+          );
+        }
+        return [
+          for (final feed in feeds)
+            if (feed is Map<String, dynamic>)
+              if (feed['uri'] case final String uri
+                  when uri.startsWith('at://'))
+                uri,
+        ];
+      },
+    );
+  }
+
+  /// Reports feed interactions (seen, clickthrough) for one feed generator.
+  Future<void> sendInteractions({
+    required String feed,
+    required List<SeenInteraction> interactions,
+  }) {
+    return _request<void>(
+      operation: 'send feed interactions',
+      send: () => _dio.post(
+        '/xrpc/social.coves.feed.sendInteractions',
+        data: {
+          'feed': feed,
+          'interactions': [
+            for (final interaction in interactions) interaction.toJson(),
+          ],
+        },
       ),
       parse: (_) {},
     );

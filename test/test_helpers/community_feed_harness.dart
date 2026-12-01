@@ -11,6 +11,7 @@ import 'package:coves_flutter/providers/vote_provider.dart';
 import 'package:coves_flutter/screens/community/community_feed_screen.dart';
 import 'package:coves_flutter/services/coves_api_service.dart';
 import 'package:coves_flutter/services/post_change_broadcast.dart';
+import 'package:coves_flutter/services/seen_reporter.dart';
 import 'package:coves_flutter/services/streamable_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -50,11 +51,13 @@ FeedViewPost buildFeedTestPost({required String rkey, required String title}) {
 }
 
 /// Pumps the screen for [communityFeedTestDid] signed out, without settling,
-/// so the caller decides when requests land.
+/// so the caller decides when requests land. A [seenReporter] is provided
+/// above the screen when given.
 Future<void> pumpCommunityFeedScreen(
   WidgetTester tester,
-  MockCovesApiService apiService,
-) async {
+  MockCovesApiService apiService, {
+  SeenReporter? seenReporter,
+}) async {
   final auth = FakeAuthProvider();
   final votes = FakeVoteProvider(auth);
   addTearDown(votes.dispose);
@@ -81,6 +84,8 @@ Future<void> pumpCommunityFeedScreen(
         Provider<PostChangeBroadcast>(create: (_) => PostChangeBroadcast()),
         viewerAuthorityRegistration(auth: auth, apiService: apiService),
         unloadedMultiFeedProvider(auth: auth, apiService: apiService),
+        if (seenReporter != null)
+          Provider<SeenReporter>.value(value: seenReporter),
       ],
       child: const CommunityFeedScreen(identifier: communityFeedTestDid),
     ),

@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:provider/provider.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
+import 'package:visibility_detector/visibility_detector.dart';
 
 import 'config/oauth_config.dart';
 import 'constants/app_theme.dart';
@@ -44,6 +45,7 @@ import 'services/link_sharer.dart';
 import 'services/media_saver.dart';
 import 'services/post_change_broadcast.dart';
 import 'services/profile_cache.dart';
+import 'services/seen_reporter.dart';
 import 'services/streamable_service.dart';
 import 'services/viewer_state_hydrator.dart';
 import 'services/vote_service.dart';
@@ -107,6 +109,13 @@ Future<Widget> bootstrapCovesApp() async {
   // shared_preferences for the acceptance flags and display settings), so
   // run them concurrently instead of paying for each one before the first
   // frame.
+  // Feed cards measure their visibility for seen reporting; coalescing
+  // updates over 100 ms keeps that cheap while scrolling and shifts the
+  // one-second dwell by at most that much.
+  VisibilityDetectorController.instance.updateInterval = const Duration(
+    milliseconds: 100,
+  );
+
   final authProvider = AuthProvider();
   final eulaProvider = EulaProvider();
   final communityGuidelinesProvider = CommunityGuidelinesProvider();
@@ -269,6 +278,14 @@ Future<Widget> bootstrapCovesApp() async {
         ),
         dispose: (_, cache) => cache.dispose(),
       ),
+      // One app-wide reporter of the signed-in viewer's seen and
+      // clickthrough feed interactions, read by every feed card's
+      // SeenTracker. Sends through the shared API client, which it never
+      // disposes.
+      Provider<SeenReporter>(
+        create: (_) => _createSeenReporter(apiService, authProvider),
+        dispose: (_, reporter) => _disposeSeenReporter(reporter, authProvider),
+      ),
       // StreamableService for video embeds
       Provider<StreamableService>(create: (_) => StreamableService()),
       // Share sheet dispatch for outbound web links
@@ -293,6 +310,33 @@ Future<Widget> bootstrapCovesApp() async {
     ],
     child: const CovesApp(),
   );
+}
+
+/// Builds the app's [SeenReporter]: the viewer is the signed-in account and
+/// generator uris come from the AppView's describeFeedGenerator. The reporter
+/// is registered to flush when the app goes to the background and to drop
+/// its queue whenever the account changes; [_disposeSeenReporter] undoes
+/// both.
+SeenReporter _createSeenReporter(
+  CovesApiService apiService,
+  AuthProvider authProvider,
+) {
+  final resolver = FeedGeneratorResolver(apiService.describeFeedGeneratorUris);
+  final reporter = SeenReporter(
+    send: (feedUri, interactions) =>
+        apiService.sendInteractions(feed: feedUri, interactions: interactions),
+    resolveFeed: resolver.resolve,
+    viewer: () => authProvider.isAuthenticated ? authProvider.did : null,
+  );
+  WidgetsBinding.instance.addObserver(reporter);
+  authProvider.addListener(reporter.viewerChanged);
+  return reporter;
+}
+
+void _disposeSeenReporter(SeenReporter reporter, AuthProvider authProvider) {
+  WidgetsBinding.instance.removeObserver(reporter);
+  authProvider.removeListener(reporter.viewerChanged);
+  reporter.dispose();
 }
 
 /// Runs one startup initializer, reporting (not rethrowing) its failure so
