@@ -1,2 +1,8 @@
 #include? "Pods/Target Support Files/Pods-Runner/Pods-Runner.debug.xcconfig"
 #include "Generated.xcconfig"
+
+// Home-screen label. Info.plist reads CFBundleDisplayName from $(DISPLAY_NAME);
+// without it iOS falls back to CFBundleName, which is the target name "Runner".
+// The Dev-*/Prod-* flavor xcconfigs are not wired into the Xcode project, so
+// this is the DISPLAY_NAME every iOS build uses.
+DISPLAY_NAME=Coves
