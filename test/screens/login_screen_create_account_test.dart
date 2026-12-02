@@ -292,6 +292,26 @@ void main() {
     await tester.pump(const Duration(seconds: 5));
   });
 
+  testWidgets('given the login screen, when Create account is tapped twice '
+      'in the same frame, then one browser session opens', (tester) async {
+    _usePhoneViewport(tester);
+    final harness = _CreateAccountHarness()..disposeOnTearDown();
+    await harness.openLoginFromLanding(tester);
+    final createAccount = find.text('Create account');
+    await tester.ensureVisible(createAccount);
+
+    await tester.tap(createAccount);
+    await tester.tap(createAccount);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    expect(harness.browser.requests, hasLength(1));
+    // Ends the session so no timer is left pending.
+    harness.browser.fail(PlatformException(code: 'CANCELED'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 5));
+  });
+
   testWidgets('the "What is a handle?" dialog does not send users to '
       'bsky.app', (tester) async {
     _usePhoneViewport(tester);

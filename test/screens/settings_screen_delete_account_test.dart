@@ -78,6 +78,45 @@ void main() {
     });
   }
 
+  for (final (state, stubLoad, stateShown)
+      in <(String, void Function(SettingsHarness), Finder)>[
+        (
+          'loading',
+          (harness) => when(harness.api.getNotificationPreferences())
+              .thenAnswer((_) => Completer<NotificationPreferences>().future),
+          find.byType(FullScreenLoading),
+        ),
+        (
+          'failed to load',
+          (harness) => when(harness.api.getNotificationPreferences())
+              .thenAnswer(
+                (_) async => throw ServerException('Server unavailable'),
+              ),
+          find.byType(FullScreenError),
+        ),
+      ]) {
+    testWidgets('given signed in with notification preferences $state, the '
+        'Account header lines up with the Display header', (tester) async {
+      final harness = SettingsHarness();
+      stubLoad(harness);
+      try {
+        await harness.pump(tester);
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(stateShown, findsOneWidget);
+
+        final account = find.text('Account');
+        expect(account, findsOneWidget);
+        await tester.ensureVisible(account);
+        final display = find.text('Display');
+        expect(display, findsOneWidget);
+
+        expect(tester.getTopLeft(account).dx, tester.getTopLeft(display).dx);
+      } finally {
+        await harness.dispose(tester);
+      }
+    });
+  }
+
   testWidgets('given signed out, Settings shows no Delete account row', (
     tester,
   ) async {
