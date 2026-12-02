@@ -108,7 +108,9 @@ class CovesAuthService {
 
   static CovesAuthService? _instance;
 
-  /// How long a browser session may stay open, in seconds.
+  /// Browser session timeout, in seconds. createAccount enforces it in Dart
+  /// on every platform; sign-in passes it only as the plugin option, which
+  /// flutter_web_auth_2 applies on web and desktop alone.
   static const _browserSessionTimeoutSeconds = 300;
 
   /// Options for every browser session: sign-in and sign-up alike.

@@ -223,6 +223,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         child: footer.isEmpty
             ? notificationsBody
             : Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Expanded(child: notificationsBody),
                   ...footer,

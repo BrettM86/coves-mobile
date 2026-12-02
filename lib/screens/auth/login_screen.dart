@@ -198,6 +198,10 @@ class _LoginScreenState extends State<LoginScreen> {
     _AuthFlow flow,
     Future<void> Function(AuthProvider authProvider) start,
   ) async {
+    // Two taps in one frame both see the buttons enabled; only the first runs.
+    if (_activeFlow != null) {
+      return;
+    }
     setState(() => _activeFlow = flow);
 
     var signedIn = false;
