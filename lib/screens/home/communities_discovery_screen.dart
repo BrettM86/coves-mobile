@@ -50,13 +50,30 @@ class _CommunitiesDiscoveryScreenState
   List<CommunityView> _popularCommunities = [];
   List<CommunityView> _newCommunities = [];
 
-  // Search state
-  List<CommunityView> _allCommunities = [];
+  // Search state. Search runs on the server (community.search) over every
+  // community; it used to filter the first 100 *popular* communities on the
+  // device, so anything outside that page (most new communities) could only
+  // be found by scrolling "Recently Created".
   List<CommunityView> _searchResults = [];
   String _searchQuery = '';
-  bool _hasLoadedFullList = false;
-  bool _isLoadingFullList = false;
+  bool _isSearching = false;
+
+  /// True when the last search request failed and [_searchResults] were
+  /// filtered from the sections already on screen instead.
   bool _isUsingPartialData = false;
+
+  /// Bumped whenever the field's query changes, and for every search started
+  /// or cleared, so a slow response for an older query never replaces the
+  /// results for what the field says now, even inside the debounce window.
+  int _searchGeneration = 0;
+
+  /// The query the current [_searchGeneration] is searching for, or null
+  /// once the field has moved away from it.
+  String? _liveQuery;
+
+  /// Results per search. A full page is labelled "50+" rather than as a
+  /// complete count.
+  static const int _searchLimit = CovesApiService.communitySearchLimit;
 
   // Loading state per section
   bool _isLoadingSubscribed = false;
@@ -129,10 +146,10 @@ class _CommunitiesDiscoveryScreenState
 
   Future<void> _refresh() async {
     _hasLoaded = false;
-    _hasLoadedFullList = false;
-    _isUsingPartialData = false;
-    _allCommunities = [];
-    await _loadAllSections();
+    await Future.wait([
+      _loadAllSections(),
+      if (_normalizedSearchText.isNotEmpty) _runSearch(_normalizedSearchText),
+    ]);
   }
 
   /// Generic section loader that handles the common pattern of:
@@ -238,6 +255,14 @@ class _CommunitiesDiscoveryScreenState
   // --- Search ---
 
   void _onSearchChanged() {
+    // Invalidate an in-flight search as soon as the text changes, not when
+    // the debounce fires, so its response cannot land under the new text.
+    // The controller also notifies on cursor and selection moves, which leave
+    // the query (and so the in-flight search) alone.
+    if (_normalizedSearchText != _liveQuery) {
+      _searchGeneration++;
+      _liveQuery = null;
+    }
     _searchDebounce?.cancel();
     _searchDebounce = Timer(const Duration(milliseconds: 300), () {
       if (!mounted) {
@@ -250,62 +275,67 @@ class _CommunitiesDiscoveryScreenState
         return;
       }
 
-      // Load full list on first search if not already loaded
-      if (!_hasLoadedFullList && !_isLoadingFullList) {
-        _loadFullCommunityList();
+      if (query == _liveQuery) {
         return;
       }
 
-      _applySearchFilter(query);
+      _runSearch(query);
     });
   }
 
-  Future<void> _loadFullCommunityList() async {
+  Future<void> _runSearch(String query) async {
+    final generation = ++_searchGeneration;
+    _liveQuery = query;
     setState(() {
-      _isLoadingFullList = true;
-      _searchQuery = _normalizedSearchText;
+      _isSearching = true;
+      _searchQuery = query;
     });
 
     try {
-      final response = await _apiService.listCommunities(limit: 100);
-
-      if (mounted) {
-        _allCommunities = response.communities;
-        _hasLoadedFullList = true;
-        _isUsingPartialData = false;
-        setState(() {
-          _isLoadingFullList = false;
-        });
-        _applyCurrentSearchText();
+      final response = await _apiService.searchCommunities(query: query);
+      if (!mounted || generation != _searchGeneration) {
+        return;
       }
+      setState(() {
+        _searchResults = response.communities;
+        _isSearching = false;
+        _isUsingPartialData = false;
+      });
     } on Exception catch (e, stackTrace) {
       if (kDebugMode) {
-        debugPrint('Failed to load full community list: $e');
+        debugPrint('Community search failed: $e');
       }
-      await Sentry.captureException(e, stackTrace: stackTrace);
-      if (mounted) {
-        // Fall back to filtering from already-loaded section data.
-        // Keep _hasLoadedFullList as false so the next search attempt
-        // will retry the full fetch rather than being locked to partial data.
-        _allCommunities = _deduplicateCommunities([
-          ..._subscribedCommunities,
-          ..._popularCommunities,
-          ..._newCommunities,
-        ]);
-        setState(() {
-          _isLoadingFullList = false;
-          _isUsingPartialData = true;
-        });
-        _applyCurrentSearchText();
-        ScaffoldMessenger.of(context).showSnackBar(
+      // ApiException is an expected network or server failure (offline, 5xx)
+      // and is already shown to the user; only the unexpected goes to Sentry.
+      if (e is! ApiException) {
+        await Sentry.captureException(e, stackTrace: stackTrace);
+      }
+      if (!mounted || generation != _searchGeneration) {
+        return;
+      }
+      // Fall back to filtering what the sections already loaded, and say so.
+      setState(() {
+        _searchResults = CommunitySearchUtils.filterByQuery(
+          _deduplicateCommunities([
+            ..._subscribedCommunities,
+            ..._popularCommunities,
+            ..._newCommunities,
+          ]),
+          query,
+        );
+        _isSearching = false;
+        _isUsingPartialData = true;
+      });
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
           const SnackBar(
             content: Text(
-              'Could not load all communities. Search results may be '
+              'Could not search all communities. Search results may be '
               'incomplete.',
             ),
           ),
         );
-      }
     }
   }
 
@@ -313,30 +343,13 @@ class _CommunitiesDiscoveryScreenState
       _searchController.text.trim().toLowerCase();
 
   void _clearSearch() {
+    _searchGeneration++;
+    _liveQuery = null;
     setState(() {
       _searchQuery = '';
       _searchResults = [];
-    });
-  }
-
-  /// Applies what is in the search field now. The user may have edited or
-  /// cleared it while the full-list fetch was in flight.
-  void _applyCurrentSearchText() {
-    final query = _normalizedSearchText;
-    if (query.isEmpty) {
-      _clearSearch();
-    } else {
-      _applySearchFilter(query);
-    }
-  }
-
-  void _applySearchFilter(String query) {
-    setState(() {
-      _searchQuery = query;
-      _searchResults = CommunitySearchUtils.filterByQuery(
-        _allCommunities,
-        query,
-      );
+      _isSearching = false;
+      _isUsingPartialData = false;
     });
   }
 
@@ -567,8 +580,17 @@ class _CommunitiesDiscoveryScreenState
 
   // --- Search Results ---
 
+  String get _resultCountLabel {
+    final count = _searchResults.length;
+    // A full page from the server means there may be more.
+    if (!_isUsingPartialData && count >= _searchLimit) {
+      return '$_searchLimit+ results';
+    }
+    return '$count ${count == 1 ? 'result' : 'results'}';
+  }
+
   Widget _buildSearchResults() {
-    if (_isLoadingFullList) {
+    if (_isSearching) {
       return const Padding(
         padding: EdgeInsets.all(48),
         child: Center(
@@ -597,14 +619,25 @@ class _CommunitiesDiscoveryScreenState
                 ),
               ),
               const SizedBox(height: 16),
+              // After a failed request the fallback only searched the few
+              // communities on screen, so "no match" would be a false claim.
               Text(
-                'No communities match "$_searchQuery"',
+                _isUsingPartialData
+                    ? "Couldn't search all communities"
+                    : 'No communities match "$_searchQuery"',
                 style: const TextStyle(
                   color: AppColors.textSecondary,
                   fontSize: 15,
                 ),
                 textAlign: TextAlign.center,
               ),
+              if (_isUsingPartialData) ...[
+                const SizedBox(height: 8),
+                TextButton(
+                  onPressed: () => _runSearch(_searchQuery),
+                  child: const Text('Try again'),
+                ),
+              ],
             ],
           ),
         ),
@@ -619,8 +652,7 @@ class _CommunitiesDiscoveryScreenState
           child: Row(
             children: [
               Text(
-                '${_searchResults.length} '
-                '${_searchResults.length == 1 ? 'result' : 'results'}',
+                _resultCountLabel,
                 style: const TextStyle(
                   color: AppColors.textSecondary,
                   fontSize: 13,
@@ -630,14 +662,14 @@ class _CommunitiesDiscoveryScreenState
               if (_isUsingPartialData) ...[
                 const SizedBox(width: 6),
                 GestureDetector(
-                  onTap: _loadFullCommunityList,
+                  onTap: () => _runSearch(_searchQuery),
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(minHeight: 44),
                     child: Center(
                       child: Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 8),
                         child: Text(
-                          '· tap to load more',
+                          '· tap to retry',
                           style: TextStyle(
                             color: AppColors.teal.withValues(alpha: 0.8),
                             fontSize: 12,

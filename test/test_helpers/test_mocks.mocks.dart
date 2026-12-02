@@ -5,7 +5,7 @@
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 
 import 'dart:async' as _i16;
-import 'dart:typed_data' as _i21;
+import 'dart:typed_data' as _i22;
 import 'dart:ui' as _i17;
 
 import 'package:coves_flutter/models/bluesky_profile_import.dart' as _i11;
@@ -17,15 +17,16 @@ import 'package:coves_flutter/models/moderation_subject_state.dart' as _i5;
 import 'package:coves_flutter/models/notification.dart' as _i6;
 import 'package:coves_flutter/models/notification_preferences.dart' as _i7;
 import 'package:coves_flutter/models/post.dart' as _i2;
-import 'package:coves_flutter/models/post_embed_input.dart' as _i20;
+import 'package:coves_flutter/models/post_embed_input.dart' as _i21;
 import 'package:coves_flutter/models/post_get_result.dart' as _i18;
 import 'package:coves_flutter/models/upload_image_response.dart' as _i9;
 import 'package:coves_flutter/models/user_profile.dart' as _i10;
 import 'package:coves_flutter/providers/auth_provider.dart' as _i15;
-import 'package:coves_flutter/providers/vote_provider.dart' as _i23;
+import 'package:coves_flutter/providers/vote_provider.dart' as _i24;
 import 'package:coves_flutter/services/comment_service.dart' as _i14;
 import 'package:coves_flutter/services/coves_api_service.dart' as _i13;
-import 'package:dio/dio.dart' as _i22;
+import 'package:coves_flutter/services/seen_reporter.dart' as _i20;
+import 'package:dio/dio.dart' as _i23;
 import 'package:mockito/mockito.dart' as _i1;
 import 'package:mockito/src/dummies.dart' as _i19;
 
@@ -663,6 +664,25 @@ class MockCovesApiService extends _i1.Mock implements _i13.CovesApiService {
       ) as _i16.Future<void>);
 
   @override
+  _i16.Future<List<String>> describeFeedGeneratorUris() => (super.noSuchMethod(
+    Invocation.method(#describeFeedGeneratorUris, []),
+    returnValue: _i16.Future<List<String>>.value(<String>[]),
+  ) as _i16.Future<List<String>>);
+
+  @override
+  _i16.Future<void> sendInteractions({
+    required String? feed,
+    required List<_i20.SeenInteraction>? interactions,
+  }) => (super.noSuchMethod(
+    Invocation.method(#sendInteractions, [], {
+      #feed: feed,
+      #interactions: interactions,
+    }),
+    returnValue: _i16.Future<void>.value(),
+    returnValueForMissingStub: _i16.Future<void>.value(),
+  ) as _i16.Future<void>);
+
+  @override
   _i16.Future<_i7.NotificationPreferences> getNotificationPreferences() =>
       (super.noSuchMethod(
         Invocation.method(#getNotificationPreferences, []),
@@ -733,6 +753,23 @@ class MockCovesApiService extends _i1.Mock implements _i13.CovesApiService {
   ) as _i16.Future<_i8.CommunitiesResponse>);
 
   @override
+  _i16.Future<_i8.CommunitiesResponse> searchCommunities({
+    required String? query,
+    int? limit = 50,
+  }) => (super.noSuchMethod(
+    Invocation.method(#searchCommunities, [], {#query: query, #limit: limit}),
+    returnValue: _i16.Future<_i8.CommunitiesResponse>.value(
+      _FakeCommunitiesResponse_8(
+        this,
+        Invocation.method(#searchCommunities, [], {
+          #query: query,
+          #limit: limit,
+        }),
+      ),
+    ),
+  ) as _i16.Future<_i8.CommunitiesResponse>);
+
+  @override
   _i16.Future<_i8.CommunityView> getCommunity({required String? community}) =>
       (super.noSuchMethod(
         Invocation.method(#getCommunity, [], {#community: community}),
@@ -762,7 +799,7 @@ class MockCovesApiService extends _i1.Mock implements _i13.CovesApiService {
     String? title,
     String? content,
     List<_i2.RichTextFacet>? facets,
-    _i20.PostEmbedInput? embed,
+    _i21.PostEmbedInput? embed,
     List<String>? langs,
     _i8.SelfLabels? labels,
   }) => (super.noSuchMethod(
@@ -793,10 +830,10 @@ class MockCovesApiService extends _i1.Mock implements _i13.CovesApiService {
 
   @override
   _i16.Future<_i9.UploadImageResponse> uploadImage(
-    _i21.Uint8List? bytes,
+    _i22.Uint8List? bytes,
     String? contentType, {
-    _i22.CancelToken? cancelToken,
-    _i22.ProgressCallback? onSendProgress,
+    _i23.CancelToken? cancelToken,
+    _i23.ProgressCallback? onSendProgress,
   }) => (super.noSuchMethod(
     Invocation.method(
       #uploadImage,
@@ -1037,7 +1074,7 @@ class MockCovesApiService extends _i1.Mock implements _i13.CovesApiService {
   @override
   _i16.Future<_i8.CreateCommunityResponse> updateCommunity({
     required String? communityDid,
-    required _i21.Uint8List? imageBytes,
+    required _i22.Uint8List? imageBytes,
     required String? mimeType,
   }) => (super.noSuchMethod(
     Invocation.method(#updateCommunity, [], {
@@ -1061,9 +1098,9 @@ class MockCovesApiService extends _i1.Mock implements _i13.CovesApiService {
   _i16.Future<_i13.UpdateProfileResponse> updateProfile({
     String? displayName,
     String? bio,
-    _i21.Uint8List? avatarBytes,
+    _i22.Uint8List? avatarBytes,
     String? avatarMimeType,
-    _i21.Uint8List? bannerBytes,
+    _i22.Uint8List? bannerBytes,
     String? bannerMimeType,
   }) => (super.noSuchMethod(
     Invocation.method(#updateProfile, [], {
@@ -1113,7 +1150,7 @@ class MockCovesApiService extends _i1.Mock implements _i13.CovesApiService {
 /// A class which mocks [VoteProvider].
 ///
 /// See the documentation for Mockito's code generation for more information.
-class MockVoteProvider extends _i1.Mock implements _i23.VoteProvider {
+class MockVoteProvider extends _i1.Mock implements _i24.VoteProvider {
   MockVoteProvider() {
     _i1.throwOnMissingStub(this);
   }
@@ -1130,9 +1167,9 @@ class MockVoteProvider extends _i1.Mock implements _i23.VoteProvider {
   );
 
   @override
-  _i23.VoteState? getVoteState(String? postUri) =>
+  _i24.VoteState? getVoteState(String? postUri) =>
       (super.noSuchMethod(Invocation.method(#getVoteState, [postUri]))
-          as _i23.VoteState?);
+          as _i24.VoteState?);
 
   @override
   bool isLiked(String? postUri) => (super.noSuchMethod(
@@ -1222,7 +1259,7 @@ class MockCommentService extends _i1.Mock implements _i14.CommentService {
     required String? parentCid,
     required String? content,
     List<_i2.RichTextFacet>? contentFacets,
-    _i20.ImagesEmbedInput? embed,
+    _i21.ImagesEmbedInput? embed,
   }) => (super.noSuchMethod(
     Invocation.method(#createComment, [], {
       #rootUri: rootUri,
