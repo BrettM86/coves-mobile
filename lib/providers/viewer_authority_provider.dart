@@ -65,8 +65,15 @@ class ViewerAuthorityProvider with ChangeNotifier {
   /// Records that the server refused this session a community create with
   /// `CommunityCreationRestricted`, so the entry point hides until the
   /// account changes.
-  void markCommunityCreationRestricted() {
-    if (_isDisposed || _signedInDid == null || _communityCreationRestricted) {
+  ///
+  /// [sessionKey] is the [sessionKey] read when the create was sent. A
+  /// refusal that arrives after the account changed belongs to the previous
+  /// session and is ignored, since nothing would clear it for the new one.
+  void markCommunityCreationRestricted({required Object? sessionKey}) {
+    if (_isDisposed ||
+        _signedInDid == null ||
+        _communityCreationRestricted ||
+        sessionKey != this.sessionKey) {
       return;
     }
     _communityCreationRestricted = true;

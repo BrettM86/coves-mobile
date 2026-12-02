@@ -290,6 +290,38 @@ void main() {
       expect(find.byTooltip('Create community'), findsNothing);
     });
 
+    testWidgets('a refusal that lands after an account change does not '
+        'restrict the new account', (tester) async {
+      final pending = Completer<CreateCommunityResponse>();
+      when(
+        api.createCommunity(
+          name: anyNamed('name'),
+          displayName: anyNamed('displayName'),
+          description: anyNamed('description'),
+        ),
+      ).thenAnswer((_) => pending.future);
+      final authority = await pumpApp(
+        tester,
+        initialLocation: '/communities/create',
+      );
+      await fillForm(tester);
+      await tapSubmit(tester);
+      await tester.pump();
+
+      auth.setSignedInDid('did:plc:bob');
+      await pumpFrames(tester);
+      pending.completeError(
+        ApiException(
+          'Community creation is restricted to instance admins',
+          statusCode: 403,
+          errorCode: 'CommunityCreationRestricted',
+        ),
+      );
+      await pumpFrames(tester);
+
+      expect(authority.canCreateCommunity, isTrue);
+    });
+
     testWidgets('NameTaken shows on the name field and keeps the draft', (
       tester,
     ) async {

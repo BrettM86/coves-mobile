@@ -23,12 +23,12 @@ const int kCommunityDisplayNameMaxLength = 128;
 const int kCommunityDescriptionMaxLength = 1000;
 
 /// The user-facing "Create a community" screen, pushed from the Communities
-/// tab when the viewer may create one.
+/// tab, which offers it to every signed-in viewer.
 ///
-/// The server enforces who may create (`COMMUNITY_CREATION`); the entry
-/// point only guesses from the viewer's authority. So this screen also
-/// handles the server saying no: `CommunityCreationRestricted` replaces the
-/// form with an explanation and hides the entry point for the session.
+/// The server enforces who may create (`COMMUNITY_CREATION`), and the client
+/// cannot see that policy. So this screen handles the server saying no:
+/// `CommunityCreationRestricted` replaces the form with an explanation and
+/// hides the entry point until the account changes.
 ///
 /// On success it replaces itself with the new community's feed.
 class CreateCommunityScreen extends StatefulWidget {
@@ -116,6 +116,9 @@ class _CreateCommunityScreenState extends State<CreateCommunityScreen> {
     });
 
     final api = context.read<CovesApiService>();
+    // The session the request belongs to, so a refusal that lands after an
+    // account change is not recorded against the new account.
+    final sessionKey = context.read<ViewerAuthorityProvider>().sessionKey;
     final normalizedName = CommunityNameValidator.normalize(
       _nameController.text,
     );
@@ -136,7 +139,7 @@ class _CreateCommunityScreenState extends State<CreateCommunityScreen> {
       if (!mounted) {
         return;
       }
-      _handleFailure(e);
+      _handleFailure(e, sessionKey: sessionKey);
       return;
     } on Object catch (e, stackTrace) {
       developer.log(
@@ -177,13 +180,13 @@ class _CreateCommunityScreenState extends State<CreateCommunityScreen> {
     context.pushReplacement('/community/${response.did}');
   }
 
-  void _handleFailure(ApiException error) {
+  void _handleFailure(ApiException error, {required Object? sessionKey}) {
     final message = ErrorMessage.createCommunity(error);
     switch (error.errorCode) {
       case ErrorMessage.communityCreationRestrictedCode:
-        context
-            .read<ViewerAuthorityProvider>()
-            .markCommunityCreationRestricted();
+        context.read<ViewerAuthorityProvider>().markCommunityCreationRestricted(
+          sessionKey: sessionKey,
+        );
         setState(() {
           _isSubmitting = false;
           _isRestricted = true;

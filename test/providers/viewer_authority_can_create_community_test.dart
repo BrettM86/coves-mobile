@@ -89,8 +89,8 @@ void main() {
       var notified = 0;
       provider
         ..addListener(() => notified++)
-        ..markCommunityCreationRestricted()
-        ..markCommunityCreationRestricted();
+        ..markCommunityCreationRestricted(sessionKey: provider.sessionKey)
+        ..markCommunityCreationRestricted(sessionKey: provider.sessionKey);
 
       expect(provider.canCreateCommunity, isFalse);
       expect(notified, 1);
@@ -100,7 +100,7 @@ void main() {
       auth.setSignedInDid('did:plc:alice');
       final provider = createProvider();
       await pumpEventQueue();
-      provider.markCommunityCreationRestricted();
+      provider.markCommunityCreationRestricted(sessionKey: provider.sessionKey);
       await provider.refresh();
       expect(provider.canCreateCommunity, isFalse);
     });
@@ -109,7 +109,7 @@ void main() {
       auth.setSignedInDid('did:plc:alice');
       final provider = createProvider();
       await pumpEventQueue();
-      provider.markCommunityCreationRestricted();
+      provider.markCommunityCreationRestricted(sessionKey: provider.sessionKey);
 
       auth.setSignedInDid('did:plc:bob');
       await pumpEventQueue();
@@ -121,8 +121,20 @@ void main() {
       var notified = 0;
       provider
         ..addListener(() => notified++)
-        ..markCommunityCreationRestricted();
+        ..markCommunityCreationRestricted(sessionKey: provider.sessionKey);
       expect(notified, 0);
+    });
+
+    test('ignores a refusal sent before the account changed', () async {
+      auth.setSignedInDid('did:plc:alice');
+      final provider = createProvider();
+      await pumpEventQueue();
+      final aliceSession = provider.sessionKey;
+
+      auth.setSignedInDid('did:plc:bob');
+      await pumpEventQueue();
+      provider.markCommunityCreationRestricted(sessionKey: aliceSession);
+      expect(provider.canCreateCommunity, isTrue);
     });
   });
 }
