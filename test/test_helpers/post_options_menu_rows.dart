@@ -135,7 +135,14 @@ FeedViewPost menuPost(MenuViewer viewer) => FeedViewPost(
 /// its widget under [providers] with [sessionStamp] and disposes nothing:
 /// teardowns are registered by [MenuHarness.create].
 class MenuHarness {
-  MenuHarness._(this.providers, this.sessionStamp, this.api);
+  MenuHarness._(
+    this.providers,
+    this.sessionStamp,
+    this.api, {
+    required this.auth,
+    required this.votes,
+    required this.commentsCache,
+  });
 
   final List<SingleChildWidget> providers;
   final Object? sessionStamp;
@@ -143,6 +150,15 @@ class MenuHarness {
   /// The mocked API every provider in [providers] talks to, for a test to
   /// answer the requests its flow sends.
   final MockCovesApiService api;
+
+  /// The signed-in state every provider in [providers] reads.
+  final FakeAuthProvider auth;
+
+  /// The vote provider in [providers], which records every toggle.
+  final RecordingVoteProvider votes;
+
+  /// The comments cache in [providers].
+  final CommentsProviderCache commentsCache;
 
   // A factory that registers teardowns, so not a plain constructor.
   // ignore: prefer_constructors_over_static_methods
@@ -177,7 +193,7 @@ class MenuHarness {
     }
     final blocks = BlockProvider(apiService: api, authProvider: auth);
     addTearDown(blocks.dispose);
-    final votes = FakeVoteProvider(auth);
+    final votes = RecordingVoteProvider(auth);
     addTearDown(votes.dispose);
     final commentsCache = CommentsProviderCache(
       authProvider: auth,
@@ -203,6 +219,9 @@ class MenuHarness {
       ],
       authority.sessionKey,
       api,
+      auth: auth,
+      votes: votes,
+      commentsCache: commentsCache,
     );
   }
 }
