@@ -94,8 +94,12 @@ void main() {
     await controller.confirmCode();
 
     expect(
-      (api.confirmedCodes, controller.step, api.verifiedCount),
-      (['123456'], EmailVerificationStep.done, 1),
+      [api.confirmedCodes, controller.step, api.verifiedCount],
+      equals([
+        ['123456'],
+        EmailVerificationStep.done,
+        1,
+      ]),
     );
   });
 
@@ -203,8 +207,12 @@ void main() {
     await Future.wait([first, second]);
 
     expect(
-      (busyWhileInFlight, api.confirmedCodes, controller.step),
-      (true, ['123456'], EmailVerificationStep.done),
+      [busyWhileInFlight, api.confirmedCodes, controller.step],
+      equals([
+        true,
+        ['123456'],
+        EmailVerificationStep.done,
+      ]),
     );
   });
 }

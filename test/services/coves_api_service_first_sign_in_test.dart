@@ -41,7 +41,7 @@ void main() {
     tearDown(() => service.dispose());
 
     test('getFirstSignIn GETs its endpoint and returns show', () async {
-      final observed = <(List<(String, String)>, bool)>[];
+      final observed = <List<Object>>[];
       for (final show in [true, false]) {
         requests.clear();
         adapter.onGet(
@@ -51,16 +51,25 @@ void main() {
 
         final result = await service.getFirstSignIn();
 
-        observed.add((
+        observed.add([
           [for (final request in requests) (request.method, request.path)],
           result,
-        ));
+        ]);
       }
 
-      expect(observed, [
-        ([('GET', _getFirstSignInPath)], true),
-        ([('GET', _getFirstSignInPath)], false),
-      ]);
+      expect(
+        observed,
+        equals([
+          [
+            [('GET', _getFirstSignInPath)],
+            true,
+          ],
+          [
+            [('GET', _getFirstSignInPath)],
+            false,
+          ],
+        ]),
+      );
     });
 
     test('getFirstSignIn surfaces 404 AccountNotFound as an ApiException '
@@ -126,11 +135,15 @@ void main() {
       expect(
         [
           for (final request in requests)
-            (request.method, request.path, request.data),
+            [request.method, request.path, request.data],
         ],
-        [
-          ('POST', _confirmEmailPath, {'code': '123456'}),
-        ],
+        equals([
+          [
+            'POST',
+            _confirmEmailPath,
+            {'code': '123456'},
+          ],
+        ]),
       );
     });
 
@@ -179,24 +192,36 @@ void main() {
         ({'did': 'did:plc:alice', 'handle': 'alice.coves.social'}, null),
       ];
 
-      final observed = <(List<(String, String)>, List<String>?)>[];
+      final observed = <List<Object?>>[];
       for (final (body, _) in rows) {
         requests.clear();
         adapter.onGet(_mePath, (server) => server.reply(200, body));
 
         final result = await service.getVerifiedMethods();
 
-        observed.add((
+        observed.add([
           [for (final request in requests) (request.method, request.path)],
           result,
-        ));
+        ]);
       }
 
-      expect(observed, [
-        ([('GET', _mePath)], ['email']),
-        ([('GET', _mePath)], <String>[]),
-        ([('GET', _mePath)], null),
-      ]);
+      expect(
+        observed,
+        equals([
+          [
+            [('GET', _mePath)],
+            ['email'],
+          ],
+          [
+            [('GET', _mePath)],
+            <String>[],
+          ],
+          [
+            [('GET', _mePath)],
+            null,
+          ],
+        ]),
+      );
     });
   });
 }
