@@ -927,6 +927,40 @@ class MockCovesApiService extends _i1.Mock implements _i13.CovesApiService {
   ) as _i16.Future<void>);
 
   @override
+  _i16.Future<bool> getFirstSignIn() => (super.noSuchMethod(
+    Invocation.method(#getFirstSignIn, []),
+    returnValue: _i16.Future<bool>.value(false),
+  ) as _i16.Future<bool>);
+
+  @override
+  _i16.Future<void> dismissFirstSignIn() => (super.noSuchMethod(
+    Invocation.method(#dismissFirstSignIn, []),
+    returnValue: _i16.Future<void>.value(),
+    returnValueForMissingStub: _i16.Future<void>.value(),
+  ) as _i16.Future<void>);
+
+  @override
+  _i16.Future<void> requestEmailVerification() => (super.noSuchMethod(
+    Invocation.method(#requestEmailVerification, []),
+    returnValue: _i16.Future<void>.value(),
+    returnValueForMissingStub: _i16.Future<void>.value(),
+  ) as _i16.Future<void>);
+
+  @override
+  _i16.Future<void> confirmEmailVerification(String? code) =>
+      (super.noSuchMethod(
+        Invocation.method(#confirmEmailVerification, [code]),
+        returnValue: _i16.Future<void>.value(),
+        returnValueForMissingStub: _i16.Future<void>.value(),
+      ) as _i16.Future<void>);
+
+  @override
+  _i16.Future<List<String>?> getVerifiedMethods() => (super.noSuchMethod(
+    Invocation.method(#getVerifiedMethods, []),
+    returnValue: _i16.Future<List<String>?>.value(),
+  ) as _i16.Future<List<String>?>);
+
+  @override
   _i16.Future<_i2.TimelineResponse> getAuthorPosts({
     required String? actor,
     String? filter,

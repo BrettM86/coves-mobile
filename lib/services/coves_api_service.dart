@@ -1105,6 +1105,21 @@ class CovesApiService {
     );
   }
 
+  // STUB
+  Future<bool> getFirstSignIn() async => false;
+
+  // STUB
+  Future<void> dismissFirstSignIn() async {}
+
+  // STUB
+  Future<void> requestEmailVerification() async {}
+
+  // STUB
+  Future<void> confirmEmailVerification(String code) async {}
+
+  // STUB
+  Future<List<String>?> getVerifiedMethods() async => null;
+
   /// Get posts by a specific actor
   ///
   /// Fetches posts created by a specific user using the dedicated
