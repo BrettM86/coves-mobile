@@ -103,7 +103,8 @@ class FirstSignInProvider with ChangeNotifier {
 
   /// Records that the current account verified its email: hides the banner
   /// and drops the email step from an unshown pending flow.
-  void markEmailVerified() {
+  // STUB: did is not checked yet.
+  void markEmailVerified(String did) {
     _needsEmailVerification = false;
     final flow = _pendingFlow;
     if (flow != null && flow.includeEmailStep) {

@@ -4,9 +4,10 @@
 // Wiring under test: MainShellScreen shows VerifyEmailBanner while
 // FirstSignInProvider.showVerifyEmailBanner is true. Its verify button
 // opens VerifyEmailScreen, whose email code step calls
-// FirstSignInProvider.markEmailVerified() once verified; its close button
+// FirstSignInProvider.markEmailVerified(did) once verified; its close button
 // pops it. Not now calls dismissVerifyEmailBanner().
 
+import 'package:coves_flutter/screens/home/main_shell_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mockito/mockito.dart';
@@ -37,6 +38,32 @@ void main() {
     await tester.tap(byKeyName(name));
     await pumpFrames(tester);
   }
+
+  testWidgets('on the tablet layout without the banner, the shell body '
+      'reaches the bottom of the screen past the bottom safe area', (
+    tester,
+  ) async {
+    when(harness.api.getVerifiedMethods()).thenAnswer((_) async => null);
+    tester.view.padding = const FakeViewPadding(bottom: 34);
+    addTearDown(tester.view.resetPadding);
+    try {
+      useShellViewport(tester, const Size(1024, 1366));
+      await harness.mount(tester);
+      await pumpFrames(tester);
+      expect(verifyEmailBanner, findsNothing);
+
+      final shellBody = find
+          .descendant(
+            of: find.byType(MainShellScreen),
+            matching: find.byType(IndexedStack),
+          )
+          .first;
+
+      expect(tester.getBottomLeft(shellBody).dy, 1366);
+    } finally {
+      await harness.dispose(tester);
+    }
+  });
 
   testWidgets('Not now hides the banner', (tester) async {
     try {

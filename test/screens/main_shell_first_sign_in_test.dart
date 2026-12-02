@@ -13,6 +13,7 @@ import 'dart:async';
 
 import 'package:coves_flutter/models/bluesky_profile_import.dart';
 import 'package:coves_flutter/services/api_exceptions.dart';
+import 'package:coves_flutter/services/coves_api_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mockito/mockito.dart';
@@ -34,7 +35,70 @@ const BlueskyProfileImport bioOffer = BlueskyProfileImport(
   ],
 );
 
+/// An offer that would fill the Coves display name from Bluesky.
+const BlueskyProfileImport displayNameOffer = BlueskyProfileImport(
+  status: BlueskyProfileImportStatus.offer,
+  fields: [
+    BlueskyProfileImportFieldView(
+      field: BlueskyProfileField.displayName,
+      bluesky: 'Name from Bluesky',
+      covesIsEmpty: true,
+    ),
+  ],
+);
+
 void main() {
+  testWidgets('after the flow saves a display name, the Bluesky import offer '
+      'is checked again and the stale display-name offer is not shown', (
+    tester,
+  ) async {
+    final harness = NotificationsShellHarness(count: 0);
+    var profileSaved = false;
+    when(harness.api.getFirstSignIn()).thenAnswer((_) async => true);
+    when(harness.api.getBlueskyProfileImport()).thenAnswer(
+      (_) async => profileSaved
+          ? const BlueskyProfileImport(
+              status: BlueskyProfileImportStatus.nothingToImport,
+              fields: [],
+            )
+          : displayNameOffer,
+    );
+    when(harness.api.dismissBlueskyProfileImport()).thenAnswer((_) async {});
+    when(
+      harness.api.updateProfile(
+        displayName: anyNamed('displayName'),
+        bio: anyNamed('bio'),
+        avatarBytes: anyNamed('avatarBytes'),
+        avatarMimeType: anyNamed('avatarMimeType'),
+        bannerBytes: anyNamed('bannerBytes'),
+        bannerMimeType: anyNamed('bannerMimeType'),
+      ),
+    ).thenAnswer((_) async {
+      profileSaved = true;
+      return const UpdateProfileResponse(
+        uri: 'at://did:plc:alice/social.coves.actor.profile/self',
+        cid: 'bafyreiprofile',
+      );
+    });
+    try {
+      useShellViewport(tester, const Size(540, 960));
+      await harness.mount(tester);
+      await pumpFrames(tester);
+      expect(firstSignInScreen, findsOneWidget);
+
+      await tester.enterText(byKeyName('first-sign-in-display-name'), 'Mari');
+      await tester.pump();
+      await tester.tap(byKeyName('first-sign-in-save'));
+      await pumpFrames(tester);
+
+      verify(harness.api.updateProfile(displayName: 'Mari')).called(1);
+      expect(firstSignInScreen, findsNothing);
+      expect(blueskyImportCard, findsNothing);
+    } finally {
+      await harness.dispose(tester);
+    }
+  });
+
   final rows =
       <
         ({

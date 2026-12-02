@@ -66,7 +66,7 @@ class _FirstSignInScreenState extends State<FirstSignInScreen> {
   bool get _busy => _saving || _finishing;
 
   void _onEmailVerified() {
-    _firstSignIn.markEmailVerified();
+    _firstSignIn.markEmailVerified(widget.flow.did); // STUB
     _showProfileStep();
   }
 

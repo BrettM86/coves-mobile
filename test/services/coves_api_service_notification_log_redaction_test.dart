@@ -248,6 +248,91 @@ void main() {
       });
     }
 
+    // The emailed code and the server's error text are account secrets:
+    // log only method, path and status.
+    for (final (name, path, status, markers) in [
+      (
+        'confirm success',
+        '/xrpc/social.coves.actor.confirmEmailVerification',
+        '200',
+        ['123456', 'CONFIRM-RESPONSE-MARKER'],
+      ),
+      (
+        'confirm error',
+        '/xrpc/social.coves.actor.confirmEmailVerification',
+        '400',
+        ['123456', 'CONFIRM-ERROR-MARKER'],
+      ),
+      (
+        'request success',
+        '/xrpc/social.coves.actor.requestEmailVerification',
+        '200',
+        ['REQUEST-RESPONSE-MARKER'],
+      ),
+      (
+        'request error',
+        '/xrpc/social.coves.actor.requestEmailVerification',
+        '429',
+        ['REQUEST-ERROR-MARKER'],
+      ),
+    ]) {
+      test('email verification $name logs method, path and status without '
+          'the code or bodies', () async {
+        switch (name) {
+          case 'confirm success':
+            adapter.onPost(
+              path,
+              (server) => server.reply(200, {
+                'privateValue': 'CONFIRM-RESPONSE-MARKER',
+              }),
+              data: {'code': '123456'},
+            );
+            await service.confirmEmailVerification('123456');
+          case 'confirm error':
+            adapter.onPost(
+              path,
+              (server) => server.reply(400, {
+                'error': 'InvalidEmailCode',
+                'message': 'CONFIRM-ERROR-MARKER',
+              }),
+              data: {'code': '123456'},
+            );
+            await expectLater(
+              service.confirmEmailVerification('123456'),
+              throwsA(isA<ApiException>()),
+            );
+          case 'request success':
+            adapter.onPost(
+              path,
+              (server) => server.reply(200, {
+                'privateValue': 'REQUEST-RESPONSE-MARKER',
+              }),
+            );
+            await service.requestEmailVerification();
+          case 'request error':
+            adapter.onPost(
+              path,
+              (server) => server.reply(429, {
+                'error': 'EmailBudgetExhausted',
+                'message': 'REQUEST-ERROR-MARKER',
+              }),
+            );
+            await expectLater(
+              service.requestEmailVerification(),
+              throwsA(isA<ApiException>()),
+            );
+        }
+
+        final output = logLines.join('\n');
+        for (final marker in markers) {
+          expect(output, isNot(contains(marker)), reason: marker);
+        }
+        expect(output, contains('POST'));
+        expect(output, contains(path));
+        expect(output, contains(status));
+      });
+    }
+
     test(
       'B9 public discover GET still logs response body — regression guard',
       () async {

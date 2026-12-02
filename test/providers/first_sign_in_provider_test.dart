@@ -353,11 +353,29 @@ void main() {
       final firstSignIn = createProvider();
       await pumpEventQueue();
       final before = (firstSignIn.showVerifyEmailBanner, _flowOf(firstSignIn));
-      firstSignIn.markEmailVerified();
+      firstSignIn.markEmailVerified(_aliceDid);
 
       expect(
         [before, (firstSignIn.showVerifyEmailBanner, _flowOf(firstSignIn))],
         [(true, (_aliceDid, true)), (false, (_aliceDid, false))],
+      );
+    });
+
+    test('markEmailVerified for an account that is no longer current is '
+        'ignored', () async {
+      when(apiService.getFirstSignIn()).thenAnswer((_) async => true);
+      when(apiService.getVerifiedMethods()).thenAnswer((_) async => <String>[]);
+
+      final firstSignIn = createProvider();
+      await pumpEventQueue();
+      sessionKey = 'bob-session-1';
+      auth.setSignedInDid(_bobDid);
+      await pumpEventQueue();
+      firstSignIn.markEmailVerified(_aliceDid);
+
+      expect(
+        (firstSignIn.showVerifyEmailBanner, _flowOf(firstSignIn)),
+        (true, (_bobDid, true)),
       );
     });
   });

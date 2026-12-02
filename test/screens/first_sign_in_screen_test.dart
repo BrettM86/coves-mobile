@@ -73,11 +73,6 @@ class FlowHost {
       (_) async =>
           UserProfile(did: aliceDid, handle: 'alice.test', displayName: 'Mari'),
     );
-    firstSignIn = FirstSignInProvider(
-      apiService: api,
-      authProvider: auth,
-      sessionKeyOf: () => 'alice-session-1',
-    );
     cache = ProfileCache(auth);
   }
 
@@ -86,7 +81,14 @@ class FlowHost {
     signedInHandle: 'alice.test',
   );
   final api = MockCovesApiService();
-  late final FirstSignInProvider firstSignIn;
+
+  /// Created, and checks, on first read (at [mount]), so a test can stub
+  /// getFirstSignIn and getVerifiedMethods before it.
+  late final FirstSignInProvider firstSignIn = FirstSignInProvider(
+    apiService: api,
+    authProvider: auth,
+    sessionKeyOf: () => 'alice-session-1',
+  );
   late final ProfileCache cache;
 
   Future<void> mount(WidgetTester tester, FirstSignInFlowRequest flow) async {
@@ -167,7 +169,9 @@ void main() {
 
   testWidgets('email step: Send code shows the code field; Confirm does '
       'nothing for 5 digits; a wrong code shows an error on the code field; '
-      'the right code moves to the profile step', (tester) async {
+      'the right code moves to the profile step and hides the verify-email '
+      'banner', (tester) async {
+    when(host.api.getVerifiedMethods()).thenAnswer((_) async => <String>[]);
     when(host.api.confirmEmailVerification('000000')).thenAnswer(
       (_) async => throw ApiException(
         'Invalid code',
@@ -177,6 +181,7 @@ void main() {
     );
     try {
       await host.mount(tester, withEmailStep);
+      expect(host.firstSignIn.showVerifyEmailBanner, isTrue);
 
       await tapKey(tester, 'email-verification-send');
       expect(emailCodeField, findsOneWidget);
@@ -195,6 +200,7 @@ void main() {
       await tapKey(tester, 'email-verification-confirm');
       verify(host.api.confirmEmailVerification('123456')).called(1);
       expect(firstSignInProfileStep, findsOneWidget);
+      expect(host.firstSignIn.showVerifyEmailBanner, isFalse);
     } finally {
       await host.dispose(tester);
     }
@@ -209,6 +215,107 @@ void main() {
 
       expect(firstSignInProfileStep, findsOneWidget);
       expect(fieldText(tester, byKeyName('first-sign-in-display-name')), '');
+    } finally {
+      await host.dispose(tester);
+    }
+  });
+
+  testWidgets('Send a new code sends another verification email', (
+    tester,
+  ) async {
+    try {
+      await host.mount(tester, withEmailStep);
+
+      await tapKey(tester, 'email-verification-send');
+      await tapKey(tester, 'email-verification-resend');
+
+      verify(host.api.requestEmailVerification()).called(2);
+    } finally {
+      await host.dispose(tester);
+    }
+  });
+
+  testWidgets('a failed profile save shows the error and keeps the flow '
+      'open without dismissing it', (tester) async {
+    when(
+      host.api.updateProfile(
+        displayName: anyNamed('displayName'),
+        bio: anyNamed('bio'),
+        avatarBytes: anyNamed('avatarBytes'),
+        avatarMimeType: anyNamed('avatarMimeType'),
+        bannerBytes: anyNamed('bannerBytes'),
+        bannerMimeType: anyNamed('bannerMimeType'),
+      ),
+    ).thenAnswer(
+      (_) async => throw ServerException('server error', statusCode: 500),
+    );
+    try {
+      await host.mount(tester, withoutEmailStep);
+
+      await tester.enterText(byKeyName('first-sign-in-display-name'), 'Mari');
+      await tester.pump();
+      await tapKey(tester, 'first-sign-in-save');
+
+      verifyNever(host.api.dismissFirstSignIn());
+      expect(firstSignInScreen, findsOneWidget);
+      expect(
+        find.text('Server error. Please try again later.'),
+        findsOneWidget,
+      );
+    } finally {
+      await host.dispose(tester);
+    }
+  });
+
+  testWidgets('a flow route removed without the user closing it still '
+      'settles the first-sign-in check', (tester) async {
+    when(host.api.getFirstSignIn()).thenAnswer((_) async => true);
+    try {
+      await host.mount(tester, withoutEmailStep);
+      expect(host.firstSignIn.settled, isFalse);
+
+      final route = ModalRoute.of(tester.element(firstSignInScreen));
+      if (route == null) {
+        fail('the flow screen has no route');
+      }
+      tester.state<NavigatorState>(find.byType(Navigator)).removeRoute(route);
+      await pumpFrames(tester);
+
+      expect(firstSignInScreen, findsNothing);
+      expect(host.firstSignIn.settled, isTrue);
+    } finally {
+      await host.dispose(tester);
+    }
+  });
+
+  testWidgets('finishing removes the flow route, not a route pushed above it '
+      'while the dismiss was in flight', (tester) async {
+    final dismiss = Completer<void>();
+    when(host.api.dismissFirstSignIn()).thenAnswer((_) => dismiss.future);
+    try {
+      await host.mount(tester, withoutEmailStep);
+
+      await tapKey(tester, 'first-sign-in-skip');
+      unawaited(
+        tester
+            .state<NavigatorState>(find.byType(Navigator))
+            .push(
+              MaterialPageRoute<void>(
+                builder: (_) => const Scaffold(key: Key('other-page')),
+              ),
+            ),
+      );
+      await pumpFrames(tester);
+      expect(find.byKey(const Key('other-page')), findsOneWidget);
+
+      dismiss.complete();
+      await pumpFrames(tester);
+
+      expect(find.byKey(const Key('other-page')), findsOneWidget);
+      expect(
+        find.byKey(const Key('first-sign-in-screen'), skipOffstage: false),
+        findsNothing,
+      );
     } finally {
       await host.dispose(tester);
     }

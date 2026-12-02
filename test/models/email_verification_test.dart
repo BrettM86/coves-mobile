@@ -20,6 +20,7 @@ void main() {
         errorCode: 'AccountNotHosted',
       ),
       AuthenticationException('auth', errorCode: 'AuthenticationRequired'),
+      AuthenticationException('expired'),
       ServerException(
         'upstream',
         statusCode: 502,
@@ -38,6 +39,7 @@ void main() {
         EmailVerificationError.expiredCode,
         EmailVerificationError.notHosted,
         EmailVerificationError.signInAgain,
+        EmailVerificationError.signInAgain,
         EmailVerificationError.generic,
         EmailVerificationError.generic,
       ],
@@ -50,11 +52,12 @@ void main() {
       null,
       <String>[],
       ['email'],
+      ['phone'],
     ];
 
     expect(
       [for (final methods in rows) needsEmailVerification(methods)],
-      [false, true, false],
+      [false, true, false, true],
     );
   });
 }
