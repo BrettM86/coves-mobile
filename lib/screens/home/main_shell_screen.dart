@@ -7,11 +7,14 @@ import '../../constants/app_colors.dart';
 import '../../constants/app_typography.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/bluesky_profile_import_offer_provider.dart';
+import '../../providers/first_sign_in_provider.dart';
 import '../../providers/unread_notification_count_provider.dart';
 import '../../utils/responsive_utils.dart';
 import '../../widgets/bluesky_profile_import_dialog.dart';
 import '../../widgets/icons/app_icons.dart';
 import '../../widgets/squish_on_press.dart';
+import '../../widgets/verify_email_banner.dart';
+import '../first_sign_in/first_sign_in_screen.dart';
 import 'communities_screen.dart';
 import 'create_post_screen.dart';
 import 'feed_screen.dart';
@@ -46,11 +49,22 @@ class _MainShellScreenState extends State<MainShellScreen> {
   /// Whether a post-frame callback is already queued to show the offer.
   bool _isImportOfferScheduled = false;
 
+  late final FirstSignInProvider _firstSignInProvider;
+
+  /// Whether a post-frame callback is already queued to show the
+  /// first-sign-in flow.
+  bool _isFirstSignInScheduled = false;
+
   @override
   void initState() {
     super.initState();
     _importOfferProvider = context.read<BlueskyProfileImportOfferProvider>();
+    _firstSignInProvider = context.read<FirstSignInProvider>();
     _importOfferProvider.addListener(_onImportOfferChanged);
+    _firstSignInProvider
+      ..addListener(_onFirstSignInChanged)
+      ..addListener(_onImportOfferChanged);
+    _onFirstSignInChanged();
     _onImportOfferChanged();
   }
 
@@ -60,6 +74,7 @@ class _MainShellScreenState extends State<MainShellScreen> {
     // Depending on ModalRoute rebuilds this state when a covering route pops,
     // so an offer held back while the shell was covered is presented then.
     ModalRoute.of(context);
+    _onFirstSignInChanged();
     _onImportOfferChanged();
   }
 
@@ -68,11 +83,43 @@ class _MainShellScreenState extends State<MainShellScreen> {
   @override
   void dispose() {
     _importOfferProvider.removeListener(_onImportOfferChanged);
+    _firstSignInProvider
+      ..removeListener(_onFirstSignInChanged)
+      ..removeListener(_onImportOfferChanged);
     super.dispose();
   }
 
+  void _onFirstSignInChanged() {
+    if (_firstSignInProvider.pendingFlow == null || _isFirstSignInScheduled) {
+      return;
+    }
+    _isFirstSignInScheduled = true;
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) => _showFirstSignIn())
+      ..ensureVisualUpdate();
+  }
+
+  void _showFirstSignIn() {
+    _isFirstSignInScheduled = false;
+    final flow = _firstSignInProvider.pendingFlow;
+    if (flow == null || !mounted || !_isShellRouteCurrent) {
+      return;
+    }
+    _firstSignInProvider.markShown();
+    unawaited(
+      Navigator.of(context, rootNavigator: true).push(
+        MaterialPageRoute<void>(
+          fullscreenDialog: true,
+          builder: (_) => FirstSignInScreen(flow: flow),
+        ),
+      ),
+    );
+  }
+
+  /// The import offer waits until the first-sign-in check has settled.
   void _onImportOfferChanged() {
     if (_importOfferProvider.pendingChoices == null ||
+        !_firstSignInProvider.settled ||
         _isImportOfferScheduled) {
       return;
     }
@@ -85,7 +132,10 @@ class _MainShellScreenState extends State<MainShellScreen> {
   Future<void> _showImportOffer() async {
     _isImportOfferScheduled = false;
     final choices = _importOfferProvider.pendingChoices;
-    if (choices == null || !mounted || !_isShellRouteCurrent) {
+    if (choices == null ||
+        !mounted ||
+        !_isShellRouteCurrent ||
+        !_firstSignInProvider.settled) {
       return;
     }
     _importOfferProvider.markShown();
@@ -165,6 +215,13 @@ class _MainShellScreenState extends State<MainShellScreen> {
       '_createTabIndex must point at CreatePostScreen in the IndexedStack',
     );
 
+    final bodyWithBanner = Column(
+      children: [
+        Expanded(child: body),
+        const SafeArea(top: false, child: VerifyEmailBanner()),
+      ],
+    );
+
     // Tablet layout: NavigationRail on the left
     if (isTablet) {
       return _wrapWithBackGuard(
@@ -241,7 +298,7 @@ class _MainShellScreenState extends State<MainShellScreen> {
                 thickness: 1,
                 color: AppColors.navDivider,
               ),
-              Expanded(child: body),
+              Expanded(child: bodyWithBanner),
             ],
           ),
         ),
@@ -251,7 +308,7 @@ class _MainShellScreenState extends State<MainShellScreen> {
     // Phone layout: Bottom navigation bar
     return _wrapWithBackGuard(
       Scaffold(
-        body: body,
+        body: bodyWithBanner,
         bottomNavigationBar: Container(
           decoration: const BoxDecoration(
             color: AppColors.background,
