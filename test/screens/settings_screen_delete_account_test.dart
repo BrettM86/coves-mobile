@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:coves_flutter/models/notification_preferences.dart';
 import 'package:coves_flutter/services/api_exceptions.dart';
+import 'package:coves_flutter/widgets/loading_error_states.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mockito/mockito.dart';
 import 'package:url_launcher_platform_interface/url_launcher_platform_interface.dart';
@@ -23,30 +24,36 @@ void main() {
     addTearDown(() => UrlLauncherPlatform.instance = previous);
   });
 
-  for (final (state, stubLoad) in <(String, void Function(SettingsHarness))>[
-    (
-      'loaded',
-      (harness) => when(harness.api.getNotificationPreferences()).thenAnswer(
-        (_) async => const NotificationPreferences(
-          postReply: true,
-          commentReply: true,
-          mention: true,
-          upvote: true,
+  for (final (state, stubLoad, stateShown)
+      in <(String, void Function(SettingsHarness), Finder)>[
+        (
+          'loaded',
+          (harness) =>
+              when(harness.api.getNotificationPreferences()).thenAnswer(
+                (_) async => const NotificationPreferences(
+                  postReply: true,
+                  commentReply: true,
+                  mention: true,
+                  upvote: true,
+                ),
+              ),
+          find.text('Mentions'),
         ),
-      ),
-    ),
-    (
-      'loading',
-      (harness) =>
-          when(harness.api.getNotificationPreferences())
+        (
+          'loading',
+          (harness) => when(harness.api.getNotificationPreferences())
               .thenAnswer((_) => Completer<NotificationPreferences>().future),
-    ),
-    (
-      'failed to load',
-      (harness) => when(harness.api.getNotificationPreferences())
-          .thenAnswer((_) async => throw ServerException('Server unavailable')),
-    ),
-  ]) {
+          find.byType(FullScreenLoading),
+        ),
+        (
+          'failed to load',
+          (harness) => when(harness.api.getNotificationPreferences())
+              .thenAnswer(
+                (_) async => throw ServerException('Server unavailable'),
+              ),
+          find.byType(FullScreenError),
+        ),
+      ]) {
     testWidgets('given signed in with notification preferences $state, when '
         'Delete account is tapped, then the delete-account page opens', (
       tester,
@@ -56,6 +63,7 @@ void main() {
       try {
         await harness.pump(tester);
         await tester.pump(const Duration(milliseconds: 100));
+        expect(stateShown, findsOneWidget);
 
         final deleteAccount = find.text('Delete account');
         expect(deleteAccount, findsOneWidget);

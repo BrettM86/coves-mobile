@@ -16,10 +16,13 @@ typedef WebAuthRequest = ({
 /// (the browser returned to the callback URL) or [fail] (for example
 /// PlatformException(code: 'CANCELED')). [clearAllDanglingCalls] only
 /// records that the app ended the session; it leaves the pending call open
-/// so a test can still deliver a late callback.
+/// so a test can still deliver a late callback. With
+/// [clearAllDanglingCallsNeverCompletes] set, the future it returns never
+/// completes, like a platform that does not answer.
 class FakeWebAuthPlatform extends FlutterWebAuth2Platform {
   final requests = <WebAuthRequest>[];
   int clearAllDanglingCallsCount = 0;
+  bool clearAllDanglingCallsNeverCompletes = false;
   Completer<String>? _pending;
 
   /// Whether a session is open and has not been completed or failed.
@@ -42,8 +45,12 @@ class FakeWebAuthPlatform extends FlutterWebAuth2Platform {
   }
 
   @override
-  Future<void> clearAllDanglingCalls() async {
+  Future<void> clearAllDanglingCalls() {
     clearAllDanglingCallsCount++;
+    if (clearAllDanglingCallsNeverCompletes) {
+      return Completer<void>().future;
+    }
+    return Future<void>.value();
   }
 
   /// The browser returns to [callbackUrl].

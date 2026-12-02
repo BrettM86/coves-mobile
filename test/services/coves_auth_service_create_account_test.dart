@@ -110,4 +110,31 @@ void main() {
       expect(stored, isNull);
     });
   });
+
+  test('given the browser never returns and the platform never answers the '
+      'request to drop the pending call, when 300 seconds pass, then '
+      'createAccount still throws SignInCancelledException', () {
+    fakeAsync((async) {
+      browser.clearAllDanglingCallsNeverCompletes = true;
+      Object? error;
+      var finished = false;
+      authService.createAccount().then<void>(
+        (_) {
+          finished = true;
+        },
+        onError: (Object e) {
+          error = e;
+          finished = true;
+        },
+      );
+      async.flushMicrotasks();
+      expect(browser.isOpen, isTrue);
+
+      async.elapse(const Duration(seconds: 300));
+
+      expect(finished, isTrue, reason: 'gave up at 300 seconds');
+      expect(error, isA<SignInCancelledException>());
+      expect(authService.isAuthenticated, isFalse);
+    });
+  });
 }

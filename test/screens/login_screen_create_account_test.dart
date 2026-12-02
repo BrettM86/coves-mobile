@@ -220,6 +220,78 @@ void main() {
     });
   }
 
+  testWidgets('given Create account opened the sign-up page, when the page '
+      'returns server_error, then the user stays on the login screen signed '
+      'out with the create-account failure message and both buttons '
+      'usable', (tester) async {
+    _usePhoneViewport(tester);
+    final harness = _CreateAccountHarness()..disposeOnTearDown();
+    await harness.openLoginFromLanding(tester);
+    await harness.tapCreateAccount(tester);
+    expect(harness.browser.isOpen, isTrue);
+
+    harness.browser.complete(
+      'social.coves:/callback?error=server_error'
+      '&error_description=account%20not%20found',
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    expect(find.byType(LoginScreen), findsOneWidget);
+    expect(harness.auth.isAuthenticated, isFalse);
+    expect(harness.auth.error, isNotNull);
+    expect(
+      find.descendant(
+        of: find.byType(SnackBar),
+        matching: find.text(
+          'Something went wrong. If you created an account, you can now '
+          'sign in.',
+        ),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      tester
+          .widget<PrimaryButton>(find.widgetWithText(PrimaryButton, 'Sign in'))
+          .disabled,
+      isFalse,
+    );
+    expect(
+      tester
+          .widget<PrimaryButton>(
+            find.widgetWithText(PrimaryButton, 'Create account'),
+          )
+          .disabled,
+      isFalse,
+    );
+    // Lets the SnackBar time out so no timer is left pending.
+    await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('given Create account opened the sign-up page, when Create '
+      'account is tapped again, then no second browser session opens and '
+      'Sign in is disabled', (tester) async {
+    _usePhoneViewport(tester);
+    final harness = _CreateAccountHarness()..disposeOnTearDown();
+    await harness.openLoginFromLanding(tester);
+    await harness.tapCreateAccount(tester);
+    expect(harness.browser.requests, hasLength(1));
+
+    await harness.tapCreateAccount(tester);
+
+    expect(harness.browser.requests, hasLength(1));
+    expect(
+      tester
+          .widget<PrimaryButton>(find.widgetWithText(PrimaryButton, 'Sign in'))
+          .disabled,
+      isTrue,
+    );
+    // Ends the session so no timer is left pending.
+    harness.browser.fail(PlatformException(code: 'CANCELED'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 5));
+  });
+
   testWidgets('the "What is a handle?" dialog does not send users to '
       'bsky.app', (tester) async {
     _usePhoneViewport(tester);
