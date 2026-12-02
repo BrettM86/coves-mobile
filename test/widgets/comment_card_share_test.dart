@@ -6,6 +6,8 @@ import 'package:coves_flutter/providers/block_provider.dart';
 import 'package:coves_flutter/providers/vote_provider.dart';
 import 'package:coves_flutter/services/link_sharer.dart';
 import 'package:coves_flutter/widgets/comment_card.dart';
+import 'package:coves_flutter/widgets/report_dialog.dart';
+import 'package:coves_flutter/widgets/sign_in_dialog.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -250,6 +252,18 @@ void main() {
       expect(find.text('Link copied to clipboard'), findsOneWidget);
       // Copying is not sharing: the share sheet must stay shut.
       expect(linkSharer.shares, isEmpty);
+    });
+
+    testWidgets('signed-in viewer tapping Report comment opens the report '
+        'dialog, not the sign-in prompt', (tester) async {
+      await pumpCard(tester, post: parentPost());
+      await openCommentMenu(tester);
+
+      await tester.tap(find.text('Report comment'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(ReportDialog), findsOneWidget);
+      expect(find.byType(SignInDialog), findsNothing);
     });
 
     testWidgets('signed-out viewer gets the public items plus Report and '

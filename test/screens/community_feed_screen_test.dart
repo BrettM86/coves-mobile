@@ -17,6 +17,7 @@ import 'package:coves_flutter/services/api_exceptions.dart';
 import 'package:coves_flutter/services/coves_api_service.dart';
 import 'package:coves_flutter/services/post_change_broadcast.dart';
 import 'package:coves_flutter/services/streamable_service.dart';
+import 'package:coves_flutter/widgets/sign_in_dialog.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -678,6 +679,42 @@ void main() {
         reason: 'the feed actually scrolled',
       );
       expect(find.byKey(searchFieldKey).hitTestable(), findsOneWidget);
+    });
+  });
+
+  group('app bar Join', () {
+    testWidgets('a signed-in viewer tapping Join subscribes without a '
+        'sign-in prompt', (tester) async {
+      when(mockApiService.getCommunity(community: anyNamed('community')))
+          .thenAnswer(
+            (_) async =>
+                CommunityView(did: communityDid, name: communityHandle),
+          );
+      when(
+        mockApiService.getCommunityFeed(
+          community: anyNamed('community'),
+          sort: anyNamed('sort'),
+          timeframe: anyNamed('timeframe'),
+          limit: anyNamed('limit'),
+        ),
+      ).thenAnswer((_) async => TimelineResponse(feed: []));
+      when(
+        mockApiService.subscribeToCommunity(community: anyNamed('community')),
+      ).thenAnswer((_) async => 'at://did:plc:viewer/subscription/1');
+      when(mockApiService.getViewerAuthority()).thenAnswer((_) async => false);
+
+      await pumpFeedScreen(
+        tester,
+        signedIn: FakeAuthProvider(signedInDid: 'did:plc:viewer'),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Join'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(SignInDialog), findsNothing);
+      verify(mockApiService.subscribeToCommunity(community: communityDid))
+          .called(1);
     });
   });
 }
