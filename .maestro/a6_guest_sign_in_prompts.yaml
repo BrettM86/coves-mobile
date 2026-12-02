@@ -1,0 +1,171 @@
+# Section A — signed-out write actions: each one opens the "Sign in required"
+# dialog (Cancel / Sign In, no Create account), Cancel leaves the viewer on
+# the same screen, and nothing changes. Covers the Create tab, Join on the
+# discovery hero card and list tile, Join on the community screen, and on
+# post detail: vote, Comment, Reply (tap a comment), and the comment menu's
+# Report comment and Block @handle.
+# PRECONDITION: signed out (run after a2_signout_landing). Reaches the feed
+# via the landing page's "Explore communities" link. Does not sign in.
+# Leaves the app signed out.
+appId: social.coves.dev
+---
+- retry:
+    maxRetries: 2
+    commands:
+      - launchApp:
+          stopApp: true
+      - extendedWaitUntil:
+          visible: "Sign in"
+          timeout: 30000
+- waitForAnimationToEnd:
+    timeout: 5000
+- tapOn: "Explore communities"
+- extendedWaitUntil:
+    visible: "Discover feed.*"
+    timeout: 30000
+- waitForAnimationToEnd:
+    timeout: 5000
+# Create tab: dialog, Cancel keeps the Home tab
+- tapOn: "Create"
+- extendedWaitUntil:
+    visible: "You need to sign in to create posts."
+    timeout: 10000
+- assertVisible: "Sign in required"
+- assertVisible: "Sign In"
+- assertNotVisible: "Create account"
+- tapOn: "Cancel"
+- assertNotVisible: "Sign in required"
+- assertVisible: "Discover feed.*"
+- takeScreenshot: build/maestro/a6_create_cancel
+# Discovery hero card Join (Popular is the first section, so index 0)
+- tapOn: "Communities"
+- waitForAnimationToEnd:
+    timeout: 5000
+- extendedWaitUntil:
+    visible: "Popular[\\s\\S]*"
+    timeout: 15000
+- tapOn:
+    text: "Join"
+    index: 0
+- extendedWaitUntil:
+    visible: "You need to sign in to subscribe to communities."
+    timeout: 10000
+- assertNotVisible: "Create account"
+- tapOn: "Cancel"
+- assertNotVisible: "Sign in required"
+- assertVisible: "Popular[\\s\\S]*"
+# Discovery list tile Join (search result)
+- tapOn: "Explore communities..."
+- inputText: "science"
+- extendedWaitUntil:
+    visible: "[0-9]+ results?[\\s\\S]*"
+    timeout: 15000
+- hideKeyboard
+- tapOn: "Join"
+- extendedWaitUntil:
+    visible: "You need to sign in to subscribe to communities."
+    timeout: 10000
+- assertNotVisible: "Create account"
+- tapOn: "Cancel"
+- assertNotVisible: "Sign in required"
+- assertVisible: "Join"
+# Community screen Join
+- tapOn: "Science community[\\s\\S]*"
+- extendedWaitUntil:
+    visible: "Search posts"
+    timeout: 15000
+- tapOn: "Join"
+- extendedWaitUntil:
+    visible: "You need to sign in to subscribe to communities."
+    timeout: 10000
+- assertNotVisible: "Create account"
+- tapOn: "Cancel"
+- assertNotVisible: "Sign in required"
+- assertVisible: "Search posts"
+- assertVisible: "Join"
+- takeScreenshot: build/maestro/a6_community_join_cancel
+# Post detail (NASA fixture, via community post search)
+- tapOn: "Search posts"
+- inputText: "NASA delays"
+- pressKey: Enter
+- extendedWaitUntil:
+    visible: "NASA delays .*Swift telescope.*"
+    timeout: 20000
+- tapOn:
+    text: "NASA delays .*Swift telescope.*"
+    index: 0
+- extendedWaitUntil:
+    notVisible: "Close search"
+    timeout: 15000
+- extendedWaitUntil:
+    visible: "Score [0-9]+, Upvote post"
+    timeout: 15000
+- copyTextFrom: "Score [0-9]+, Upvote post"
+- evalScript: ${output.scoreBefore = maestro.copiedText}
+# Vote: dialog, Cancel stays on the post, score unchanged
+- tapOn: "Score [0-9]+, Upvote post"
+- extendedWaitUntil:
+    visible: "You need to sign in to vote on posts."
+    timeout: 10000
+- assertNotVisible: "Create account"
+- tapOn: "Cancel"
+- assertNotVisible: "Sign in required"
+- assertVisible: "NASA delays \\$30 million rescue mission for the Swift telescope"
+- assertVisible: ${output.scoreBefore}
+- assertNotVisible: "Remove upvote"
+- takeScreenshot: build/maestro/a6_vote_cancel
+# Comment (bottom bar)
+- tapOn: "Comment"
+- extendedWaitUntil:
+    visible: "You need to sign in to comment."
+    timeout: 10000
+- assertNotVisible: "Create account"
+- tapOn: "Cancel"
+- assertNotVisible: "Sign in required"
+- assertVisible: "NASA delays \\$30 million rescue mission for the Swift telescope"
+# Reply: tapping a comment
+- tapOn:
+    text: "[\\s\\S]*Double tap and hold to collapse thread"
+    index: 0
+- extendedWaitUntil:
+    visible: "You need to sign in to reply."
+    timeout: 10000
+- assertNotVisible: "Create account"
+- tapOn: "Cancel"
+- assertNotVisible: "Sign in required"
+- assertVisible: "NASA delays \\$30 million rescue mission for the Swift telescope"
+# Comment menu: Report comment
+- tapOn:
+    text: "Comment options"
+    index: 0
+- tapOn: "Report comment"
+- extendedWaitUntil:
+    visible: "You need to sign in to report content."
+    timeout: 10000
+- assertNotVisible: "Create account"
+- tapOn: "Cancel"
+- extendedWaitUntil:
+    visible: "Sign in required to report content"
+    timeout: 10000
+- assertNotVisible: "You need to sign in to report content."
+# Comment menu: Block @handle. Let the report snackbar and the closing menu
+# settle first: a tap during the menu's exit animation does not reopen it.
+- waitForAnimationToEnd:
+    timeout: 5000
+- retry:
+    maxRetries: 2
+    commands:
+      - tapOn:
+          text: "Comment options"
+          index: 0
+      - tapOn: "Block @.*"
+- extendedWaitUntil:
+    visible: "You need to sign in to block users."
+    timeout: 10000
+- assertNotVisible: "Create account"
+- tapOn: "Cancel"
+- extendedWaitUntil:
+    visible: "Sign in required to block users"
+    timeout: 10000
+- assertVisible: "NASA delays \\$30 million rescue mission for the Swift telescope"
+- takeScreenshot: build/maestro/a6_comment_menu_cancel

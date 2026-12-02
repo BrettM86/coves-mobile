@@ -1,0 +1,92 @@
+# Section A — signing in from a signed-out prompt returns the viewer to the
+# screen they were on: as a guest, open the NASA fixture post, tap vote, pick
+# Sign In in the "Sign in required" dialog, complete OAuth, and land back on
+# the post (not the feed). The vote is not replayed after sign-in.
+# PRECONDITION: signed out (run after a6_guest_sign_in_prompts), local
+# backend up, `adb reverse` applied, Chrome first-run dismissed (see
+# a1_login_session). Leaves the app signed in as mari on the post detail.
+appId: social.coves.dev
+---
+- retry:
+    maxRetries: 2
+    commands:
+      - launchApp:
+          stopApp: true
+      - extendedWaitUntil:
+          visible: "Sign in"
+          timeout: 30000
+- waitForAnimationToEnd:
+    timeout: 5000
+- tapOn: "Explore communities"
+- extendedWaitUntil:
+    visible: "Discover feed.*"
+    timeout: 30000
+- tapOn: "Communities"
+- waitForAnimationToEnd:
+    timeout: 5000
+- extendedWaitUntil:
+    visible: "Popular[\\s\\S]*"
+    timeout: 15000
+- tapOn: "Explore communities..."
+- inputText: "science"
+- extendedWaitUntil:
+    visible: "Science community[\\s\\S]*"
+    timeout: 15000
+- hideKeyboard
+- tapOn: "Science community[\\s\\S]*"
+- extendedWaitUntil:
+    visible: "Search posts"
+    timeout: 15000
+- tapOn: "Search posts"
+- inputText: "NASA delays"
+- pressKey: Enter
+- extendedWaitUntil:
+    visible: "NASA delays .*Swift telescope.*"
+    timeout: 20000
+- tapOn:
+    text: "NASA delays .*Swift telescope.*"
+    index: 0
+- extendedWaitUntil:
+    visible: "Score [0-9]+, Upvote post"
+    timeout: 15000
+- tapOn: "Score [0-9]+, Upvote post"
+- extendedWaitUntil:
+    visible: "You need to sign in to vote on posts."
+    timeout: 10000
+- tapOn: "Sign In"
+- extendedWaitUntil:
+    visible: "Welcome back"
+    timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 5000
+# Same OAuth steps as a1_login_session (see its comments)
+- tapOn: "alice\\.bsky\\.social.*"
+- inputText: "mari.local.coves.dev"
+- hideKeyboard
+- tapOn: "Sign in"
+- extendedWaitUntil:
+    visible: "Password"
+    timeout: 30000
+- tapOn:
+    text: "Password"
+    leftOf: "Make visible"
+- inputText: "password"
+- pressKey: Enter
+- extendedWaitUntil:
+    visible: "Authorize"
+    timeout: 30000
+- tapOn: "Authorize"
+# Back on the post, signed in, not on the feed
+- extendedWaitUntil:
+    visible: "NASA delays \\$30 million rescue mission for the Swift telescope"
+    timeout: 60000
+- assertNotVisible: "Discover feed.*"
+- assertNotVisible: "Welcome back"
+- assertVisible: "Score [0-9]+, Upvote post"
+- assertNotVisible: "Remove upvote"
+- takeScreenshot: build/maestro/a7_back_on_post
+# Signed in: the post's back button leads to the community screen it came from
+- tapOn: "Back"
+- extendedWaitUntil:
+    visible: "Search posts|Close search"
+    timeout: 15000
