@@ -48,41 +48,28 @@ class ViewerAuthorityProvider with ChangeNotifier {
   bool get isInstanceAdmin => _status == ViewerAuthorityStatus.instanceAdmin;
   bool get isRevoked => _status == ViewerAuthorityStatus.revoked;
 
-  /// The server's `canCreateCommunity` answer for this session, or null when
-  /// it did not send one.
-  bool? _canCreateCommunityFlag;
+  /// Whether the server refused this session a community create with
+  /// `CommunityCreationRestricted`.
+  bool _communityCreationRestricted = false;
 
-  /// Whether to offer community creation to the signed-in viewer.
+  /// Whether to offer community creation to the viewer: any signed-in
+  /// account, until the server refuses this session with
+  /// `CommunityCreationRestricted`.
   ///
-  /// Uses the server's `canCreateCommunity` flag when it sends one, and
-  /// otherwise falls back to [isInstanceAdmin], which matches the backend's
-  /// default `instance-admins` creation policy. False while signed out,
-  /// loading, unavailable or revoked. The server still enforces the policy:
-  /// this only decides whether the entry point is shown.
-  bool get canCreateCommunity {
-    switch (_status) {
-      case ViewerAuthorityStatus.instanceAdmin:
-      case ViewerAuthorityStatus.notAdmin:
-        return _canCreateCommunityFlag ?? isInstanceAdmin;
-      case ViewerAuthorityStatus.signedOut:
-      case ViewerAuthorityStatus.loading:
-      case ViewerAuthorityStatus.unavailable:
-      case ViewerAuthorityStatus.revoked:
-        return false;
-    }
-  }
+  /// The client cannot see the instance's `COMMUNITY_CREATION` policy, so it
+  /// offers creation to everyone and lets the server decide; on an
+  /// admin-only instance a non-admin learns that on their first attempt.
+  bool get canCreateCommunity =>
+      _signedInDid != null && !_communityCreationRestricted;
 
   /// Records that the server refused this session a community create with
-  /// `CommunityCreationRestricted`, so the entry point hides until the next
-  /// authority load says otherwise.
+  /// `CommunityCreationRestricted`, so the entry point hides until the
+  /// account changes.
   void markCommunityCreationRestricted() {
-    if (_isDisposed || _signedInDid == null) {
+    if (_isDisposed || _signedInDid == null || _communityCreationRestricted) {
       return;
     }
-    if (_canCreateCommunityFlag == false) {
-      return;
-    }
-    _canCreateCommunityFlag = false;
+    _communityCreationRestricted = true;
     notifyListeners();
   }
 
@@ -147,7 +134,7 @@ class ViewerAuthorityProvider with ChangeNotifier {
 
     _fetchGeneration++;
     _signedInDid = did;
-    _canCreateCommunityFlag = null;
+    _communityCreationRestricted = false;
     _sessionKey = _keyForUpcomingSession(did);
     _upcomingSessionKey = null;
     final status = did == null
@@ -172,17 +159,11 @@ class ViewerAuthorityProvider with ChangeNotifier {
       if (_isDisposed || generation != _fetchGeneration) {
         return;
       }
-      final flagChanged =
-          _canCreateCommunityFlag != authority.canCreateCommunity;
-      _canCreateCommunityFlag = authority.canCreateCommunity;
-      final status = authority.instanceAdmin
-          ? ViewerAuthorityStatus.instanceAdmin
-          : ViewerAuthorityStatus.notAdmin;
-      if (status == _status && flagChanged) {
-        notifyListeners();
-      } else {
-        _setStatus(status);
-      }
+      _setStatus(
+        authority.instanceAdmin
+            ? ViewerAuthorityStatus.instanceAdmin
+            : ViewerAuthorityStatus.notAdmin,
+      );
     } on ApiException {
       if (_isDisposed || generation != _fetchGeneration) {
         return;

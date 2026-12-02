@@ -128,30 +128,10 @@ void main() {
   }
 
   group('Communities header entry point', () {
-    testWidgets('hidden for a non-admin when the server sends no flag', (
+    testWidgets('shown to a signed-in non-admin, without admin tools', (
       tester,
     ) async {
       stubAuthority(const ViewerAuthority(instanceAdmin: false));
-      await pumpApp(tester);
-      expect(find.byTooltip('Create community'), findsNothing);
-      expect(find.byTooltip('Admin tools'), findsNothing);
-    });
-
-    testWidgets('shown for an admin when the server sends no flag', (
-      tester,
-    ) async {
-      stubAuthority(const ViewerAuthority(instanceAdmin: true));
-      await pumpApp(tester);
-      expect(find.byTooltip('Create community'), findsOneWidget);
-      expect(find.byTooltip('Admin tools'), findsOneWidget);
-    });
-
-    testWidgets('shown for a non-admin when the server allows it', (
-      tester,
-    ) async {
-      stubAuthority(
-        const ViewerAuthority(instanceAdmin: false, canCreateCommunity: true),
-      );
       await pumpApp(tester);
       expect(find.byTooltip('Create community'), findsOneWidget);
       expect(find.byTooltip('Admin tools'), findsNothing);
@@ -159,6 +139,13 @@ void main() {
       await tester.tap(find.byTooltip('Create community'));
       await pumpFrames(tester);
       expect(find.text('Create a community'), findsOneWidget);
+    });
+
+    testWidgets('shown to an admin, with admin tools', (tester) async {
+      stubAuthority(const ViewerAuthority(instanceAdmin: true));
+      await pumpApp(tester);
+      expect(find.byTooltip('Create community'), findsOneWidget);
+      expect(find.byTooltip('Admin tools'), findsOneWidget);
     });
 
     testWidgets('hidden while signed out', (tester) async {
@@ -179,9 +166,7 @@ void main() {
 
   group('CreateCommunityScreen', () {
     setUp(() {
-      stubAuthority(
-        const ViewerAuthority(instanceAdmin: false, canCreateCommunity: true),
-      );
+      stubAuthority(const ViewerAuthority(instanceAdmin: false));
     });
 
     testWidgets('submit stays disabled until every field has text', (

@@ -50,7 +50,6 @@ void main() {
 
           final answer = await service.getViewerAuthority();
           expect(answer.instanceAdmin, expected);
-          expect(answer.canCreateCommunity, isNull);
           expect(requests, hasLength(1));
           expect(requests.single.method, 'GET');
           expect(
@@ -62,32 +61,6 @@ void main() {
         }
       },
     );
-
-    test('parses canCreateCommunity when the server sends it', () async {
-      var responseBody = <String, Object>{};
-      adapter.onGet(
-        '/xrpc/social.coves.actor.getViewerAuthority',
-        (server) => server.replyCallback(200, (_) => responseBody),
-      );
-      for (final (body, expected) in [
-        (
-          <String, Object>{'instanceAdmin': false, 'canCreateCommunity': true},
-          true,
-        ),
-        (
-          <String, Object>{'instanceAdmin': true, 'canCreateCommunity': false},
-          false,
-        ),
-        (
-          <String, Object>{'instanceAdmin': true, 'canCreateCommunity': 'yes'},
-          null,
-        ),
-      ]) {
-        responseBody = body;
-        final answer = await service.getViewerAuthority();
-        expect(answer.canCreateCommunity, expected);
-      }
-    });
 
     test('B2 401 maps to AuthenticationException', () async {
       adapter.onGet(

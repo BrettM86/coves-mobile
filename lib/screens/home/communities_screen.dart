@@ -9,9 +9,10 @@ import 'communities_discovery_screen.dart';
 
 /// Communities tab: the discovery layout with search, for everyone.
 ///
-/// The header offers "Create community" when the viewer's authority says
-/// they may create one, and the admin tools to instance admins. Both read
-/// [ViewerAuthorityProvider], whose answers come from the server.
+/// The header offers "Create community" to every signed-in viewer (the
+/// server refuses it on an admin-only instance, and the screen explains
+/// that), and the admin tools to instance admins. Both read
+/// [ViewerAuthorityProvider].
 class CommunitiesScreen extends StatelessWidget {
   const CommunitiesScreen({super.key});
 

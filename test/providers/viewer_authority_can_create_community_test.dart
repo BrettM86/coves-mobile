@@ -30,133 +30,59 @@ void main() {
   }
 
   group('canCreateCommunity', () {
-    for (final (name, authority, expected) in [
-      (
-        'falls back to admin when the flag is missing (admin)',
-        const ViewerAuthority(instanceAdmin: true),
-        true,
-      ),
-      (
-        'falls back to admin when the flag is missing (not admin)',
-        const ViewerAuthority(instanceAdmin: false),
-        false,
-      ),
-      (
-        'follows a true flag for a non-admin',
-        const ViewerAuthority(instanceAdmin: false, canCreateCommunity: true),
-        true,
-      ),
-      (
-        'follows a false flag for an admin',
-        const ViewerAuthority(instanceAdmin: true, canCreateCommunity: false),
-        false,
-      ),
-    ]) {
-      test(name, () async {
-        when(api.getViewerAuthority()).thenAnswer((_) async => authority);
-        auth.setSignedInDid('did:plc:alice');
-        final provider = createProvider();
-        await pumpEventQueue();
-        expect(provider.canCreateCommunity, expected);
-      });
-    }
-
     test('is false while signed out', () {
       final provider = createProvider();
       expect(provider.canCreateCommunity, isFalse);
     });
 
-    test('is false while loading, even for a future yes', () async {
-      final answer = Completer<ViewerAuthority>();
-      when(api.getViewerAuthority()).thenAnswer((_) => answer.future);
+    for (final admin in [true, false]) {
+      test('is true for a signed-in viewer (admin: $admin)', () async {
+        when(api.getViewerAuthority())
+            .thenAnswer((_) async => ViewerAuthority(instanceAdmin: admin));
+        auth.setSignedInDid('did:plc:alice');
+        final provider = createProvider();
+        await pumpEventQueue();
+        expect(provider.canCreateCommunity, isTrue);
+      });
+    }
+
+    test('does not wait for the authority answer', () {
+      when(api.getViewerAuthority())
+          .thenAnswer((_) => Completer<ViewerAuthority>().future);
       auth.setSignedInDid('did:plc:alice');
       final provider = createProvider();
-      expect(provider.canCreateCommunity, isFalse);
-      answer.complete(
-        const ViewerAuthority(instanceAdmin: false, canCreateCommunity: true),
-      );
-      await pumpEventQueue();
+      expect(provider.status, ViewerAuthorityStatus.loading);
       expect(provider.canCreateCommunity, isTrue);
     });
 
-    test('is false when authority is unavailable', () async {
+    test('stays true when authority is unavailable', () async {
       when(api.getViewerAuthority())
           .thenThrow(ApiException('Unavailable', statusCode: 503));
       auth.setSignedInDid('did:plc:alice');
       final provider = createProvider();
       await pumpEventQueue();
       expect(provider.status, ViewerAuthorityStatus.unavailable);
-      expect(provider.canCreateCommunity, isFalse);
-    });
-
-    test('is false once revoked', () async {
-      when(api.getViewerAuthority()).thenAnswer(
-        (_) async => const ViewerAuthority(
-          instanceAdmin: true,
-          canCreateCommunity: true,
-        ),
-      );
-      auth.setSignedInDid('did:plc:alice');
-      final provider = createProvider();
-      await pumpEventQueue();
-      provider.markRevoked();
-      expect(provider.canCreateCommunity, isFalse);
-    });
-
-    test('a flag-only change on refresh notifies listeners', () async {
-      var calls = 0;
-      when(api.getViewerAuthority()).thenAnswer(
-        (_) async => ViewerAuthority(
-          instanceAdmin: false,
-          canCreateCommunity: ++calls > 1,
-        ),
-      );
-      auth.setSignedInDid('did:plc:alice');
-      final provider = createProvider();
-      await pumpEventQueue();
-      expect(provider.canCreateCommunity, isFalse);
-
-      var notified = 0;
-      provider.addListener(() => notified++);
-      await provider.refresh();
-      expect(provider.status, ViewerAuthorityStatus.notAdmin);
       expect(provider.canCreateCommunity, isTrue);
-      expect(notified, greaterThan(0));
     });
 
-    test('an account change forgets the previous flag', () async {
-      final second = Completer<ViewerAuthority>();
-      var calls = 0;
-      when(api.getViewerAuthority()).thenAnswer(
-        (_) => calls++ == 0
-            ? Future.value(
-                const ViewerAuthority(
-                  instanceAdmin: false,
-                  canCreateCommunity: true,
-                ),
-              )
-            : second.future,
-      );
+    test('turns false on sign-out', () async {
+      when(api.getViewerAuthority())
+          .thenAnswer((_) async => const ViewerAuthority(instanceAdmin: false));
       auth.setSignedInDid('did:plc:alice');
       final provider = createProvider();
       await pumpEventQueue();
-      expect(provider.canCreateCommunity, isTrue);
-
-      auth.setSignedInDid('did:plc:bob');
-      second.complete(const ViewerAuthority(instanceAdmin: false));
-      await pumpEventQueue();
+      auth.setSignedInDid(null);
       expect(provider.canCreateCommunity, isFalse);
     });
   });
 
   group('markCommunityCreationRestricted', () {
+    setUp(() {
+      when(api.getViewerAuthority())
+          .thenAnswer((_) async => const ViewerAuthority(instanceAdmin: false));
+    });
+
     test('hides creation for the session and notifies once', () async {
-      when(api.getViewerAuthority()).thenAnswer(
-        (_) async => const ViewerAuthority(
-          instanceAdmin: false,
-          canCreateCommunity: true,
-        ),
-      );
       auth.setSignedInDid('did:plc:alice');
       final provider = createProvider();
       await pumpEventQueue();
@@ -168,6 +94,26 @@ void main() {
 
       expect(provider.canCreateCommunity, isFalse);
       expect(notified, 1);
+    });
+
+    test('survives an authority refresh', () async {
+      auth.setSignedInDid('did:plc:alice');
+      final provider = createProvider();
+      await pumpEventQueue();
+      provider.markCommunityCreationRestricted();
+      await provider.refresh();
+      expect(provider.canCreateCommunity, isFalse);
+    });
+
+    test('is forgotten when the account changes', () async {
+      auth.setSignedInDid('did:plc:alice');
+      final provider = createProvider();
+      await pumpEventQueue();
+      provider.markCommunityCreationRestricted();
+
+      auth.setSignedInDid('did:plc:bob');
+      await pumpEventQueue();
+      expect(provider.canCreateCommunity, isTrue);
     });
 
     test('does nothing while signed out', () {
