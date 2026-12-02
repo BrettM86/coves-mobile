@@ -19,6 +19,7 @@ import 'package:provider/provider.dart';
 import 'package:provider/single_child_widget.dart';
 
 import 'bluesky_import_test_helpers.dart';
+import 'first_sign_in_test_helpers.dart';
 
 /// Test doubles for the providers a `PostCard` subtree resolves.
 ///
@@ -261,9 +262,9 @@ SingleChildWidget unloadedMultiFeedProvider({
 /// [viewerAuthorityRegistration]. The home feeds stamp their cards with its
 /// session key, as main.dart does.
 ///
-/// The Bluesky import offer provider is registered lazily; a harness that
-/// mounts the shell on a mock API stubs the check with
-/// [stubNoBlueskyProfileImport].
+/// The Bluesky import offer and first-sign-in providers are registered
+/// lazily; a harness that mounts the shell on a mock API stubs their checks
+/// with [stubNoBlueskyProfileImport] and [stubNoFirstSignIn].
 List<SingleChildWidget> profileScreenProviders({
   required AuthProvider auth,
   required CovesApiService apiService,
@@ -329,5 +330,6 @@ List<SingleChildWidget> profileScreenProviders({
       dispose: (_, cache) => cache.dispose(),
     ),
     blueskyImportOfferRegistration(auth: auth, apiService: apiService),
+    firstSignInRegistration(auth: auth, apiService: apiService),
   ];
 }

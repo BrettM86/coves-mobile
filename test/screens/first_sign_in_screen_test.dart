@@ -1,0 +1,356 @@
+// The first-sign-in flow screen: email code step (when the flow has one),
+// then the profile step; complete, skip and close all finish the flow.
+//
+// Wiring under test: FirstSignInScreen(flow:) reads FirstSignInProvider,
+// CovesApiService, ProfileCache and AuthProvider from context (registered
+// as main.dart registers them). Complete, skip and close (including system
+// back) call FirstSignInProvider.finishFlow(flow), which posts
+// dismissFirstSignIn, and pop the screen. The email step drives an
+// EmailVerificationController over requestEmailVerification /
+// confirmEmailVerification. Save sends updateProfile with only what was
+// entered, then refreshOwnProfile, then finishes.
+
+import 'dart:async';
+import 'dart:io';
+
+import 'package:coves_flutter/constants/app_theme.dart';
+import 'package:coves_flutter/models/user_profile.dart';
+import 'package:coves_flutter/providers/auth_provider.dart';
+import 'package:coves_flutter/providers/first_sign_in_provider.dart';
+import 'package:coves_flutter/screens/first_sign_in/first_sign_in_screen.dart';
+import 'package:coves_flutter/services/api_exceptions.dart';
+import 'package:coves_flutter/services/coves_api_service.dart';
+import 'package:coves_flutter/services/profile_cache.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:image_cropper_platform_interface/image_cropper_platform_interface.dart';
+import 'package:image_picker_platform_interface/image_picker_platform_interface.dart';
+import 'package:mockito/mockito.dart';
+import 'package:provider/provider.dart';
+
+import '../test_helpers/fake_providers.dart';
+import '../test_helpers/first_sign_in_test_helpers.dart';
+import '../test_helpers/image_fixtures.dart';
+import '../test_helpers/image_picking_fakes.dart';
+import '../test_helpers/pump_helpers.dart';
+import '../test_helpers/test_mocks.dart';
+
+const String aliceDid = 'did:plc:alice';
+const FirstSignInFlowRequest withEmailStep = FirstSignInFlowRequest(
+  did: aliceDid,
+  includeEmailStep: true,
+);
+const FirstSignInFlowRequest withoutEmailStep = FirstSignInFlowRequest(
+  did: aliceDid,
+  includeEmailStep: false,
+);
+
+final Finder hostPage = find.byKey(const Key('host-page'));
+
+/// A signed-in host page with the app-level registrations the flow reads;
+/// the flow is pushed over it so its pop is observable.
+class FlowHost {
+  FlowHost() {
+    stubNoFirstSignIn(api);
+    when(api.requestEmailVerification()).thenAnswer((_) async {});
+    when(api.confirmEmailVerification(any)).thenAnswer((_) async {});
+    when(
+      api.updateProfile(
+        displayName: anyNamed('displayName'),
+        bio: anyNamed('bio'),
+        avatarBytes: anyNamed('avatarBytes'),
+        avatarMimeType: anyNamed('avatarMimeType'),
+        bannerBytes: anyNamed('bannerBytes'),
+        bannerMimeType: anyNamed('bannerMimeType'),
+      ),
+    ).thenAnswer(
+      (_) async => const UpdateProfileResponse(
+        uri: 'at://did:plc:alice/social.coves.actor.profile/self',
+        cid: 'bafyreiprofile',
+      ),
+    );
+    when(api.getProfile(actor: aliceDid)).thenAnswer(
+      (_) async =>
+          UserProfile(did: aliceDid, handle: 'alice.test', displayName: 'Mari'),
+    );
+    firstSignIn = FirstSignInProvider(
+      apiService: api,
+      authProvider: auth,
+      sessionKeyOf: () => 'alice-session-1',
+    );
+    cache = ProfileCache(auth);
+  }
+
+  final auth = FakeAuthProvider(
+    signedInDid: aliceDid,
+    signedInHandle: 'alice.test',
+  );
+  final api = MockCovesApiService();
+  late final FirstSignInProvider firstSignIn;
+  late final ProfileCache cache;
+
+  Future<void> mount(WidgetTester tester, FirstSignInFlowRequest flow) async {
+    tester.view.physicalSize = const Size(540, 960);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider<AuthProvider>.value(value: auth),
+          Provider<CovesApiService>.value(value: api),
+          Provider<ProfileCache>.value(value: cache),
+          ChangeNotifierProvider<FirstSignInProvider>.value(value: firstSignIn),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.dark,
+          home: const Scaffold(key: Key('host-page'), body: SizedBox.expand()),
+        ),
+      ),
+    );
+    unawaited(
+      Navigator.of(tester.element(hostPage)).push(
+        MaterialPageRoute<void>(
+          fullscreenDialog: true,
+          builder: (_) => FirstSignInScreen(flow: flow),
+        ),
+      ),
+    );
+    await pumpFrames(tester);
+    expect(firstSignInScreen, findsOneWidget);
+  }
+
+  /// The flow finished: dismissFirstSignIn was posted once and the screen
+  /// is gone, back to the host.
+  void expectFinished() {
+    verify(api.dismissFirstSignIn()).called(1);
+    expect(firstSignInScreen, findsNothing);
+    expect(hostPage, findsOneWidget);
+  }
+
+  void expectNoProfileUpdate() {
+    verifyNever(
+      api.updateProfile(
+        displayName: anyNamed('displayName'),
+        bio: anyNamed('bio'),
+        avatarBytes: anyNamed('avatarBytes'),
+        avatarMimeType: anyNamed('avatarMimeType'),
+        bannerBytes: anyNamed('bannerBytes'),
+        bannerMimeType: anyNamed('bannerMimeType'),
+      ),
+    );
+  }
+
+  Future<void> dispose(WidgetTester tester) async {
+    await tester.pumpWidget(const SizedBox.shrink());
+    firstSignIn.dispose();
+    cache.dispose();
+    auth.dispose();
+  }
+}
+
+Future<void> tapKey(WidgetTester tester, String name) async {
+  await tester.ensureVisible(byKeyName(name));
+  await tester.tap(byKeyName(name));
+  await pumpFrames(tester);
+}
+
+Future<void> enterCode(WidgetTester tester, String code) async {
+  await tester.enterText(emailCodeField, code);
+  await tester.pump();
+}
+
+void main() {
+  late FlowHost host;
+
+  setUp(() => host = FlowHost());
+
+  testWidgets('email step: Send code shows the code field; Confirm does '
+      'nothing for 5 digits; a wrong code shows an error on the code field; '
+      'the right code moves to the profile step', (tester) async {
+    when(host.api.confirmEmailVerification('000000')).thenAnswer(
+      (_) async => throw ApiException(
+        'Invalid code',
+        statusCode: 400,
+        errorCode: 'InvalidEmailCode',
+      ),
+    );
+    try {
+      await host.mount(tester, withEmailStep);
+
+      await tapKey(tester, 'email-verification-send');
+      expect(emailCodeField, findsOneWidget);
+
+      await enterCode(tester, '12345');
+      await tapKey(tester, 'email-verification-confirm');
+      verifyNever(host.api.confirmEmailVerification(any));
+
+      await enterCode(tester, '000000');
+      await tapKey(tester, 'email-verification-confirm');
+      expect(byKeyName('email-verification-error'), findsOneWidget);
+      expect(emailCodeField, findsOneWidget);
+      expect(firstSignInProfileStep, findsNothing);
+
+      await enterCode(tester, '123456');
+      await tapKey(tester, 'email-verification-confirm');
+      verify(host.api.confirmEmailVerification('123456')).called(1);
+      expect(firstSignInProfileStep, findsOneWidget);
+    } finally {
+      await host.dispose(tester);
+    }
+  });
+
+  testWidgets('Do this later on the email step moves to the profile step, '
+      'whose display name starts empty', (tester) async {
+    try {
+      await host.mount(tester, withEmailStep);
+
+      await tapKey(tester, 'first-sign-in-email-skip');
+
+      expect(firstSignInProfileStep, findsOneWidget);
+      expect(fieldText(tester, byKeyName('first-sign-in-display-name')), '');
+    } finally {
+      await host.dispose(tester);
+    }
+  });
+
+  final finishRows =
+      <({String label, String? name, String button, bool saves})>[
+        (
+          label: 'Save with a display name sends only the name',
+          name: 'Mari',
+          button: 'first-sign-in-save',
+          saves: true,
+        ),
+        (
+          label: 'Save with nothing entered sends no update',
+          name: null,
+          button: 'first-sign-in-save',
+          saves: false,
+        ),
+        (
+          label: 'Skip after typing a name sends no update',
+          name: 'Mari',
+          button: 'first-sign-in-skip',
+          saves: false,
+        ),
+      ];
+
+  for (final row in finishRows) {
+    testWidgets('profile step: ${row.label}, and the flow finishes', (
+      tester,
+    ) async {
+      try {
+        await host.mount(tester, withoutEmailStep);
+        expect(firstSignInProfileStep, findsOneWidget);
+
+        final name = row.name;
+        if (name != null) {
+          await tester.enterText(byKeyName('first-sign-in-display-name'), name);
+          await tester.pump();
+        }
+        await tapKey(tester, row.button);
+
+        if (row.saves) {
+          verify(host.api.updateProfile(displayName: 'Mari')).called(1);
+          expect(host.cache.get(aliceDid)?.displayName, 'Mari');
+        } else {
+          host.expectNoProfileUpdate();
+        }
+        host.expectFinished();
+      } finally {
+        await host.dispose(tester);
+      }
+    });
+  }
+
+  testWidgets('profile step: an avatar chosen and cropped is saved with its '
+      'bytes and mime type, without a display name or bio', (tester) async {
+    final directory = Directory.systemTemp.createTempSync('first_sign_in');
+    addTearDown(() => directory.deleteSync(recursive: true));
+    final pickedPath = '${directory.path}/picked.png';
+    final croppedPath = '${directory.path}/cropped.jpg';
+    File(pickedPath).writeAsBytesSync(tinyPng4x3);
+    File(croppedPath).writeAsBytesSync(tinyJpeg4x3);
+
+    final originalPicker = ImagePickerPlatform.instance;
+    final originalCropper = ImageCropperPlatform.instance;
+    addTearDown(() {
+      ImagePickerPlatform.instance = originalPicker;
+      ImageCropperPlatform.instance = originalCropper;
+    });
+    ImagePickerPlatform.instance = FakePostImagePicker()
+      ..nextSingle = XFile(pickedPath);
+    final cropper = FakeImageCropper(croppedPath);
+    ImageCropperPlatform.instance = cropper;
+
+    try {
+      await host.mount(tester, withoutEmailStep);
+
+      await tapKey(tester, 'first-sign-in-avatar');
+      await tester.tap(find.byIcon(Icons.photo_library));
+      await settleRealIo(tester);
+      expect(cropper.sourcePaths, [pickedPath]);
+
+      await tapKey(tester, 'first-sign-in-save');
+      await settleRealIo(tester);
+
+      verify(
+        host.api.updateProfile(
+          avatarBytes: argThat(equals(tinyJpeg4x3), named: 'avatarBytes'),
+          avatarMimeType: 'image/jpeg',
+        ),
+      ).called(1);
+      host.expectFinished();
+    } finally {
+      await host.dispose(tester);
+    }
+  });
+
+  final closeRows =
+      <
+        ({
+          String label,
+          FirstSignInFlowRequest flow,
+          Future<void> Function(WidgetTester tester) close,
+        })
+      >[
+        (
+          label: 'the close button on the email step',
+          flow: withEmailStep,
+          close: (tester) => tapKey(tester, 'first-sign-in-close'),
+        ),
+        (
+          label: 'the close button on the profile step',
+          flow: withoutEmailStep,
+          close: (tester) => tapKey(tester, 'first-sign-in-close'),
+        ),
+        (
+          label: 'system back',
+          flow: withEmailStep,
+          close: (tester) async {
+            await tester.binding.handlePopRoute();
+            await pumpFrames(tester);
+          },
+        ),
+      ];
+
+  for (final row in closeRows) {
+    testWidgets('closing the flow with ${row.label} counts as skip: '
+        'dismissFirstSignIn is posted and the screen is removed', (
+      tester,
+    ) async {
+      try {
+        await host.mount(tester, row.flow);
+
+        await row.close(tester);
+
+        host
+          ..expectNoProfileUpdate()
+          ..expectFinished();
+      } finally {
+        await host.dispose(tester);
+      }
+    });
+  }
+}

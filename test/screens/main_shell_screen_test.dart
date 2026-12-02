@@ -27,6 +27,7 @@ import '../test_helpers/fake_providers.dart'
         unchangingSessionKey,
         unreadNotificationCountRegistration,
         viewerAuthorityRegistration;
+import '../test_helpers/first_sign_in_test_helpers.dart';
 
 // Fake AuthProvider for testing (see test/widgets/feed_screen_test.dart).
 // Unauthenticated: FeedScreen shows the Discover empty state and
@@ -187,6 +188,10 @@ void main() {
             Provider<ProfileCache>.value(value: profileCache),
             Provider<PostChangeBroadcast>(create: (_) => PostChangeBroadcast()),
             blueskyImportOfferRegistration(
+              auth: fakeAuthProvider,
+              apiService: apiService,
+            ),
+            firstSignInRegistration(
               auth: fakeAuthProvider,
               apiService: apiService,
             ),

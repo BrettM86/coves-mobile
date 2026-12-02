@@ -8,6 +8,7 @@ import 'package:coves_flutter/models/upload_image_response.dart';
 import 'package:coves_flutter/services/api_exceptions.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:image_cropper_platform_interface/image_cropper_platform_interface.dart';
 import 'package:image_picker_platform_interface/image_picker_platform_interface.dart';
 import 'package:mockito/mockito.dart';
 
@@ -47,6 +48,29 @@ class FakePostImagePicker extends ImagePickerPlatform {
   }) async {
     singlePicks.add((source: source, options: options));
     return nextSingle;
+  }
+}
+
+/// Image cropper platform that "crops" every image to the file at
+/// [croppedPath] and records the source path of each crop.
+class FakeImageCropper extends ImageCropperPlatform {
+  FakeImageCropper(this.croppedPath);
+
+  final String croppedPath;
+  final List<String> sourcePaths = [];
+
+  @override
+  Future<CroppedFile?> cropImage({
+    required String sourcePath,
+    int? maxWidth,
+    int? maxHeight,
+    CropAspectRatio? aspectRatio,
+    ImageCompressFormat compressFormat = ImageCompressFormat.jpg,
+    int compressQuality = 90,
+    List<PlatformUiSettings>? uiSettings,
+  }) async {
+    sourcePaths.add(sourcePath);
+    return CroppedFile(croppedPath);
   }
 }
 

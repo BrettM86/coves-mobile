@@ -25,6 +25,7 @@ import 'package:provider/single_child_widget.dart';
 
 import 'bluesky_import_test_helpers.dart';
 import 'fake_providers.dart';
+import 'first_sign_in_test_helpers.dart';
 import 'reply_notification_fixture.dart';
 import 'sign_in_flow_fakes.dart';
 import 'test_mocks.dart';
@@ -71,6 +72,7 @@ class NotificationsShellHarness {
     when(api.getUnreadCount()).thenAnswer((_) async => count);
     when(api.getViewerAuthority()).thenAnswer((_) async => false);
     stubNoBlueskyProfileImport(api);
+    stubNoFirstSignIn(api);
     when(api.updateNotificationsSeen(seenAt: anyNamed('seenAt')))
         .thenAnswer((call) async {
           seenAt.add(call.namedArguments[#seenAt] as String);

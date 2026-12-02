@@ -23,6 +23,7 @@ import 'package:provider/provider.dart';
 
 import '../test_helpers/bluesky_import_test_helpers.dart';
 import '../test_helpers/fake_providers.dart';
+import '../test_helpers/first_sign_in_test_helpers.dart';
 import '../test_helpers/sign_in_flow_fakes.dart';
 import '../test_helpers/test_mocks.dart';
 
@@ -49,6 +50,7 @@ class _LoginHarness {
     when(api.getViewerAuthority()).thenAnswer((_) async => false);
     when(api.getUnreadCount()).thenAnswer((_) async => 0);
     stubNoBlueskyProfileImport(api);
+    stubNoFirstSignIn(api);
     provideDummy<PostGetResult>(const PostGetNotFound(_missingPostUri));
     when(api.getPost(any))
         .thenAnswer((_) async => const PostGetNotFound(_missingPostUri));
@@ -75,6 +77,7 @@ class _LoginHarness {
           dispose: (_, profileCache) => profileCache.dispose(),
         ),
         blueskyImportOfferRegistration(auth: auth, apiService: api),
+        firstSignInRegistration(auth: auth, apiService: api),
       ],
       child: MaterialApp.router(theme: AppTheme.dark, routerConfig: router),
     );
