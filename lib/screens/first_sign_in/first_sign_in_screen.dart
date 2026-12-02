@@ -21,7 +21,7 @@ import '../home/edit_profile_screen.dart' show kDisplayNameMaxLength;
 /// The first-sign-in flow: verify email (when [flow] includes it), then a
 /// display name and avatar. Save, Skip, close and system back all finish
 /// the flow and pop the screen; a route removed any other way finishes the
-/// flow when it is disposed.
+/// flow when it is disposed, or after an in-flight profile save settles.
 class FirstSignInScreen extends StatefulWidget {
   const FirstSignInScreen({required this.flow, this.onProfileSaved, super.key});
 
@@ -62,7 +62,8 @@ class _FirstSignInScreenState extends State<FirstSignInScreen> {
 
   @override
   void dispose() {
-    if (!_finishing) {
+    // An in-flight save finishes the flow itself once it settles.
+    if (!_finishing && !_saving) {
       unawaited(_firstSignIn.finishFlow(widget.flow));
     }
     _emailController?.dispose();
@@ -131,6 +132,8 @@ class _FirstSignInScreenState extends State<FirstSignInScreen> {
           _saving = false;
           _saveError = ErrorMessage.updateProfile(e);
         });
+      } else {
+        await _firstSignIn.finishFlow(widget.flow);
       }
       return;
     }
@@ -147,6 +150,7 @@ class _FirstSignInScreenState extends State<FirstSignInScreen> {
       widget.onProfileSaved?.call();
     }
     if (!mounted) {
+      await _firstSignIn.finishFlow(widget.flow);
       return;
     }
     setState(() => _saving = false);
