@@ -2,11 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
+import '../../config/environment_config.dart';
 import '../../constants/app_colors.dart';
+import '../../constants/web_client_paths.dart';
 import '../../providers/display_preferences_provider.dart';
 import '../../providers/notification_preferences_provider.dart';
 import '../../services/api_exceptions.dart';
 import '../../utils/error_messages.dart';
+import '../../utils/url_launcher.dart';
 import '../../widgets/icons/lucide_icon_painter.dart';
 import '../../widgets/icons/lucide_paths.dart';
 import '../../widgets/loading_error_states.dart';
@@ -127,6 +130,30 @@ class _SettingsScreenState extends State<SettingsScreen> {
     ]),
   ];
 
+  /// Account actions for a signed-in user.
+  List<Widget> _accountSection() => [
+    _sectionHeader('Account'),
+    _section([
+      ListTile(
+        title: const Text(
+          'Delete account',
+          style: TextStyle(color: AppColors.error, fontSize: 16),
+        ),
+        trailing: const Icon(
+          Icons.open_in_new_rounded,
+          color: AppColors.textMeta,
+          size: 20,
+        ),
+        contentPadding: const EdgeInsets.symmetric(horizontal: _rowPadding),
+        minTileHeight: _rowMinHeight,
+        onTap: () => UrlLauncher.launchExternalUrl(
+          '${EnvironmentConfig.current.webUrl}${WebClientPaths.deleteAccount}',
+          context: context,
+        ),
+      ),
+    ]),
+  ];
+
   /// A rounded group of rows split by hairlines inset from the leading edge.
   Widget _section(List<Widget> rows) => Padding(
     padding: const EdgeInsets.symmetric(horizontal: _sectionInset),
@@ -182,14 +209,27 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   /// The Display section above a notifications state (sign-in prompt,
   /// loading, or load error) that fills the rest of the screen, scrolling
-  /// when the screen is too short for both.
+  /// when the screen is too short for both. [footer] rows stay at the
+  /// bottom, below the notifications state.
   Widget _withDisplaySection(
     DisplayPreferencesProvider display,
-    Widget notificationsBody,
-  ) => CustomScrollView(
+    Widget notificationsBody, {
+    List<Widget> footer = const [],
+  }) => CustomScrollView(
     slivers: [
       SliverList.list(children: _displaySection(display)),
-      SliverFillRemaining(hasScrollBody: false, child: notificationsBody),
+      SliverFillRemaining(
+        hasScrollBody: false,
+        child: footer.isEmpty
+            ? notificationsBody
+            : Column(
+                children: [
+                  Expanded(child: notificationsBody),
+                  ...footer,
+                  const SizedBox(height: 24),
+                ],
+              ),
+      ),
     ],
   );
 
@@ -211,7 +251,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
               onRetry: preferences.retry,
             )
           : const FullScreenLoading();
-      body = _withDisplaySection(display, notificationsBody);
+      body = _withDisplaySection(
+        display,
+        notificationsBody,
+        footer: _accountSection(),
+      );
     } else {
       body = ListView(
         padding: const EdgeInsets.only(bottom: 24),
@@ -232,6 +276,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             _switch(preferences, 'Mentions', NotificationPreferenceKey.mention),
             _switch(preferences, 'Likes', NotificationPreferenceKey.upvote),
           ]),
+          ..._accountSection(),
         ],
       );
     }

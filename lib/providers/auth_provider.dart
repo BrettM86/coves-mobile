@@ -277,8 +277,44 @@ class AuthProvider with ChangeNotifier {
     }
   }
 
-  // RED stub: implemented in the GREEN step.
-  Future<void> createAccount() async {}
+  /// Create a new account on the web sign-up page and sign in with it.
+  ///
+  /// Like [signIn], a [SignInCancelledException] (backed out, denied, or
+  /// timed out) is rethrown without recording an [error]; any other failure
+  /// is recorded in [error] and rethrown.
+  Future<void> createAccount() async {
+    try {
+      _isLoading = true;
+      _error = null;
+      notifyListeners();
+
+      final session = await _authService.createAccount();
+
+      _session = session;
+      _isAuthenticated = true;
+
+      if (kDebugMode) {
+        print('Created account and signed in');
+        print('   DID: ${session.did}');
+      }
+    } on SignInCancelledException {
+      // Cancel is not an error: don't record _error or flip auth state.
+      rethrow;
+    } on Object catch (e) {
+      _error = e.toString();
+      _isAuthenticated = false;
+      _session = null;
+
+      if (kDebugMode) {
+        print('Create account failed: $e');
+      }
+
+      rethrow;
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
 
   /// Signs in again as the current account, for a session that lacks a
   /// permission it needs (such as uploading images).
