@@ -229,12 +229,15 @@ class _LoginScreenState extends State<LoginScreen> {
       // 'alice-.bsky.social', which passes the form validator). ArgumentError
       // is an Error, not an Exception, so without this branch it would escape
       // the catch chain below and crash. It's a user-input problem, not an
-      // app fault — show the validation message, skip Sentry.
+      // app fault — show the validation message, skip Sentry. Create account
+      // takes no handle, so it shows its own failure message instead.
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              e.message is String
+              flow == _AuthFlow.createAccount
+                  ? flow.failedMessage
+                  : e.message is String
                   ? e.message as String
                   : 'Invalid handle. Please check it and try again.',
               style: const TextStyle(fontWeight: FontWeight.w500),
@@ -272,6 +275,11 @@ class _LoginScreenState extends State<LoginScreen> {
         userMessage = flow.failedMessage;
         errorCategory = 'unexpected';
       }
+      // Create account has no handle to blame, and the account may already
+      // exist, so every failure points the user at signing in.
+      if (flow == _AuthFlow.createAccount) {
+        userMessage = flow.failedMessage;
+      }
 
       unawaited(
         Sentry.captureException(
@@ -281,10 +289,12 @@ class _LoginScreenState extends State<LoginScreen> {
             scope
               ..setTag('error_category', errorCategory)
               ..setTag('screen', 'login')
-              ..setTag('action', flow.sentryAction)
-              ..setContexts('sign_in', {
+              ..setTag('action', flow.sentryAction);
+            if (flow == _AuthFlow.signIn) {
+              scope.setContexts('sign_in', {
                 'handle_provided': _handleController.text.isNotEmpty,
               });
+            }
           },
         ),
       );

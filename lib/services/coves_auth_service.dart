@@ -217,8 +217,9 @@ class CovesAuthService {
   /// parameters. That session is stored and made current, like [signIn].
   ///
   /// Throws [SignInCancelledException] when the user backs out, denies, or
-  /// the browser session stays open for 300 seconds. The browser session
-  /// is ended on timeout, and a callback arriving after it is ignored.
+  /// the browser session stays open for 300 seconds. On timeout the app
+  /// stops waiting and asks the plugin to drop the pending call; the browser
+  /// itself may stay open, and a callback arriving afterwards is ignored.
   /// Other failures from the flow or the callback propagate unwrapped.
   Future<CovesSession> createAccount() async {
     final signUpUrl = _buildSignUpUrl();
@@ -231,8 +232,10 @@ class CovesAuthService {
     // so the timeout is enforced here for every platform.
     final resultUrl = await _openBrowserSession(signUpUrl).timeout(
       const Duration(seconds: _browserSessionTimeoutSeconds),
-      onTimeout: () async {
-        await _endBrowserSession();
+      onTimeout: () {
+        // Not awaited: the platform call may never complete, and the
+        // cancellation must not wait on it.
+        unawaited(_endBrowserSession());
         throw const SignInCancelledException();
       },
     );
@@ -249,8 +252,10 @@ class CovesAuthService {
     return session;
   }
 
-  /// Ends the open browser session after a timeout, best-effort: a failure
-  /// is logged and the caller's cancellation still stands.
+  /// Asks the plugin to drop the pending browser call after a timeout,
+  /// best-effort: a failure is logged and the caller's cancellation still
+  /// stands. With flutter_web_auth_2 5.1.0, Android fails the pending call
+  /// and iOS does nothing; neither closes the browser.
   Future<void> _endBrowserSession() async {
     try {
       await FlutterWebAuth2Platform.instance.clearAllDanglingCalls();
