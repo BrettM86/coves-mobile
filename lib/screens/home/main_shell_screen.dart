@@ -110,7 +110,10 @@ class _MainShellScreenState extends State<MainShellScreen> {
       Navigator.of(context, rootNavigator: true).push(
         MaterialPageRoute<void>(
           fullscreenDialog: true,
-          builder: (_) => FirstSignInScreen(flow: flow),
+          builder: (_) => FirstSignInScreen(
+            flow: flow,
+            onProfileSaved: _importOfferProvider.recheck,
+          ),
         ),
       ),
     );
@@ -218,7 +221,7 @@ class _MainShellScreenState extends State<MainShellScreen> {
     final bodyWithBanner = Column(
       children: [
         Expanded(child: body),
-        const SafeArea(top: false, child: VerifyEmailBanner()),
+        const VerifyEmailBanner(),
       ],
     );
 

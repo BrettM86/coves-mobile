@@ -106,7 +106,8 @@ InterceptorsWrapper createAuthInterceptor({
       final privateNotification =
           isPrivateNotificationPath(error.requestOptions.path) ||
           isPrivateLikesPath(error.requestOptions.path) ||
-          isPrivateFeedInteractionsPath(error.requestOptions.path);
+          isPrivateFeedInteractionsPath(error.requestOptions.path) ||
+          isPrivateEmailVerificationPath(error.requestOptions.path);
       final notificationMetadata =
           '${error.requestOptions.method} '
           '${error.requestOptions.path.split('?').first} '

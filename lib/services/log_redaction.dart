@@ -33,6 +33,13 @@ bool isPrivateLikesPath(String requestPath) =>
 bool isPrivateFeedInteractionsPath(String requestPath) =>
     requestPath.split('?').first == '/xrpc/social.coves.feed.sendInteractions';
 
+/// Whether [requestPath] sends or confirms an email verification code.
+bool isPrivateEmailVerificationPath(String requestPath) {
+  final path = requestPath.split('?').first;
+  return path == '/xrpc/social.coves.actor.requestEmailVerification' ||
+      path == '/xrpc/social.coves.actor.confirmEmailVerification';
+}
+
 /// Matches a bearer scheme (case-insensitive) followed by any run of
 /// non-whitespace characters. Greedy on purpose: a charset-based match
 /// would leak the tail of tokens containing characters outside the set.

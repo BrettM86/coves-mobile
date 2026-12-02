@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../constants/app_colors.dart';
-import '../../providers/auth_provider.dart'; // STUB
+import '../../providers/auth_provider.dart';
 import '../../providers/email_verification_controller.dart';
 import '../../providers/first_sign_in_provider.dart';
 import '../../services/coves_api_service.dart';
@@ -25,12 +25,15 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
     super.initState();
     final apiService = context.read<CovesApiService>();
     final firstSignIn = context.read<FirstSignInProvider>();
-    final did = context.read<AuthProvider>().did; // STUB
+    final did = context.read<AuthProvider>().did;
     _controller = EmailVerificationController(
       request: apiService.requestEmailVerification,
       confirm: apiService.confirmEmailVerification,
-      // STUB: pass the did captured here.
-      onVerified: () => firstSignIn.markEmailVerified(did ?? ''),
+      onVerified: () {
+        if (did != null) {
+          firstSignIn.markEmailVerified(did);
+        }
+      },
     );
   }
 

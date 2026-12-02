@@ -9,7 +9,8 @@ import '../screens/first_sign_in/verify_email_screen.dart';
 import 'email_verification_step.dart';
 
 /// Asks a Coves-hosted viewer with an unverified email to verify it. Shows
-/// nothing otherwise.
+/// nothing otherwise. Applies the bottom safe area itself, which is already
+/// zero where a bottom navigation bar consumes it.
 class VerifyEmailBanner extends StatelessWidget {
   const VerifyEmailBanner({super.key});
 
@@ -19,7 +20,7 @@ class VerifyEmailBanner extends StatelessWidget {
     if (!firstSignIn.showVerifyEmailBanner) {
       return const SizedBox.shrink();
     }
-    return Container(
+    final banner = Container(
       key: const Key('verify-email-banner'),
       decoration: const BoxDecoration(
         color: AppColors.backgroundSecondary,
@@ -64,5 +65,6 @@ class VerifyEmailBanner extends StatelessWidget {
         ],
       ),
     );
+    return SafeArea(top: false, child: banner);
   }
 }

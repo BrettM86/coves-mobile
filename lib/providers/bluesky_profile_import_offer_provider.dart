@@ -74,6 +74,16 @@ class BlueskyProfileImportOfferProvider with ChangeNotifier {
     return imported;
   }
 
+  /// Drops the current offer and fetches it again, so an offer made before
+  /// the profile changed is never shown.
+  void recheck() {
+    if (_sessionKey == null) {
+      return;
+    }
+    _setPendingChoices(null);
+    unawaited(_fetchOffer());
+  }
+
   /// Clears the offer without dismissing it, so it is shown only once.
   void markShown() => _setPendingChoices(null);
 

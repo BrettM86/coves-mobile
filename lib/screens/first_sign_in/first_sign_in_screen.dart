@@ -20,11 +20,15 @@ import '../home/edit_profile_screen.dart' show kDisplayNameMaxLength;
 
 /// The first-sign-in flow: verify email (when [flow] includes it), then a
 /// display name and avatar. Save, Skip, close and system back all finish
-/// the flow and pop the screen.
+/// the flow and pop the screen; a route removed any other way finishes the
+/// flow when it is disposed.
 class FirstSignInScreen extends StatefulWidget {
-  const FirstSignInScreen({required this.flow, super.key});
+  const FirstSignInScreen({required this.flow, this.onProfileSaved, super.key});
 
   final FirstSignInFlowRequest flow;
+
+  /// Called after a profile save lands, before the flow finishes.
+  final VoidCallback? onProfileSaved;
 
   @override
   State<FirstSignInScreen> createState() => _FirstSignInScreenState();
@@ -58,6 +62,9 @@ class _FirstSignInScreenState extends State<FirstSignInScreen> {
 
   @override
   void dispose() {
+    if (!_finishing) {
+      unawaited(_firstSignIn.finishFlow(widget.flow));
+    }
     _emailController?.dispose();
     _displayNameController.dispose();
     super.dispose();
@@ -66,7 +73,7 @@ class _FirstSignInScreenState extends State<FirstSignInScreen> {
   bool get _busy => _saving || _finishing;
 
   void _onEmailVerified() {
-    _firstSignIn.markEmailVerified(widget.flow.did); // STUB
+    _firstSignIn.markEmailVerified(widget.flow.did);
     _showProfileStep();
   }
 
@@ -76,15 +83,23 @@ class _FirstSignInScreenState extends State<FirstSignInScreen> {
     }
   }
 
-  /// Tells the server the flow is done, then pops the screen.
+  /// Tells the server the flow is done, then removes this screen's route,
+  /// leaving any route pushed above it in place.
   Future<void> _finish() async {
     if (_finishing) {
       return;
     }
     setState(() => _finishing = true);
     await _firstSignIn.finishFlow(widget.flow);
-    if (mounted) {
-      Navigator.of(context).pop();
+    if (!mounted) {
+      return;
+    }
+    final route = ModalRoute.of(context);
+    final navigator = Navigator.of(context);
+    if (route == null || route.isCurrent) {
+      navigator.pop();
+    } else if (route.isActive) {
+      navigator.removeRoute(route);
     }
   }
 
@@ -129,6 +144,7 @@ class _FirstSignInScreenState extends State<FirstSignInScreen> {
       } on Exception {
         // The update landed; profile screens catch up on their next load.
       }
+      widget.onProfileSaved?.call();
     }
     if (!mounted) {
       return;
