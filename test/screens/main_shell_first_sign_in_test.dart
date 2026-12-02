@@ -12,11 +12,14 @@
 import 'dart:async';
 
 import 'package:coves_flutter/models/bluesky_profile_import.dart';
+import 'package:coves_flutter/providers/first_sign_in_provider.dart';
+import 'package:coves_flutter/screens/home/main_shell_screen.dart';
 import 'package:coves_flutter/services/api_exceptions.dart';
 import 'package:coves_flutter/services/coves_api_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mockito/mockito.dart';
+import 'package:provider/provider.dart';
 
 import '../test_helpers/bluesky_import_test_helpers.dart';
 import '../test_helpers/first_sign_in_test_helpers.dart';
@@ -94,6 +97,77 @@ void main() {
       verify(harness.api.updateProfile(displayName: 'Mari')).called(1);
       expect(firstSignInScreen, findsNothing);
       expect(blueskyImportCard, findsNothing);
+    } finally {
+      await harness.dispose(tester);
+    }
+  });
+
+  testWidgets('a flow route removed while the display name is saving '
+      'settles the check only after the save, so the stale display-name '
+      'offer is not shown', (tester) async {
+    final harness = NotificationsShellHarness(count: 0);
+    final save = Completer<UpdateProfileResponse>();
+    var profileSaved = false;
+    when(harness.api.getFirstSignIn()).thenAnswer((_) async => true);
+    when(harness.api.dismissFirstSignIn()).thenAnswer((_) async {});
+    when(harness.api.getBlueskyProfileImport()).thenAnswer(
+      (_) async => profileSaved
+          ? const BlueskyProfileImport(
+              status: BlueskyProfileImportStatus.nothingToImport,
+              fields: [],
+            )
+          : displayNameOffer,
+    );
+    when(harness.api.dismissBlueskyProfileImport()).thenAnswer((_) async {});
+    when(
+      harness.api.updateProfile(
+        displayName: anyNamed('displayName'),
+        bio: anyNamed('bio'),
+        avatarBytes: anyNamed('avatarBytes'),
+        avatarMimeType: anyNamed('avatarMimeType'),
+        bannerBytes: anyNamed('bannerBytes'),
+        bannerMimeType: anyNamed('bannerMimeType'),
+      ),
+    ).thenAnswer((_) {
+      profileSaved = true;
+      return save.future;
+    });
+    try {
+      useShellViewport(tester, const Size(540, 960));
+      await harness.mount(tester);
+      await pumpFrames(tester);
+      expect(firstSignInScreen, findsOneWidget);
+
+      await tester.enterText(byKeyName('first-sign-in-display-name'), 'Mari');
+      await tester.pump();
+      await tester.tap(byKeyName('first-sign-in-save'));
+      await tester.pump();
+
+      final route = ModalRoute.of(tester.element(firstSignInScreen));
+      final navigator = route?.navigator;
+      if (route == null || navigator == null) {
+        fail('the flow screen has no route on a navigator');
+      }
+      navigator.removeRoute(route);
+      await pumpFrames(tester);
+
+      save.complete(
+        const UpdateProfileResponse(
+          uri: 'at://did:plc:alice/social.coves.actor.profile/self',
+          cid: 'bafyreiprofile',
+        ),
+      );
+      await pumpFrames(tester);
+
+      expect(firstSignInScreen, findsNothing);
+      expect(blueskyImportCard, findsNothing);
+      expect(
+        tester
+            .element(find.byType(MainShellScreen))
+            .read<FirstSignInProvider>()
+            .settled,
+        isTrue,
+      );
     } finally {
       await harness.dispose(tester);
     }
