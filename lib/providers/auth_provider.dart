@@ -277,6 +277,9 @@ class AuthProvider with ChangeNotifier {
     }
   }
 
+  // RED stub: implemented in the GREEN step.
+  Future<void> createAccount() async {}
+
   /// Signs in again as the current account, for a session that lacks a
   /// permission it needs (such as uploading images).
   ///

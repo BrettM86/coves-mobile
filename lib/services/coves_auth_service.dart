@@ -199,6 +199,9 @@ class CovesAuthService {
     }
   }
 
+  // RED stub: implemented in the GREEN step.
+  Future<CovesSession> createAccount() => Completer<CovesSession>().future;
+
   /// Runs the OAuth flow for [handle] and returns the session it produced,
   /// without storing it or making it current.
   ///
