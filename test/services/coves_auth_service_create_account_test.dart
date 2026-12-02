@@ -80,8 +80,10 @@ void main() {
     fakeAsync((async) {
       Object? error;
       var finished = false;
-      authService.createAccount().then(
-        (_) => finished = true,
+      authService.createAccount().then<void>(
+        (_) {
+          finished = true;
+        },
         onError: (Object e) {
           error = e;
           finished = true;
