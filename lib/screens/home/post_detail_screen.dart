@@ -34,6 +34,7 @@ import '../../widgets/loading_error_states.dart';
 import '../../widgets/post_action_bar.dart';
 import '../../widgets/post_options_menu.dart';
 import '../../widgets/share_button.dart';
+import '../../widgets/sign_in_dialog.dart';
 import '../../widgets/status_bar_overlay.dart';
 import '../../widgets/tappable_community.dart';
 import '../compose/reply_screen.dart';
@@ -913,11 +914,9 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
   }) async {
     final authProvider = context.read<AuthProvider>();
     if (!authProvider.isAuthenticated) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Sign in to vote on posts'),
-          behavior: SnackBarBehavior.floating,
-        ),
+      await promptSignIn(
+        context,
+        message: 'You need to sign in to vote on posts.',
       );
       return;
     }
@@ -1009,11 +1008,8 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
     // Check authentication
     final authProvider = context.read<AuthProvider>();
     if (!authProvider.isAuthenticated) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Sign in to comment'),
-          behavior: SnackBarBehavior.floating,
-        ),
+      unawaited(
+        promptSignIn(context, message: 'You need to sign in to comment.'),
       );
       return;
     }
@@ -1141,11 +1137,8 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
     // Check authentication
     final authProvider = context.read<AuthProvider>();
     if (!authProvider.isAuthenticated) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Sign in to reply'),
-          behavior: SnackBarBehavior.floating,
-        ),
+      unawaited(
+        promptSignIn(context, message: 'You need to sign in to reply.'),
       );
       return;
     }

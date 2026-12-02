@@ -38,6 +38,7 @@ import '../../widgets/post_card.dart';
 import '../../widgets/seen_tracker.dart';
 import '../../widgets/separated_selection_area.dart';
 import '../../widgets/share_button.dart';
+import '../../widgets/sign_in_dialog.dart';
 
 /// Screen displaying a community's feed with header info
 ///
@@ -922,8 +923,9 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen> {
   }
 
   Widget _buildSubscribeButton() {
+    // Shown to guests too: their tap asks them to sign in.
     final isAuthenticated = context.watch<AuthProvider>().isAuthenticated;
-    if (!isAuthenticated || _community == null) {
+    if (_community == null) {
       return const SizedBox.shrink();
     }
 
@@ -955,6 +957,15 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen> {
                   borderRadius: BorderRadius.circular(14),
                   child: InkWell(
                     onTap: () async {
+                      if (!isAuthenticated) {
+                        await promptSignIn(
+                          context,
+                          message:
+                              'You need to sign in to subscribe to '
+                              'communities.',
+                        );
+                        return;
+                      }
                       try {
                         await provider.toggleSubscription(
                           communityDid: _community!.did,
