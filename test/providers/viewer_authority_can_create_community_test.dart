@@ -65,6 +65,17 @@ void main() {
       expect(provider.canCreateCommunity, isTrue);
     });
 
+    test('stays true when instance-admin rights are revoked', () async {
+      when(api.getViewerAuthority())
+          .thenAnswer((_) async => const ViewerAuthority(instanceAdmin: true));
+      auth.setSignedInDid('did:plc:alice');
+      final provider = createProvider();
+      await pumpEventQueue();
+      provider.markRevoked();
+      expect(provider.isInstanceAdmin, isFalse);
+      expect(provider.canCreateCommunity, isTrue);
+    });
+
     test('turns false on sign-out', () async {
       when(api.getViewerAuthority())
           .thenAnswer((_) async => const ViewerAuthority(instanceAdmin: false));
