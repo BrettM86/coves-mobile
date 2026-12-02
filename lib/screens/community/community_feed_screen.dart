@@ -924,7 +924,6 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen> {
 
   Widget _buildSubscribeButton() {
     // Shown to guests too: their tap asks them to sign in.
-    final isAuthenticated = context.watch<AuthProvider>().isAuthenticated;
     if (_community == null) {
       return const SizedBox.shrink();
     }
@@ -957,7 +956,7 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen> {
                   borderRadius: BorderRadius.circular(14),
                   child: InkWell(
                     onTap: () async {
-                      if (!isAuthenticated) {
+                      if (!context.read<AuthProvider>().isAuthenticated) {
                         await promptSignIn(
                           context,
                           message:
