@@ -165,12 +165,6 @@ void main() {
       isEmpty,
     );
 
-    activateBySemantics(tester, find.bySemanticsLabel('Create account'));
-    await tester.pump();
-    expect(find.text('Account creation coming soon!'), findsOneWidget);
-    await tester.pump(const Duration(seconds: 5));
-    await tester.pumpAndSettle();
-
     final explore = find.bySemanticsLabel('Explore communities');
     expect(
       tester.getSemantics(explore),
@@ -347,5 +341,17 @@ void main() {
       tester.widget<EditableText>(find.byType(EditableText)).focusNode.hasFocus,
       isFalse,
     );
+  });
+
+  testWidgets('landing Create account opens login and starts the web sign-up', (
+    tester,
+  ) async {
+    await pumpAuthRoutes(tester, landing: true);
+
+    await tester.tap(find.bySemanticsLabel('Create account'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(LoginScreen), findsOneWidget);
+    expect(find.text('Account creation coming soon!'), findsNothing);
   });
 }
