@@ -218,14 +218,10 @@ class _CommentCardState extends State<CommentCard> {
             : null,
         child: InkWell(
           onTap: onTap != null
-              ? () async {
-                  try {
-                    await HapticFeedback.mediumImpact();
-                  } on PlatformException catch (e) {
-                    if (kDebugMode) {
-                      debugPrint('Haptics not supported: $e');
-                    }
-                  }
+              ? () {
+                  // Not awaited: the reply (or sign-in prompt) must not wait
+                  // on a platform round trip for non-essential haptics.
+                  HapticFeedback.mediumImpact().ignore();
                   onTap();
                 }
               : null,
@@ -466,9 +462,10 @@ class _CommentCardState extends State<CommentCard> {
     );
   }
 
-  /// Handles menu action selection (report or delete).
+  /// Handles menu action selection (block, report or delete).
   ///
-  /// Menu is only visible to authenticated users, so no auth check needed here.
+  /// Signed-out viewers are offered block and report, which ask them to sign
+  /// in instead.
   Future<void> _handleMenuAction(BuildContext context, String action) async {
     if (action == 'blockUser') {
       // Deleted comments have no author to block.
@@ -482,6 +479,14 @@ class _CommentCardState extends State<CommentCard> {
         authorHandle: author.handle,
       );
     } else if (action == 'report') {
+      if (!context.read<AuthProvider>().isAuthenticated) {
+        await promptSignIn(
+          context,
+          message: 'You need to sign in to report content.',
+          declinedMessage: 'Sign in required to report content',
+        );
+        return;
+      }
       if (!context.mounted) {
         return;
       }
@@ -600,11 +605,13 @@ class _CommentCardState extends State<CommentCard> {
   /// the viewer's own, and remove on either when
   /// [showRemove] says the admin tool is allowed.
   ///
-  /// Empty when there is nothing to act on — a signed-out viewer, or a
-  /// tombstoned comment. A deleted or removed comment's placeholder carries
-  /// only `{did, handle: "handle.invalid"}` as its author, and the action row
-  /// is already hidden for it by the same [CommentView.isTombstoned] gate, so
-  /// there is nothing to block, report, or delete.
+  /// A signed-out viewer gets block and report, which ask them to sign in.
+  ///
+  /// Empty for a tombstoned comment. A deleted or removed comment's
+  /// placeholder carries only `{did, handle: "handle.invalid"}` as its
+  /// author, and the action row is already hidden for it by the same
+  /// [CommentView.isTombstoned] gate, so there is nothing to block, report,
+  /// or delete.
   List<Widget> _buildModerationMenuItems(
     BuildContext context,
     AuthProvider authProvider,
@@ -612,9 +619,7 @@ class _CommentCardState extends State<CommentCard> {
     required bool showRemove,
   }) {
     final author = comment.author;
-    if (!authProvider.isAuthenticated ||
-        comment.isTombstoned ||
-        author == null) {
+    if (comment.isTombstoned || author == null) {
       return const [];
     }
 
@@ -629,7 +634,8 @@ class _CommentCardState extends State<CommentCard> {
     );
     final authorDid = author.did;
     final authorHandle = author.handle;
-    if (authProvider.did == authorDid) {
+    final isSignedIn = authProvider.isAuthenticated;
+    if (isSignedIn && authProvider.did == authorDid) {
       final onEdit = widget.onEdit;
       return [
         if (showRemove) removeItem,
@@ -669,7 +675,7 @@ class _CommentCardState extends State<CommentCard> {
         leadingIcon: const Icon(Icons.flag_outlined, size: 20),
         child: const Text('Report comment'),
       ),
-      if (showRemove) removeItem,
+      if (isSignedIn && showRemove) removeItem,
     ];
   }
 
@@ -883,10 +889,11 @@ class _CommentCardState extends State<CommentCard> {
   ///
   /// Share and copy link need no account — a link is public — but need the
   /// parent post the permalink is built under, so they appear only where the
-  /// surface showing the comment has it. The moderation items stay
-  /// signed-in only. Select text appears for any comment with a body,
-  /// except in the reply preview, where the body is already selectable. The
-  /// menu disappears entirely when it would hold no item.
+  /// surface showing the comment has it. Signed-out viewers also get block
+  /// and report, which ask them to sign in. Select text appears for any
+  /// comment with a body, except in the reply preview, where the body is
+  /// already selectable. The menu disappears entirely when it would hold no
+  /// item.
   Widget _buildCommentMenu(BuildContext context) {
     final parentPost = widget.parentPost;
 

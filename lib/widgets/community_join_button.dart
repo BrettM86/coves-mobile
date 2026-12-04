@@ -3,9 +3,11 @@ import 'package:provider/provider.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 
 import '../constants/app_colors.dart';
+import '../providers/auth_provider.dart';
 import '../providers/community_subscription_provider.dart';
 import '../services/api_exceptions.dart';
 import '../utils/error_messages.dart';
+import 'sign_in_dialog.dart';
 
 /// Style variant for the join button.
 enum CommunityJoinButtonStyle {
@@ -20,7 +22,8 @@ enum CommunityJoinButtonStyle {
 ///
 /// Accepts a [communityDid] and a [style] variant to adapt its appearance
 /// for different contexts (hero cards vs list tiles). Uses
-/// [CommunitySubscriptionProvider] for state management.
+/// [CommunitySubscriptionProvider] for state management. A signed-out
+/// viewer's tap asks them to sign in instead of subscribing.
 class CommunityJoinButton extends StatelessWidget {
   const CommunityJoinButton({
     required this.communityDid,
@@ -63,6 +66,13 @@ class CommunityJoinButton extends StatelessWidget {
     BuildContext context,
     CommunitySubscriptionProvider provider,
   ) async {
+    if (!context.read<AuthProvider>().isAuthenticated) {
+      await promptSignIn(
+        context,
+        message: 'You need to sign in to subscribe to communities.',
+      );
+      return;
+    }
     // Captured before the await: a lazy list can dispose this button while
     // the request is in flight, and the failure must still be shown.
     final messenger = ScaffoldMessenger.of(context);

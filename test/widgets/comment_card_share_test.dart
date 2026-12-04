@@ -6,6 +6,8 @@ import 'package:coves_flutter/providers/block_provider.dart';
 import 'package:coves_flutter/providers/vote_provider.dart';
 import 'package:coves_flutter/services/link_sharer.dart';
 import 'package:coves_flutter/widgets/comment_card.dart';
+import 'package:coves_flutter/widgets/report_dialog.dart';
+import 'package:coves_flutter/widgets/sign_in_dialog.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -15,6 +17,8 @@ import 'package:provider/provider.dart';
 // Shared generated mockito mocks (real provider types) so the
 // Consumer<AuthProvider>/Consumer<VoteProvider> lookups inside CommentCard
 // resolve correctly.
+import '../test_helpers/post_options_menu_rows.dart'
+    show menuDivider, openMenuRows;
 import '../test_helpers/test_mocks.dart';
 
 /// A `LinkSharer` that records dispatches instead of opening a native sheet.
@@ -250,25 +254,41 @@ void main() {
       expect(linkSharer.shares, isEmpty);
     });
 
-    testWidgets('signed-out viewer gets share and copy only', (tester) async {
+    testWidgets('signed-in viewer tapping Report comment opens the report '
+        'dialog, not the sign-in prompt', (tester) async {
+      await pumpCard(tester, post: parentPost());
+      await openCommentMenu(tester);
+
+      await tester.tap(find.text('Report comment'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(ReportDialog), findsOneWidget);
+      expect(find.byType(SignInDialog), findsNothing);
+    });
+
+    testWidgets('signed-out viewer gets the public items plus Report and '
+        'Block, and nothing only the author or an admin gets', (tester) async {
       when(mockAuthProvider.isAuthenticated).thenReturn(false);
       when(mockAuthProvider.did).thenReturn(null);
 
       await pumpCard(tester, post: parentPost());
+      await openCommentMenu(tester);
 
-      // Today the trigger itself is signed-in only; sharing is not.
-      final trigger = find.byTooltip('Comment options');
-      expect(trigger, findsOneWidget);
-      await tester.tap(trigger);
-      await tester.pumpAndSettle();
-
-      expect(find.text('Share'), findsOneWidget);
-      expect(find.text('Copy link'), findsOneWidget);
-      // The moderation items stay signed-in only, exactly as today.
-      expect(find.text('Block @bob.coves.social'), findsNothing);
-      expect(find.text('Unblock @bob.coves.social'), findsNothing);
-      expect(find.text('Report comment'), findsNothing);
+      // Report and Block are offered so tapping them can ask the viewer to
+      // sign in; delete, edit and admin tools stay hidden.
+      expect(
+        openMenuRows(tester).where((row) => row != menuDivider),
+        unorderedEquals(<String>[
+          'Share',
+          'Copy link',
+          'Select text',
+          'Block @bob.coves.social',
+          'Report comment',
+        ]),
+      );
       expect(find.text('Delete comment'), findsNothing);
+      expect(find.text('Edit comment'), findsNothing);
+      expect(find.text('Remove comment'), findsNothing);
     });
 
     testWidgets('LinkSharer failure reports instead of throwing', (

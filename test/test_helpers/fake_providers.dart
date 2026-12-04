@@ -79,6 +79,25 @@ class FakeVoteProvider extends VoteProvider {
       );
 }
 
+/// [FakeVoteProvider] that records every toggle instead of sending it, so a
+/// test can assert no vote was attempted.
+class RecordingVoteProvider extends FakeVoteProvider {
+  RecordingVoteProvider(super.authProvider);
+
+  /// The subject URI of every [toggleVote] call, in order.
+  final List<String> toggledSubjects = [];
+
+  @override
+  Future<bool> toggleVote({
+    required String postUri,
+    required String postCid,
+    String direction = 'up',
+  }) async {
+    toggledSubjects.add(postUri);
+    return false;
+  }
+}
+
 /// CommunitySubscriptionProvider whose initial load is a no-op, so no
 /// pending timers or network calls leak into a test.
 class FakeSubscriptionProvider extends CommunitySubscriptionProvider {

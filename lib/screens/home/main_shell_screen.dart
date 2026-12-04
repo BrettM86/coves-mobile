@@ -12,6 +12,7 @@ import '../../providers/unread_notification_count_provider.dart';
 import '../../utils/responsive_utils.dart';
 import '../../widgets/bluesky_profile_import_dialog.dart';
 import '../../widgets/icons/app_icons.dart';
+import '../../widgets/sign_in_dialog.dart';
 import '../../widgets/squish_on_press.dart';
 import '../../widgets/verify_email_banner.dart';
 import '../first_sign_in/first_sign_in_screen.dart';
@@ -159,6 +160,15 @@ class _MainShellScreenState extends State<MainShellScreen> {
   }
 
   void _onItemTapped(int index) {
+    // A guest cannot post: ask them to sign in and stay on the current tab,
+    // which is where signing in from the prompt returns them.
+    if (index == _createTabIndex &&
+        !context.read<AuthProvider>().isAuthenticated) {
+      unawaited(
+        promptSignIn(context, message: 'You need to sign in to create posts.'),
+      );
+      return;
+    }
     // If already on feed tab, scroll to top
     if (index == 0 && _selectedIndex == 0) {
       unawaited(context.read<UnreadNotificationCountProvider>().refresh());

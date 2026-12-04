@@ -3,14 +3,18 @@ import 'dart:async';
 import 'package:coves_flutter/constants/app_theme.dart';
 import 'package:coves_flutter/main.dart';
 import 'package:coves_flutter/models/comment.dart';
+import 'package:coves_flutter/models/community.dart';
 import 'package:coves_flutter/models/post.dart';
 import 'package:coves_flutter/models/post_get_result.dart';
 import 'package:coves_flutter/providers/auth_provider.dart';
 import 'package:coves_flutter/providers/block_provider.dart';
 import 'package:coves_flutter/providers/comments_provider.dart';
+import 'package:coves_flutter/providers/community_subscription_provider.dart';
 import 'package:coves_flutter/providers/multi_feed_provider.dart';
 import 'package:coves_flutter/providers/vote_provider.dart';
 import 'package:coves_flutter/screens/auth/login_screen.dart';
+import 'package:coves_flutter/screens/home/create_post_screen.dart';
+import 'package:coves_flutter/screens/home/focused_thread_screen.dart';
 import 'package:coves_flutter/screens/home/main_shell_screen.dart';
 import 'package:coves_flutter/screens/home/post_detail_screen.dart';
 import 'package:coves_flutter/services/comments_provider_cache.dart';
@@ -111,12 +115,49 @@ List<ThreadViewComment> _threadFor(String? viewerDid) {
   ];
 }
 
+/// A deep thread as the server returns it: 'Deep comment 0' at the top,
+/// each comment replying to the one before, down to 'Deep comment 7'. The
+/// post screen shows depths 0 to 6 and, under 'Deep comment 6', a link to
+/// continue the thread in the focused thread screen. A request for the
+/// replies under a comment ([parentRkey]) gets the subtree rooted at it.
+List<ThreadViewComment> _deepThreadFor(String? viewerDid, String? parentRkey) {
+  const deepest = 7;
+  ThreadViewComment subtree(int depth) => ThreadViewComment(
+    comment: CommentView(
+      uri: 'at://did:plc:author/social.coves.community.comment/d$depth',
+      cid: 'cid-d$depth',
+      record: CommentRecord(content: 'Deep comment $depth'),
+      createdAt: DateTime(2025),
+      indexedAt: DateTime(2025),
+      author: AuthorView(did: 'did:plc:author', handle: 'author.test'),
+      post: CommentRef(uri: _postUri, cid: _postCid),
+      stats: CommentStats(replyCount: depth < deepest ? 1 : 0),
+    ),
+    replies: depth < deepest ? [subtree(depth + 1)] : null,
+  );
+  if (parentRkey == null) {
+    return [subtree(0)];
+  }
+  return [subtree(int.parse(parentRkey.substring(1)))];
+}
+
 /// The production router over the app-level providers a post detail, the
 /// login screen and the /feed shell resolve, with the network mocked.
+///
+/// The server answers every comments request from the `thread` passed in
+/// (by default the one-comment [_threadFor]).
 class _RouterHarness {
-  _RouterHarness() {
+  _RouterHarness({
+    List<ThreadViewComment> Function(String? viewerDid, String? parentRkey)?
+    thread,
+  }) {
+    final threadFor = thread ?? (viewerDid, _) => _threadFor(viewerDid);
     votes = VoteProvider(voteService: voteService, authProvider: auth);
     blocks = BlockProvider(apiService: api, authProvider: auth);
+    subscriptions = FakeSubscriptionProvider(
+      authProvider: auth,
+      apiService: api,
+    );
     feeds = IdleFeedProvider(auth, apiService: api);
     cache = CommentsProviderCache(
       authProvider: auth,
@@ -137,12 +178,27 @@ class _RouterHarness {
         cursor: anyNamed('cursor'),
         parentRkey: anyNamed('parentRkey'),
       ),
-    ).thenAnswer((_) async {
+    ).thenAnswer((invocation) async {
       // The server answers for whichever session sent the request.
       final viewerDid = auth.did;
       commentRequestDids.add(viewerDid);
-      return CommentsResponse(post: null, comments: _threadFor(viewerDid));
+      return CommentsResponse(
+        post: null,
+        comments: threadFor(
+          viewerDid,
+          invocation.namedArguments[#parentRkey] as String?,
+        ),
+      );
     });
+    // The shell's Communities tab lists communities.
+    when(
+      api.listCommunities(
+        limit: anyNamed('limit'),
+        cursor: anyNamed('cursor'),
+        sort: anyNamed('sort'),
+        subscribed: anyNamed('subscribed'),
+      ),
+    ).thenAnswer((_) async => CommunitiesResponse(communities: const []));
     // A post pushed with an extra is rebuilt through the cold path on the
     // router's first refresh, which loads the post by URI. Mockito cannot
     // build a placeholder of the sealed result type while stubbing.
@@ -163,6 +219,7 @@ class _RouterHarness {
   final voteService = _RecordingVoteService();
   late final VoteProvider votes;
   late final BlockProvider blocks;
+  late final CommunitySubscriptionProvider subscriptions;
   late final MultiFeedProvider feeds;
   late final CommentsProviderCache cache;
   late final GoRouter router;
@@ -177,6 +234,9 @@ class _RouterHarness {
         ChangeNotifierProvider<AuthProvider>.value(value: auth),
         ChangeNotifierProvider<VoteProvider>.value(value: votes),
         ChangeNotifierProvider<BlockProvider>.value(value: blocks),
+        ChangeNotifierProvider<CommunitySubscriptionProvider>.value(
+          value: subscriptions,
+        ),
         ChangeNotifierProvider<MultiFeedProvider>.value(value: feeds),
         Provider<CovesApiService>.value(value: api),
         Provider<CommentsProviderCache>.value(value: cache),
@@ -203,6 +263,7 @@ class _RouterHarness {
     cache.dispose();
     feeds.dispose();
     blocks.dispose();
+    subscriptions.dispose();
     votes.dispose();
     router.dispose();
     guidelines.dispose();
@@ -266,11 +327,12 @@ void _expectRendersLiveCommentsProvider(
 String get _postLocation => '/post/${Uri.encodeComponent(_postUri)}';
 
 /// Opens the post from /feed the way a post card does: pushed, with the
-/// post as the route extra.
+/// post as the route extra, and waits for [firstComment] to show.
 Future<void> _openPostFromFeed(
   WidgetTester tester,
-  _RouterHarness harness,
-) async {
+  _RouterHarness harness, {
+  String firstComment = 'First comment',
+}) async {
   await tester.pumpWidget(harness.app());
   harness.router.go('/feed');
   await tester.pumpAndSettle();
@@ -284,7 +346,43 @@ Future<void> _openPostFromFeed(
   );
   await tester.pumpAndSettle();
   _expectNoErrors(tester, 'after opening the post');
-  expect(find.text('First comment'), findsOneWidget);
+  expect(find.text(firstComment), findsOneWidget);
+}
+
+/// The tab IndexedStack of the shell (the first one under MainShellScreen).
+int _shellTabIndex(WidgetTester tester) {
+  final stack = tester.widget<IndexedStack>(
+    find
+        .descendant(
+          of: find.byType(MainShellScreen),
+          matching: find.byType(IndexedStack),
+        )
+        .first,
+  );
+  return stack.index!;
+}
+
+/// The widget carrying the accessibility [label] under [scope].
+Finder _labelled(Finder scope, String label) => find.descendant(
+  of: scope,
+  matching: find.byWidgetPredicate(
+    (widget) => widget is Semantics && widget.properties.label == label,
+  ),
+);
+
+/// Confirms the visible sign-in prompt, which must say [message].
+Future<void> _confirmSignInPrompt(WidgetTester tester, String message) async {
+  expect(find.byType(SignInDialog), findsOneWidget);
+  expect(
+    find.descendant(
+      of: find.byType(SignInDialog),
+      matching: find.text(message),
+    ),
+    findsOneWidget,
+  );
+  await tester.tap(find.text('Sign In'));
+  await tester.pumpAndSettle();
+  _expectNoErrors(tester, 'after confirming the sign-in prompt');
 }
 
 /// Signs in on the visible login screen, pumping frames between the
@@ -449,6 +547,171 @@ void main() {
         expect(_commentVoteButton('Upvote comment'), findsOneWidget);
         expect(_commentVoteButton('Remove downvote'), findsOneWidget);
         expect(harness.voteService.votedSubjects, isEmpty);
+      } finally {
+        await harness.dispose(tester);
+      }
+    },
+  );
+
+  testWidgets(
+    'given a signed-out viewer on a post opened from /feed, when they upvote '
+    'the post and sign in from the prompt, then they are back on the same '
+    'post and no vote was sent',
+    (tester) async {
+      _usePhoneViewport(tester);
+      final harness = _RouterHarness();
+      try {
+        await _openPostFromFeed(tester, harness);
+
+        final upvote = _labelled(find.byType(PostDetailScreen), 'Upvote post');
+        expect(upvote, findsOneWidget);
+        await tester.tap(upvote);
+        await tester.pumpAndSettle();
+        _expectNoErrors(tester, 'after tapping the post upvote');
+        expect(harness.voteService.votedSubjects, isEmpty);
+
+        await _confirmSignInPrompt(
+          tester,
+          'You need to sign in to vote on posts.',
+        );
+
+        await _signInOnLoginScreen(tester, harness, _firstDid);
+
+        expect(find.byType(LoginScreen), findsNothing);
+        expect(
+          find.byType(PostDetailScreen),
+          findsOneWidget,
+          reason: 'signing in from the prompt must return to the post',
+        );
+        final postRoute = ModalRoute.of(
+          tester.element(find.byType(PostDetailScreen)),
+        );
+        expect(postRoute?.isCurrent, isTrue);
+        expect(find.byType(MainShellScreen), findsNothing);
+        expect(find.text('Sign-in return post'), findsOneWidget);
+        expect(
+          harness.voteService.votedSubjects,
+          isEmpty,
+          reason: 'the upvote that prompted the sign-in is not replayed',
+        );
+        expect(harness.votes.isLiked(_postUri), isFalse);
+        _expectNoErrors(tester, 'at the end');
+      } finally {
+        await harness.dispose(tester);
+      }
+    },
+  );
+
+  testWidgets(
+    'given a signed-out viewer on a focused thread opened from a post, when '
+    'they tap the comment to reply and sign in from the prompt, then they '
+    'are back on the same focused thread, not /feed',
+    (tester) async {
+      _usePhoneViewport(tester);
+      final harness = _RouterHarness(thread: _deepThreadFor);
+      try {
+        await _openPostFromFeed(
+          tester,
+          harness,
+          firstComment: 'Deep comment 0',
+        );
+
+        // The post screen pushes the focused thread on its Navigator.
+        // Centered, so the action bar along the bottom does not cover it.
+        final continueThread = find.text('Read 1 more reply');
+        expect(continueThread, findsOneWidget);
+        await Scrollable.ensureVisible(
+          tester.element(continueThread),
+          alignment: 0.5,
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(continueThread);
+        await tester.pumpAndSettle();
+        _expectNoErrors(tester, 'after opening the focused thread');
+        final anchor = find.descendant(
+          of: find.byType(FocusedThreadScreen),
+          matching: find.text('Deep comment 6'),
+        );
+        expect(anchor, findsOneWidget);
+
+        await tester.tap(anchor);
+        await tester.pumpAndSettle();
+        _expectNoErrors(tester, 'after tapping the comment to reply');
+
+        await _confirmSignInPrompt(tester, 'You need to sign in to reply.');
+
+        await _signInOnLoginScreen(tester, harness, _firstDid);
+
+        expect(find.byType(LoginScreen), findsNothing);
+        expect(
+          find.byType(FocusedThreadScreen),
+          findsOneWidget,
+          reason: 'signing in from the prompt must return to the thread',
+        );
+        final threadRoute = ModalRoute.of(
+          tester.element(find.byType(FocusedThreadScreen)),
+        );
+        expect(threadRoute?.isCurrent, isTrue);
+        expect(
+          find.descendant(
+            of: find.byType(FocusedThreadScreen),
+            matching: find.text('Deep comment 6'),
+          ),
+          findsOneWidget,
+        );
+        expect(find.byType(MainShellScreen), findsNothing);
+        _expectNoErrors(tester, 'at the end');
+      } finally {
+        await harness.dispose(tester);
+      }
+    },
+  );
+
+  testWidgets(
+    'given a signed-out viewer on the Communities tab, when they tap Create '
+    'and sign in from the prompt, then they are back on the Communities tab',
+    (tester) async {
+      _usePhoneViewport(tester);
+      final harness = _RouterHarness();
+      try {
+        await tester.pumpWidget(harness.app());
+        harness.router.go('/feed');
+        await tester.pumpAndSettle();
+        expect(find.byType(MainShellScreen), findsOneWidget);
+
+        await tester.tap(
+          _labelled(find.byType(MainShellScreen), 'Communities'),
+        );
+        await tester.pumpAndSettle();
+        expect(_shellTabIndex(tester), 1);
+
+        await tester.tap(_labelled(find.byType(MainShellScreen), 'Create'));
+        await tester.pumpAndSettle();
+        _expectNoErrors(tester, 'after tapping Create');
+
+        await _confirmSignInPrompt(
+          tester,
+          'You need to sign in to create posts.',
+        );
+
+        await _signInOnLoginScreen(tester, harness, _firstDid);
+
+        expect(find.byType(LoginScreen), findsNothing);
+        expect(find.byType(MainShellScreen), findsOneWidget);
+        final shellRoute = ModalRoute.of(
+          tester.element(find.byType(MainShellScreen)),
+        );
+        expect(shellRoute?.isCurrent, isTrue);
+        expect(
+          _shellTabIndex(tester),
+          1,
+          reason: 'signing in from Create must return to the Communities tab',
+        );
+        expect(
+          find.byType(CreatePostScreen, skipOffstage: false),
+          findsNothing,
+        );
+        _expectNoErrors(tester, 'at the end');
       } finally {
         await harness.dispose(tester);
       }

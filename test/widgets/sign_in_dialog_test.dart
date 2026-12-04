@@ -84,6 +84,23 @@ void main() {
       // Verify buttons exist
       expect(find.text('Cancel'), findsOneWidget);
       expect(find.text('Sign In'), findsOneWidget);
+
+      // Exactly these two actions: no "Create account" yet.
+      final actions = tester
+          .widget<AlertDialog>(find.byType(AlertDialog))
+          .actions!;
+      final labels = [
+        for (final action in actions)
+          for (final text in tester.widgetList<Text>(
+            find.descendant(
+              of: find.byWidget(action),
+              matching: find.byType(Text),
+            ),
+          ))
+            text.data,
+      ];
+      expect(labels, ['Cancel', 'Sign In']);
+      expect(find.textContaining('Create account'), findsNothing);
     });
 
     testWidgets('should return false when Cancel is tapped', (tester) async {

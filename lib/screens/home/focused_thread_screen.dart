@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -13,6 +15,7 @@ import '../../utils/error_messages.dart';
 import '../../widgets/comment_card.dart';
 import '../../widgets/comment_thread.dart';
 import '../../widgets/loading_error_states.dart';
+import '../../widgets/sign_in_dialog.dart';
 import '../../widgets/status_bar_overlay.dart';
 import '../compose/reply_screen.dart';
 
@@ -478,11 +481,8 @@ class _FocusedThreadBodyState extends State<_FocusedThreadBody> {
     // Check authentication
     final authProvider = context.read<AuthProvider>();
     if (!authProvider.isAuthenticated) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Sign in to reply'),
-          behavior: SnackBarBehavior.floating,
-        ),
+      unawaited(
+        promptSignIn(context, message: 'You need to sign in to reply.'),
       );
       return;
     }
