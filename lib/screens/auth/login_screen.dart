@@ -28,8 +28,11 @@ class _LoginScreenState extends State<LoginScreen> {
   final _handleController = TextEditingController();
   final _formKey = GlobalKey<FormState>();
   final _focusNode = FocusNode();
-  bool _isLoading = false;
+  _AuthFlow? _activeFlow;
   bool _isFocused = false;
+
+  /// Whether a sign-in or create-account flow is running.
+  bool get _isLoading => _activeFlow != null;
 
   @override
   void initState() {
@@ -106,8 +109,8 @@ class _LoginScreenState extends State<LoginScreen> {
             ),
             const SizedBox(height: 16),
             const Text(
-              'If you don\'t have one yet, you can create an account '
-              'at bsky.app.',
+              'If you don\'t have one yet, tap Create account to make '
+              'one on Coves.',
               style: TextStyle(
                 color: AppColors.textMuted,
                 fontSize: 13,
@@ -177,12 +180,34 @@ class _LoginScreenState extends State<LoginScreen> {
       return;
     }
 
-    setState(() => _isLoading = true);
+    final handle = _handleController.text.trim();
+    await _runAuthFlow(
+      _AuthFlow.signIn,
+      (authProvider) => authProvider.signIn(handle),
+    );
+  }
+
+  Future<void> _handleCreateAccount() =>
+      _runAuthFlow(_AuthFlow.createAccount, (authProvider) {
+        return authProvider.createAccount();
+      });
+
+  /// Runs [start] for [flow] with both buttons disabled, reports how it
+  /// ended, and leaves /login once it has signed the user in.
+  Future<void> _runAuthFlow(
+    _AuthFlow flow,
+    Future<void> Function(AuthProvider authProvider) start,
+  ) async {
+    // Two taps in one frame both see the buttons enabled; only the first runs.
+    if (_activeFlow != null) {
+      return;
+    }
+    setState(() => _activeFlow = flow);
 
     var signedIn = false;
     try {
       final authProvider = Provider.of<AuthProvider>(context, listen: false);
-      await authProvider.signIn(_handleController.text.trim());
+      await start(authProvider);
       signedIn = true;
     } on SignInCancelledException {
       // The user backed out of the OAuth flow (closed the tab, hit Cancel
@@ -191,9 +216,9 @@ class _LoginScreenState extends State<LoginScreen> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: const Text(
-              'Sign in cancelled.',
-              style: TextStyle(fontWeight: FontWeight.w500),
+            content: Text(
+              flow.cancelledMessage,
+              style: const TextStyle(fontWeight: FontWeight.w500),
             ),
             behavior: SnackBarBehavior.floating,
             shape: RoundedRectangleBorder(
@@ -208,12 +233,15 @@ class _LoginScreenState extends State<LoginScreen> {
       // 'alice-.bsky.social', which passes the form validator). ArgumentError
       // is an Error, not an Exception, so without this branch it would escape
       // the catch chain below and crash. It's a user-input problem, not an
-      // app fault — show the validation message, skip Sentry.
+      // app fault — show the validation message, skip Sentry. Create account
+      // takes no handle, so it shows its own failure message instead.
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              e.message is String
+              flow == _AuthFlow.createAccount
+                  ? flow.failedMessage
+                  : e.message is String
                   ? e.message as String
                   : 'Invalid handle. Please check it and try again.',
               style: const TextStyle(fontWeight: FontWeight.w500),
@@ -248,8 +276,13 @@ class _LoginScreenState extends State<LoginScreen> {
         userMessage = 'Authorization failed. Please try again.';
         errorCategory = 'auth_failure';
       } else {
-        userMessage = 'Sign in failed. Please try again later.';
+        userMessage = flow.failedMessage;
         errorCategory = 'unexpected';
+      }
+      // Create account has no handle to blame, and the account may already
+      // exist, so every failure points the user at signing in.
+      if (flow == _AuthFlow.createAccount) {
+        userMessage = flow.failedMessage;
       }
 
       unawaited(
@@ -260,10 +293,12 @@ class _LoginScreenState extends State<LoginScreen> {
             scope
               ..setTag('error_category', errorCategory)
               ..setTag('screen', 'login')
-              ..setTag('action', 'sign_in')
-              ..setContexts('sign_in', {
+              ..setTag('action', flow.sentryAction);
+            if (flow == _AuthFlow.signIn) {
+              scope.setContexts('sign_in', {
                 'handle_provided': _handleController.text.isNotEmpty,
               });
+            }
           },
         ),
       );
@@ -285,7 +320,7 @@ class _LoginScreenState extends State<LoginScreen> {
       }
     } finally {
       if (mounted) {
-        setState(() => _isLoading = false);
+        setState(() => _activeFlow = null);
       }
     }
 
@@ -377,10 +412,24 @@ class _LoginScreenState extends State<LoginScreen> {
                               // Sign in button
                               Center(
                                 child: PrimaryButton(
-                                  title: _isLoading
+                                  title: _activeFlow == _AuthFlow.signIn
                                       ? 'Signing in...'
                                       : 'Sign in',
                                   onPressed: _isLoading ? () {} : _handleSignIn,
+                                  disabled: _isLoading,
+                                ),
+                              ),
+
+                              const SizedBox(height: 14),
+
+                              // Create account button
+                              Center(
+                                child: PrimaryButton(
+                                  title: 'Create account',
+                                  variant: ButtonVariant.outline,
+                                  onPressed: _isLoading
+                                      ? () {}
+                                      : _handleCreateAccount,
                                   disabled: _isLoading,
                                 ),
                               ),
@@ -676,4 +725,31 @@ class _LoginScreenState extends State<LoginScreen> {
       ),
     );
   }
+}
+
+/// The flows that open the in-app browser from the login screen, with what
+/// the screen tells the user when each one ends without signing in.
+enum _AuthFlow {
+  signIn(
+    sentryAction: 'sign_in',
+    cancelledMessage: 'Sign in cancelled.',
+    failedMessage: 'Sign in failed. Please try again later.',
+  ),
+  createAccount(
+    sentryAction: 'create_account',
+    cancelledMessage: 'If you created an account, you can now sign in.',
+    failedMessage:
+        'Something went wrong. If you created an account, you can now '
+        'sign in.',
+  );
+
+  const _AuthFlow({
+    required this.sentryAction,
+    required this.cancelledMessage,
+    required this.failedMessage,
+  });
+
+  final String sentryAction;
+  final String cancelledMessage;
+  final String failedMessage;
 }
