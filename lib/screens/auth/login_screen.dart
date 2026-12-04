@@ -18,7 +18,11 @@ import '../../widgets/primary_button.dart';
 /// Features the warm beach-inspired aesthetic with custom typography
 /// and refined input styling.
 class LoginScreen extends StatefulWidget {
-  const LoginScreen({super.key});
+  const LoginScreen({super.key, this.startCreateAccount = false});
+
+  /// Opens the web sign-up straight away, as the landing page's
+  /// Create account button asks for.
+  final bool startCreateAccount;
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
@@ -38,6 +42,13 @@ class _LoginScreenState extends State<LoginScreen> {
   void initState() {
     super.initState();
     _focusNode.addListener(_onFocusChange);
+    if (widget.startCreateAccount) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          _handleCreateAccount();
+        }
+      });
+    }
   }
 
   void _onFocusChange() {

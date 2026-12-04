@@ -215,24 +215,7 @@ class LandingScreen extends StatelessWidget {
         PrimaryButton(
           title: 'Create account',
           variant: ButtonVariant.outline,
-          onPressed: () {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: const Text(
-                  'Account creation coming soon!',
-                  style: TextStyle(
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.background,
-                  ),
-                ),
-                backgroundColor: AppColors.coral,
-                behavior: SnackBarBehavior.floating,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-              ),
-            );
-          },
+          onPressed: () => context.push('/login?create=1'),
         ),
 
         const SizedBox(height: 20),

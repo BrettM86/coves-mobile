@@ -401,7 +401,12 @@ GoRouter createRouter(
     observers: [appRouteObserver],
     routes: [
       GoRoute(path: '/', builder: (context, state) => const LandingScreen()),
-      GoRoute(path: '/login', builder: (context, state) => const LoginScreen()),
+      GoRoute(
+        path: '/login',
+        builder: (context, state) => LoginScreen(
+          startCreateAccount: state.uri.queryParameters['create'] == '1',
+        ),
+      ),
       GoRoute(
         path: '/eula',
         builder: (context, state) {
