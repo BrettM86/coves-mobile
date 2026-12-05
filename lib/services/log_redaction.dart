@@ -64,3 +64,7 @@ String redactBearerTokens(String line) {
       .replaceAll(_bearerTokenPattern, 'Bearer [REDACTED]')
       .replaceAllMapped(_tokenFieldPattern, (m) => '${m[1]}[REDACTED]');
 }
+
+/// Whether [requestPath] is one of the sign-up endpoints, whose bodies carry
+/// the email, password, code and ticket.
+bool isPrivateSignupPath(String requestPath) => throw UnimplementedError();
