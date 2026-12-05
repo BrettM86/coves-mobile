@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
+import 'package:sentry_flutter/sentry_flutter.dart';
 
 import '../../constants/app_colors.dart';
 import '../../constants/embed_types.dart';
@@ -13,10 +14,14 @@ import '../../models/image_attachment.dart';
 import '../../models/picked_image.dart';
 import '../../models/post.dart';
 import '../../models/post_embed_input.dart';
+import '../../models/user_profile.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/image_attachments_controller.dart';
+import '../../services/api_exceptions.dart';
 import '../../services/coves_api_service.dart';
 import '../../services/mention_resolver.dart';
+import '../../services/own_profile_refresher.dart';
+import '../../services/profile_cache.dart';
 import '../../utils/error_messages.dart';
 import '../../utils/image_format.dart';
 import '../../utils/image_picker_utils.dart';
@@ -118,6 +123,10 @@ class _CreatePostScreenState extends State<CreatePostScreen>
   /// use, which is always while mounted (a submit or a tile's Retry), and
   /// kept so uploads queued behind an await never read an unmounted context.
   late final CovesApiService _apiService = context.read<CovesApiService>();
+
+  /// The longest a submit waits for the author's own profile before opening
+  /// the post without an avatar.
+  static const _ownProfileWait = Duration(seconds: 2);
 
   /// Converts and re-encodes picked images before they are attached.
   late final ImagePreparer _imagePreparer =
@@ -358,6 +367,7 @@ class _CreatePostScreenState extends State<CreatePostScreen>
       // The post is built from the form as it was at submit; edits made while
       // mentions resolve, and a switch of account, must not leak into it
       final submittingDid = authProvider.did;
+      final submittingHandle = authProvider.handle;
       final community = _selectedCommunity!;
       final title = _titleController.text.trim().isNotEmpty
           ? _titleController.text.trim()
@@ -388,6 +398,19 @@ class _CreatePostScreenState extends State<CreatePostScreen>
 
         external = ExternalEmbedInput(uri: url, title: title);
       }
+
+      // The optimistic post shows the author's avatar; an uncached profile is
+      // fetched alongside the upload and the create, and a failed fetch
+      // leaves the post without one
+      final profileCache = context.read<ProfileCache>();
+      final ownProfileFetch =
+          submittingDid == null || profileCache.get(submittingDid) != null
+          ? null
+          : refreshOwnProfile(
+              apiService: apiService,
+              cache: profileCache,
+              did: submittingDid,
+            ).catchError(_reportUnexpectedProfileError);
 
       // Upload the images that have no blob yet; a failed tile shows its
       // error and Retry, and no record is sent
@@ -447,11 +470,21 @@ class _CreatePostScreenState extends State<CreatePostScreen>
         labels: labels,
       );
 
+      // Waited on only briefly, so a slow profile never holds up the post
+      if (mounted) {
+        await ownProfileFetch?.timeout(_ownProfileWait, onTimeout: () {});
+      }
+      final authorProfile = submittingDid == null
+          ? null
+          : profileCache.get(submittingDid);
+
       if (mounted) {
         // Build optimistic post for immediate display
         final optimisticPost = _buildOptimisticPost(
           response: response,
-          authProvider: authProvider,
+          authorDid: submittingDid,
+          authorHandle: submittingHandle,
+          authorProfile: authorProfile,
           community: community,
           title: title,
           external: external,
@@ -515,11 +548,23 @@ class _CreatePostScreenState extends State<CreatePostScreen>
     ];
   }
 
+  /// An own-profile fetch failure only costs the optimistic post its avatar;
+  /// typed [ApiException]s (offline, server, parse) are expected and dropped,
+  /// anything else reaches crash reporting
+  void _reportUnexpectedProfileError(Object error, StackTrace stackTrace) {
+    if (error is ApiException) {
+      return;
+    }
+    unawaited(Sentry.captureException(error, stackTrace: stackTrace));
+  }
+
   /// Build optimistic post for immediate display after creation, from the
   /// values that were sent
   FeedViewPost _buildOptimisticPost({
     required CreatePostResponse response,
-    required AuthProvider authProvider,
+    required String? authorDid,
+    required String? authorHandle,
+    required UserProfile? authorProfile,
     required CommunityView community,
     required String? title,
     required ExternalEmbedInput? external,
@@ -588,8 +633,10 @@ class _CreatePostScreenState extends State<CreatePostScreen>
         cid: response.cid,
         rkey: rkey,
         author: AuthorView(
-          did: authProvider.did ?? '',
-          handle: authProvider.handle ?? 'unknown',
+          did: authorDid ?? '',
+          handle: authorHandle ?? 'unknown',
+          displayName: authorProfile?.displayName,
+          avatar: authorProfile?.avatar,
         ),
         community: CommunityRef(
           did: community.did,

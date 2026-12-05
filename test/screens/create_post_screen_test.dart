@@ -7,6 +7,7 @@ import 'package:coves_flutter/screens/home/create_post_screen.dart';
 import 'package:coves_flutter/screens/home/post_detail_screen.dart';
 import 'package:coves_flutter/services/api_exceptions.dart';
 import 'package:coves_flutter/services/coves_api_service.dart';
+import 'package:coves_flutter/services/profile_cache.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mockito/mockito.dart';
@@ -28,6 +29,10 @@ void main() {
       return MultiProvider(
         providers: [
           ChangeNotifierProvider<AuthProvider>.value(value: fakeAuthProvider),
+          Provider<ProfileCache>(
+            create: (_) => ProfileCache(fakeAuthProvider),
+            dispose: (_, cache) => cache.dispose(),
+          ),
         ],
         child: MaterialApp(
           home: CreatePostScreen(onNavigateToFeed: onNavigateToFeed),
@@ -255,6 +260,10 @@ void main() {
       return MultiProvider(
         providers: [
           ChangeNotifierProvider<AuthProvider>.value(value: fakeAuthProvider),
+          Provider<ProfileCache>(
+            create: (_) => ProfileCache(fakeAuthProvider),
+            dispose: (_, cache) => cache.dispose(),
+          ),
         ],
         child: const MaterialApp(home: CreatePostScreen()),
       );
@@ -353,6 +362,10 @@ void main() {
       return MultiProvider(
         providers: [
           ChangeNotifierProvider<AuthProvider>.value(value: fakeAuthProvider),
+          Provider<ProfileCache>(
+            create: (_) => ProfileCache(fakeAuthProvider),
+            dispose: (_, cache) => cache.dispose(),
+          ),
           Provider<CovesApiService>.value(value: mockApiService),
         ],
         child: const MaterialApp(home: CreatePostScreen()),

@@ -7,6 +7,7 @@ import 'package:coves_flutter/providers/vote_provider.dart';
 import 'package:coves_flutter/screens/home/create_post_screen.dart';
 import 'package:coves_flutter/services/comments_provider_cache.dart';
 import 'package:coves_flutter/services/coves_api_service.dart';
+import 'package:coves_flutter/services/profile_cache.dart';
 import 'package:coves_flutter/widgets/composer/facet_editing_controller.dart';
 import 'package:coves_flutter/widgets/composer/facet_text_field.dart';
 import 'package:flutter/material.dart';
@@ -113,17 +114,26 @@ Future<void> selectCommunity(WidgetTester tester) async {
 }
 
 /// Pumps CreatePostScreen with the providers PostDetailScreen resolves,
-/// with the mocked API last so CreatePostScreen submits through it
+/// with the mocked API last so CreatePostScreen submits through it.
+/// [profileCache] is the app-level profile cache; a fresh one when omitted
 Future<void> pumpCreatePostWithPostDetailProviders(
   WidgetTester tester, {
   required AuthProvider auth,
   required MockCovesApiService api,
+  ProfileCache? profileCache,
 }) async {
   await tester.pumpWidget(
     MultiProvider(
       providers: [
         ...postCardProviders(auth: auth),
         Provider<CovesApiService>.value(value: api),
+        if (profileCache != null)
+          Provider<ProfileCache>.value(value: profileCache)
+        else
+          Provider<ProfileCache>(
+            create: (_) => ProfileCache(auth),
+            dispose: (_, cache) => cache.dispose(),
+          ),
         Provider<CommentsProviderCache>(
           create: (context) => CommentsProviderCache(
             authProvider: auth,
