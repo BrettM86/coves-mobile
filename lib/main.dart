@@ -29,6 +29,7 @@ import 'providers/unread_notification_count_provider.dart';
 import 'providers/viewer_authority_provider.dart';
 import 'providers/vote_provider.dart';
 import 'screens/auth/login_screen.dart';
+import 'screens/auth/signup_screen.dart';
 import 'screens/community/community_feed_screen.dart';
 import 'screens/community_guidelines_screen.dart';
 import 'screens/eula_screen.dart';
@@ -411,11 +412,10 @@ GoRouter createRouter(
     observers: [appRouteObserver],
     routes: [
       GoRoute(path: '/', builder: (context, state) => const LandingScreen()),
+      GoRoute(path: '/login', builder: (context, state) => const LoginScreen()),
       GoRoute(
-        path: '/login',
-        builder: (context, state) => LoginScreen(
-          startCreateAccount: state.uri.queryParameters['create'] == '1',
-        ),
+        path: '/signup',
+        builder: (context, state) => const SignupScreen(),
       ),
       GoRoute(
         path: '/eula',

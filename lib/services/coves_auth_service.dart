@@ -5,11 +5,9 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_web_auth_2/flutter_web_auth_2.dart';
-import 'package:flutter_web_auth_2_platform_interface/flutter_web_auth_2_platform_interface.dart';
 
 import '../config/environment_config.dart';
 import '../config/oauth_config.dart';
-import '../constants/web_client_paths.dart';
 import '../models/coves_session.dart';
 import 'coves_http.dart';
 import 'retry_interceptor.dart';
@@ -108,15 +106,11 @@ class CovesAuthService {
 
   static CovesAuthService? _instance;
 
-  /// Browser session timeout, in seconds. createAccount enforces it in Dart
-  /// on every platform; sign-in passes it only as the plugin option, which
-  /// flutter_web_auth_2 applies on web and desktop alone.
-  static const _browserSessionTimeoutSeconds = 300;
-
-  /// Options for every browser session: sign-in and sign-up alike.
+  /// Options for every browser session. flutter_web_auth_2 applies the
+  /// timeout (seconds) on web and desktop alone.
   static const _browserSessionOptions = FlutterWebAuth2Options(
     preferEphemeral: true, // Don't persist browser session
-    timeout: _browserSessionTimeoutSeconds,
+    timeout: 300,
   );
 
   /// Reset the singleton instance (for testing only)
@@ -209,62 +203,6 @@ class CovesAuthService {
       }
 
       throw Exception('Sign in failed: $e');
-    }
-  }
-
-  /// Opens the web client's sign-up page in the sign-in browser session.
-  ///
-  /// After creating an account, the page signs it in through the backend's
-  /// mobile OAuth flow, which redirects back to the app with sealed token
-  /// parameters. That session is stored and made current, like [signIn].
-  ///
-  /// Throws [SignInCancelledException] when the user backs out, denies, or
-  /// the browser session stays open for 300 seconds. On timeout the app
-  /// stops waiting and asks the plugin to drop the pending call; the browser
-  /// itself may stay open, and a callback arriving afterwards is ignored.
-  /// Other failures from the flow or the callback propagate unwrapped.
-  Future<CovesSession> createAccount() async {
-    final signUpUrl = _buildSignUpUrl();
-
-    if (kDebugMode) {
-      print('Opening sign-up page: $signUpUrl');
-    }
-
-    // flutter_web_auth_2 enforces options.timeout only on web and desktop,
-    // so the timeout is enforced here for every platform.
-    final resultUrl = await _openBrowserSession(signUpUrl).timeout(
-      const Duration(seconds: _browserSessionTimeoutSeconds),
-      onTimeout: () {
-        // Not awaited: the platform call may never complete, and the
-        // cancellation must not wait on it.
-        unawaited(_endBrowserSession());
-        throw const SignInCancelledException();
-      },
-    );
-
-    final session = parseCallbackUrl(resultUrl);
-    await _saveSession(session);
-    _session = session;
-
-    if (kDebugMode) {
-      print('Account created and signed in');
-      print('  DID: ${session.did}');
-    }
-
-    return session;
-  }
-
-  /// Asks the plugin to drop the pending browser call after a timeout,
-  /// best-effort: a failure is logged and the caller's cancellation still
-  /// stands. With flutter_web_auth_2 5.1.0, Android fails the pending call
-  /// and iOS does nothing; neither closes the browser.
-  Future<void> _endBrowserSession() async {
-    try {
-      await FlutterWebAuth2Platform.instance.clearAllDanglingCalls();
-    } on Object catch (e) {
-      if (kDebugMode) {
-        print('Failed to end the browser session (${e.runtimeType})');
-      }
     }
   }
 
@@ -898,16 +836,6 @@ class CovesAuthService {
 
     return '$baseUrl/oauth/mobile/login'
         '?handle=${Uri.encodeComponent(handle)}'
-        '&redirect_uri=${Uri.encodeComponent(redirectUri)}';
-  }
-
-  /// Build the web sign-up URL that returns to the app when it is done
-  String _buildSignUpUrl() {
-    final baseUrl = EnvironmentConfig.current.webUrl;
-    final redirectUri = OAuthConfig.redirectUri;
-
-    return '$baseUrl${WebClientPaths.signUp}'
-        '?mobile=1'
         '&redirect_uri=${Uri.encodeComponent(redirectUri)}';
   }
 

@@ -9,6 +9,7 @@ import '../constants/app_colors.dart';
 import '../constants/app_typography.dart';
 import '../widgets/bluesky_sign_in_button.dart';
 import '../widgets/primary_button.dart';
+import 'auth/signup_screen.dart';
 
 /// Landing screen with Coves beach-inspired dark theme design.
 class LandingScreen extends StatelessWidget {
@@ -215,7 +216,7 @@ class LandingScreen extends StatelessWidget {
         PrimaryButton(
           title: 'Create account',
           variant: ButtonVariant.outline,
-          onPressed: () => context.push('/login?create=1'),
+          onPressed: () => _openSignup(context),
         ),
 
         const SizedBox(height: 20),
@@ -263,5 +264,26 @@ class LandingScreen extends StatelessWidget {
         ),
       ],
     );
+  }
+}
+
+/// Opens the native sign-up screen. A finished sign-up lands on /feed; the
+/// screen's Log in link opens the login screen.
+///
+/// A sign-in changes auth state, and the router's redirect then replaces /
+/// with /feed itself, which drops this push (and orphans its result), so
+/// the signedIn branch only covers a router that did not redirect.
+Future<void> _openSignup(BuildContext context) async {
+  final result = await context.push<SignupResult>('/signup');
+  if (!context.mounted) {
+    return;
+  }
+  switch (result) {
+    case SignupResult.signedIn:
+      context.go('/feed');
+    case SignupResult.logIn:
+      unawaited(context.push('/login'));
+    case null:
+      break;
   }
 }

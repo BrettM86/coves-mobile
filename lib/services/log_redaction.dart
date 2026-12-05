@@ -67,4 +67,9 @@ String redactBearerTokens(String line) {
 
 /// Whether [requestPath] is one of the sign-up endpoints, whose bodies carry
 /// the email, password, code and ticket.
-bool isPrivateSignupPath(String requestPath) => throw UnimplementedError();
+bool isPrivateSignupPath(String requestPath) {
+  final path = requestPath.split('?').first;
+  return path == '/xrpc/social.coves.actor.checkHandleAvailability' ||
+      path == '/xrpc/social.coves.actor.requestSignupEmailCode' ||
+      path == '/xrpc/social.coves.actor.createAccount';
+}

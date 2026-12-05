@@ -11,43 +11,51 @@ import '../../constants/app_colors.dart';
 import '../../constants/app_typography.dart';
 import '../../providers/auth_provider.dart';
 import '../../services/coves_auth_service.dart';
+import '../../utils/app_route_observer.dart';
 import '../../widgets/primary_button.dart';
+import 'signup_screen.dart';
 
 /// Login screen with Coves design language.
 ///
 /// Features the warm beach-inspired aesthetic with custom typography
 /// and refined input styling.
 class LoginScreen extends StatefulWidget {
-  const LoginScreen({super.key, this.startCreateAccount = false});
-
-  /// Opens the web sign-up straight away, as the landing page's
-  /// Create account button asks for.
-  final bool startCreateAccount;
+  const LoginScreen({super.key});
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
 }
 
-class _LoginScreenState extends State<LoginScreen> {
+class _LoginScreenState extends State<LoginScreen> with RouteAware {
   final _handleController = TextEditingController();
   final _formKey = GlobalKey<FormState>();
   final _focusNode = FocusNode();
   _AuthFlow? _activeFlow;
   bool _isFocused = false;
 
-  /// Whether a sign-in or create-account flow is running.
+  /// Whether the sign-up screen was opened from here and has not closed.
+  bool _signupOpen = false;
+
+  /// Whether leaving after a sign-up's sign-in is already scheduled.
+  bool _leavingAfterSignup = false;
+
+  /// Whether a sign-in flow is running.
   bool get _isLoading => _activeFlow != null;
 
   @override
   void initState() {
     super.initState();
     _focusNode.addListener(_onFocusChange);
-    if (widget.startCreateAccount) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) {
-          _handleCreateAccount();
-        }
-      });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final route = ModalRoute.of(context);
+    if (route != null) {
+      appRouteObserver
+        ..unsubscribe(this)
+        ..subscribe(this, route);
     }
   }
 
@@ -57,6 +65,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   void dispose() {
+    appRouteObserver.unsubscribe(this);
     _handleController.dispose();
     _focusNode.removeListener(_onFocusChange);
     _focusNode.dispose();
@@ -198,10 +207,47 @@ class _LoginScreenState extends State<LoginScreen> {
     );
   }
 
-  Future<void> _handleCreateAccount() =>
-      _runAuthFlow(_AuthFlow.createAccount, (authProvider) {
-        return authProvider.createAccount();
-      });
+  /// Opens the native sign-up screen. A sign-up that ends signed in leaves
+  /// /login as a sign-in from here does; Log in there returns here.
+  Future<void> _handleCreateAccount() async {
+    if (_signupOpen) {
+      return;
+    }
+    _signupOpen = true;
+    final result = await context.push<SignupResult>('/signup');
+    // The sign-in refreshes the router, which rebuilds pushed routes with
+    // new completers and leaves this future waiting forever; didPopNext
+    // covers that case.
+    if (result == SignupResult.signedIn) {
+      _leaveAfterSignup();
+    }
+  }
+
+  @override
+  void didPopNext() {
+    if (!_signupOpen) {
+      return;
+    }
+    _signupOpen = false;
+    if (Provider.of<AuthProvider>(context, listen: false).isAuthenticated) {
+      _leaveAfterSignup();
+    }
+  }
+
+  /// Leaves /login once the sign-up screen above it has closed signed in.
+  void _leaveAfterSignup() {
+    if (_leavingAfterSignup || !mounted) {
+      return;
+    }
+    _leavingAfterSignup = true;
+    // Wait for the Navigator to settle after the sign-up route's pop and
+    // the router's rebuild for the new auth state.
+    WidgetsBinding.instance.endOfFrame.then((_) {
+      if (mounted) {
+        _leaveAfterSignIn();
+      }
+    });
+  }
 
   /// Runs [start] for [flow] with both buttons disabled, reports how it
   /// ended, and leaves /login once it has signed the user in.
@@ -244,15 +290,12 @@ class _LoginScreenState extends State<LoginScreen> {
       // 'alice-.bsky.social', which passes the form validator). ArgumentError
       // is an Error, not an Exception, so without this branch it would escape
       // the catch chain below and crash. It's a user-input problem, not an
-      // app fault — show the validation message, skip Sentry. Create account
-      // takes no handle, so it shows its own failure message instead.
+      // app fault — show the validation message, skip Sentry.
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              flow == _AuthFlow.createAccount
-                  ? flow.failedMessage
-                  : e.message is String
+              e.message is String
                   ? e.message as String
                   : 'Invalid handle. Please check it and try again.',
               style: const TextStyle(fontWeight: FontWeight.w500),
@@ -290,11 +333,6 @@ class _LoginScreenState extends State<LoginScreen> {
         userMessage = flow.failedMessage;
         errorCategory = 'unexpected';
       }
-      // Create account has no handle to blame, and the account may already
-      // exist, so every failure points the user at signing in.
-      if (flow == _AuthFlow.createAccount) {
-        userMessage = flow.failedMessage;
-      }
 
       unawaited(
         Sentry.captureException(
@@ -304,12 +342,10 @@ class _LoginScreenState extends State<LoginScreen> {
             scope
               ..setTag('error_category', errorCategory)
               ..setTag('screen', 'login')
-              ..setTag('action', flow.sentryAction);
-            if (flow == _AuthFlow.signIn) {
-              scope.setContexts('sign_in', {
+              ..setTag('action', flow.sentryAction)
+              ..setContexts('sign_in', {
                 'handle_provided': _handleController.text.isNotEmpty,
               });
-            }
           },
         ),
       );
@@ -423,7 +459,7 @@ class _LoginScreenState extends State<LoginScreen> {
                               // Sign in button
                               Center(
                                 child: PrimaryButton(
-                                  title: _activeFlow == _AuthFlow.signIn
+                                  title: _isLoading
                                       ? 'Signing in...'
                                       : 'Sign in',
                                   onPressed: _isLoading ? () {} : _handleSignIn,
@@ -440,7 +476,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                   variant: ButtonVariant.outline,
                                   onPressed: _isLoading
                                       ? () {}
-                                      : _handleCreateAccount,
+                                      : () => unawaited(_handleCreateAccount()),
                                   disabled: _isLoading,
                                 ),
                               ),
@@ -745,13 +781,6 @@ enum _AuthFlow {
     sentryAction: 'sign_in',
     cancelledMessage: 'Sign in cancelled.',
     failedMessage: 'Sign in failed. Please try again later.',
-  ),
-  createAccount(
-    sentryAction: 'create_account',
-    cancelledMessage: 'If you created an account, you can now sign in.',
-    failedMessage:
-        'Something went wrong. If you created an account, you can now '
-        'sign in.',
   );
 
   const _AuthFlow({

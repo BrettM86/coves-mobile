@@ -47,7 +47,8 @@ class _ModerationSafeLogInterceptor extends Interceptor {
       isPrivateNotificationPath(path) ||
       isPrivateLikesPath(path) ||
       isPrivateFeedInteractionsPath(path) ||
-      isPrivateEmailVerificationPath(path);
+      isPrivateEmailVerificationPath(path) ||
+      isPrivateSignupPath(path);
 
   @override
   void onRequest(RequestOptions options, RequestInterceptorHandler handler) {

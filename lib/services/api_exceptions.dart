@@ -226,13 +226,14 @@ ApiException mapDioException(DioException error, {required String operation}) {
     final privateModeration = isPrivateModerationPath(
       error.requestOptions.path,
     );
-    // Like history, feed interactions and email verification codes are
-    // private like notifications and are logged the same way.
+    // Like history, feed interactions, email verification codes and sign-up
+    // requests are private like notifications and are logged the same way.
     final privateNotification =
         isPrivateNotificationPath(error.requestOptions.path) ||
         isPrivateLikesPath(error.requestOptions.path) ||
         isPrivateFeedInteractionsPath(error.requestOptions.path) ||
-        isPrivateEmailVerificationPath(error.requestOptions.path);
+        isPrivateEmailVerificationPath(error.requestOptions.path) ||
+        isPrivateSignupPath(error.requestOptions.path);
     debugPrint(
       privateNotification
           ? '❌ Failed to $operation: ${error.requestOptions.method} '
