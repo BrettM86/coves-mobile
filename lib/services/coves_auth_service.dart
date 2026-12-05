@@ -106,9 +106,10 @@ class CovesAuthService {
 
   static CovesAuthService? _instance;
 
-  /// Options for every browser session. flutter_web_auth_2 applies the
-  /// timeout (seconds) on web and desktop alone.
-  static const _browserSessionOptions = FlutterWebAuth2Options(
+  /// Options for every browser session, also used by the sign-up
+  /// Turnstile browser fallback. flutter_web_auth_2 applies the timeout
+  /// (seconds) on web and desktop alone.
+  static const browserSessionOptions = FlutterWebAuth2Options(
     preferEphemeral: true, // Don't persist browser session
     timeout: 300,
   );
@@ -215,7 +216,7 @@ class CovesAuthService {
       return await FlutterWebAuth2.authenticate(
         url: url,
         callbackUrlScheme: OAuthConfig.callbackScheme,
-        options: _browserSessionOptions,
+        options: browserSessionOptions,
       );
     } on PlatformException catch (e) {
       // flutter_web_auth_2 signals user cancellation (browser dismissed,

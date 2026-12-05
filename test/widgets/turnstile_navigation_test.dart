@@ -14,18 +14,13 @@ void main() {
       );
 
       expect(
-        (uri.scheme, uri.host, uri.port, uri.path, uri.queryParameters),
-        (
-          'http',
-          'localhost',
-          8080,
-          '/m/turnstile-redirect',
-          {
-            'redirect_uri': 'social.coves:/callback',
-            'state': 'abcdefghijklmnop',
-          },
-        ),
+        (uri.scheme, uri.host, uri.port, uri.path),
+        ('http', 'localhost', 8080, '/m/turnstile-redirect'),
       );
+      expect(uri.queryParameters, {
+        'redirect_uri': 'social.coves:/callback',
+        'state': 'abcdefghijklmnop',
+      });
       expect(
         uri.toString(),
         'http://localhost:8080/m/turnstile-redirect'

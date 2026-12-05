@@ -1,42 +1,127 @@
+import 'dart:convert';
+import 'dart:math';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_web_auth_2/flutter_web_auth_2.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
 import '../config/environment_config.dart';
+import '../config/oauth_config.dart';
 import '../constants/signup_constants.dart';
+import '../services/coves_auth_service.dart';
 
-/// Builds a Cloudflare Turnstile widget that reports a token or a load error.
+/// The page's message on the `Turnstile` channel when the token expired.
+const _expiredMessage = 'expired';
+
+/// The page's message on the `Turnstile` channel when the widget failed.
+const _errorMessage = 'error';
+
+/// Builds a Cloudflare Turnstile widget that reports a token, its expiry or
+/// a load error, and runs the challenge in the browser as a fallback.
 abstract interface class TurnstileChallenge {
   Widget build({
     Key? key,
     required ValueChanged<String> onToken,
     required VoidCallback onError,
+    required VoidCallback onExpired,
   });
+
+  /// Runs the challenge in the in-app browser and returns the token, or
+  /// null when the user closes the browser.
+  Future<String?> solveInBrowser();
 }
 
 /// The default [TurnstileChallenge]: the backend's Turnstile page in a
 /// WebView.
 ///
-/// The page posts the token on the JavaScript channel `Turnstile`. Following
-/// Cloudflare's WebView guidance, JavaScript is unrestricted, DOM storage
-/// keeps the platform default (on), the user agent is left unchanged, and
-/// navigation is limited by [isAllowedTurnstileNavigation]. A main-frame load
-/// error, an HTTP error on the page (it answers 503 without a site key; iOS
-/// reports a main-frame HTTP error with no URI), or the Turnstile script
-/// failing to load calls `onError`.
+/// The page posts the token on the JavaScript channel `Turnstile`, or the
+/// sentinel `expired` (calls `onExpired`) or `error` (calls `onError`).
+/// Following Cloudflare's WebView guidance, JavaScript is unrestricted, DOM
+/// storage keeps the platform default (on), the user agent is left
+/// unchanged, and navigation is limited by [isAllowedTurnstileNavigation]. A
+/// main-frame load error, an HTTP error on the page (it answers 503 without
+/// a site key; iOS reports a main-frame HTTP error with no URI), or the
+/// Turnstile script failing to load calls `onError`.
 class WebViewTurnstileChallenge implements TurnstileChallenge {
   const WebViewTurnstileChallenge();
+
+  /// Opens the backend's Turnstile redirect page with the same browser
+  /// options as sign-in. Returns null when the user closes the browser and
+  /// throws when the callback has no token for this solve's state.
+  @override
+  Future<String?> solveInBrowser() async {
+    final state = _randomState();
+    final String callbackUrl;
+    try {
+      callbackUrl = await FlutterWebAuth2.authenticate(
+        url: turnstileRedirectUri(
+          EnvironmentConfig.current.apiUrl,
+          state: state,
+        ).toString(),
+        callbackUrlScheme: OAuthConfig.callbackScheme,
+        options: CovesAuthService.browserSessionOptions,
+      );
+    } on PlatformException catch (error) {
+      if (error.code == 'CANCELED') {
+        return null;
+      }
+      rethrow;
+    }
+    final token = turnstileTokenFromCallback(callbackUrl, state: state);
+    if (token == null) {
+      throw const FormatException(
+        'The Turnstile callback had no token for this state',
+      );
+    }
+    return token;
+  }
 
   @override
   Widget build({
     Key? key,
     required ValueChanged<String> onToken,
     required VoidCallback onError,
+    required VoidCallback onExpired,
   }) => _TurnstileWebView(
     key: key,
     pageUri: turnstilePageUri(EnvironmentConfig.current.apiUrl),
     onToken: onToken,
     onError: onError,
+    onExpired: onExpired,
   );
+}
+
+/// 32 random bytes, base64url without padding: ties a browser callback to
+/// the solve that opened it.
+String _randomState() {
+  final random = Random.secure();
+  final bytes = List<int>.generate(32, (_) => random.nextInt(256));
+  return base64Url.encode(bytes).replaceAll('=', '');
+}
+
+/// The backend's browser Turnstile page at [apiUrl], returning to the app's
+/// callback URL with [state].
+Uri turnstileRedirectUri(String apiUrl, {required String state}) =>
+    Uri.parse('$apiUrl${SignupConstants.turnstileRedirectPath}').replace(
+      queryParameters: {
+        'redirect_uri': OAuthConfig.redirectUri,
+        'state': state,
+      },
+    );
+
+/// The token in [callbackUrl] when its state is exactly [state] and the
+/// token is non-empty; null otherwise.
+String? turnstileTokenFromCallback(
+  String callbackUrl, {
+  required String state,
+}) {
+  final parameters = Uri.tryParse(callbackUrl)?.queryParameters;
+  if (parameters == null || parameters['state'] != state) {
+    return null;
+  }
+  final token = parameters['turnstileToken'];
+  return token == null || token.isEmpty ? null : token;
 }
 
 /// The Turnstile page on the backend at [apiUrl].
@@ -86,11 +171,13 @@ class _TurnstileWebView extends StatefulWidget {
     required this.pageUri,
     required this.onToken,
     required this.onError,
+    required this.onExpired,
   });
 
   final Uri pageUri;
   final ValueChanged<String> onToken;
   final VoidCallback onError;
+  final VoidCallback onExpired;
 
   @override
   State<_TurnstileWebView> createState() => _TurnstileWebViewState();
@@ -108,8 +195,16 @@ class _TurnstileWebViewState extends State<_TurnstileWebView> {
       ..addJavaScriptChannel(
         'Turnstile',
         onMessageReceived: (message) {
-          if (mounted && message.message.isNotEmpty) {
-            widget.onToken(message.message);
+          if (!mounted || message.message.isEmpty) {
+            return;
+          }
+          switch (message.message) {
+            case _expiredMessage:
+              widget.onExpired();
+            case _errorMessage:
+              widget.onError();
+            default:
+              widget.onToken(message.message);
           }
         },
       )

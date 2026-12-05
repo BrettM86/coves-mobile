@@ -96,6 +96,9 @@ class _SignupScreenState extends State<SignupScreen> {
   /// Whether the active card's Turnstile reported it cannot load.
   bool _captchaUnavailable = false;
 
+  /// Whether a Verify in browser solve is open; one runs at a time.
+  bool _solvingInBrowser = false;
+
   late SignupCard _card;
 
   /// The card shown before [_card]; only it slides away on a card change.
@@ -199,6 +202,55 @@ class _SignupScreenState extends State<SignupScreen> {
       _token = null;
       _captchaUnavailable = true;
     });
+  }
+
+  /// The token expired before it was sent: drop it until a new one arrives.
+  void _turnstileExpired() {
+    setState(() {
+      _token = null;
+    });
+  }
+
+  /// Runs the challenge in the browser when the WebView can't load it. A
+  /// token is held like a WebView token; a closed browser changes nothing.
+  Future<void> _verifyInBrowser() async {
+    if (_solvingInBrowser) {
+      return;
+    }
+    final card = _card;
+    setState(() {
+      _solvingInBrowser = true;
+    });
+    String? token;
+    var failed = false;
+    try {
+      token = await widget.turnstile.solveInBrowser();
+    } on Object catch (error) {
+      failed = true;
+      if (kDebugMode) {
+        debugPrint('Turnstile browser check failed: ${error.runtimeType}');
+      }
+    }
+    if (!mounted) {
+      return;
+    }
+    setState(() {
+      _solvingInBrowser = false;
+      // A token solved for a card that is no longer shown is not used.
+      if (token != null && card == _card) {
+        _token = token;
+      }
+    });
+    if (failed) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'The verification check couldn’t be completed. Try again.',
+          ),
+          backgroundColor: AppColors.error,
+        ),
+      );
+    }
   }
 
   void _retryTurnstile() {
@@ -678,10 +730,20 @@ class _SignupScreenState extends State<SignupScreen> {
               style: TextStyle(color: AppColors.textPrimary),
             ),
             const SizedBox(height: 4),
-            TextButton(
-              key: const ValueKey('signup-captcha-retry'),
-              onPressed: _retryTurnstile,
-              child: const Text('Retry'),
+            Wrap(
+              spacing: 8,
+              children: [
+                TextButton(
+                  key: const ValueKey('signup-captcha-retry'),
+                  onPressed: _retryTurnstile,
+                  child: const Text('Retry'),
+                ),
+                TextButton(
+                  key: const ValueKey('signup-captcha-browser'),
+                  onPressed: _solvingInBrowser ? null : _verifyInBrowser,
+                  child: const Text('Verify in browser'),
+                ),
+              ],
             ),
           ],
         ),
@@ -692,6 +754,7 @@ class _SignupScreenState extends State<SignupScreen> {
         key: ValueKey('turnstile-${card.name}-$_turnstileGeneration'),
         onToken: _solved,
         onError: _turnstileFailed,
+        onExpired: _turnstileExpired,
       ),
     );
   }
