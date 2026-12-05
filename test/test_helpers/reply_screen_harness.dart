@@ -30,8 +30,9 @@ const replyHarnessPostCid = 'test-post-cid';
 typedef ReplySubmit = Future<void> Function(
   String content,
   List<RichTextFacet> facets,
-  ImagesEmbedInput? embed,
-);
+  ImagesEmbedInput? embed, {
+  required bool isNsfw,
+});
 
 /// Mocks, a real CommentsProvider for drafts, and the pump steps.
 class ReplyScreenHarness {
@@ -134,7 +135,9 @@ class ReplyScreenHarness {
             comment: comment,
             commentsProvider: commentsProvider,
             imagePreparer: imagePreparer,
-            onSubmit: onSubmit ?? (content, facets, embed) async {},
+            onSubmit:
+                onSubmit ??
+                (content, facets, embed, {required isNsfw}) async {},
           ),
         ),
       ),

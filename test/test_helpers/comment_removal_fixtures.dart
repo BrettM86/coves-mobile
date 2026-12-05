@@ -53,6 +53,7 @@ CommentView fixtureComment({
   Map<String, dynamic>? labels,
   Map<String, dynamic>? viewEmbed,
   CommentStats stats = const CommentStats(score: 3, replyCount: 2),
+  ModerationView? moderation,
 }) {
   return CommentView(
     uri: uri,
@@ -77,6 +78,7 @@ CommentView fixtureComment({
     stats: stats,
     viewer: CommentViewerState(moderation: capabilities),
     embed: viewEmbed,
+    moderation: moderation,
   );
 }
 
@@ -85,10 +87,14 @@ CommentView fixtureComment({
 /// [authorDid] lets a test make C the viewer's own comment; [text] serves
 /// C's content as the server has it at some later point; [withReplies]
 /// false serves C with no replies, as the server omits an empty `replies`.
+/// [capabilities] and [moderation] serve C's viewer tokens and moderation
+/// state.
 ThreadViewComment liveTarget({
   String authorDid = targetAuthorDid,
   String text = targetText,
   bool withReplies = true,
+  Set<ModerationCapability> capabilities = const {ModerationCapability.remove},
+  ModerationView? moderation,
 }) {
   return ThreadViewComment(
     comment: fixtureComment(
@@ -96,7 +102,8 @@ ThreadViewComment liveTarget({
       authorDid: authorDid,
       text: text,
       parentUri: rootUri,
-      capabilities: const {ModerationCapability.remove},
+      capabilities: capabilities,
+      moderation: moderation,
     ),
     replies: withReplies
         ? [
@@ -126,10 +133,11 @@ ThreadViewComment liveTarget({
 /// R live, with C live as its only loaded reply.
 ///
 /// [text] and [targetBody] serve R's and C's content as the server has it
-/// at some later point.
+/// at some later point; [target] replaces C outright.
 ThreadViewComment liveRoot({
   String text = rootText,
   String targetBody = targetText,
+  ThreadViewComment? target,
 }) {
   return ThreadViewComment(
     comment: fixtureComment(
@@ -137,7 +145,7 @@ ThreadViewComment liveRoot({
       authorDid: 'did:plc:rootauthor',
       text: text,
     ),
-    replies: [liveTarget(text: targetBody)],
+    replies: [target ?? liveTarget(text: targetBody)],
   );
 }
 
@@ -151,11 +159,12 @@ ThreadViewComment liveSibling() {
   );
 }
 
-/// The thread as the server serves it: [R(C(C1, C2)), S].
-List<ThreadViewComment> liveThreads({String targetBody = targetText}) => [
-  liveRoot(targetBody: targetBody),
-  liveSibling(),
-];
+/// The thread as the server serves it: [R(C(C1, C2)), S]; [target]
+/// replaces C.
+List<ThreadViewComment> liveThreads({
+  String targetBody = targetText,
+  ThreadViewComment? target,
+}) => [liveRoot(targetBody: targetBody, target: target), liveSibling()];
 
 /// C's content after the author edited it on the server.
 const serverTargetText = 'Comment C as the server has it now';

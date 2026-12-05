@@ -96,7 +96,7 @@ void main() {
         encoder: RecordingImageEncoder(),
         temporaryDirectory: () async => conversionDirectory,
       ),
-      onSubmit: (content, facets, embed) async {
+      onSubmit: (content, facets, embed, {required isNsfw}) async {
         submitted.add((content: content, facets: facets, embed: embed));
       },
     );

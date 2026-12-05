@@ -38,3 +38,27 @@ Map<String, dynamic> upvoteWire({
   'upvoteCount': ?count,
   'recentUpvoters': ?upvoters,
 };
+
+/// A contentLabeled or appealResolved notification as delivered by
+/// listNotifications: a subject and, only for a comment subject, its root
+/// post; never an author or a record.
+Map<String, dynamic> labelNotificationWire({
+  String reason = 'contentLabeled',
+  Map<String, dynamic> subject = postSubject,
+  Map<String, dynamic>? rootPost,
+  String? appealOutcome,
+  String sortAt = '2026-10-09T12:00:00.000Z',
+}) => {
+  'reason': reason,
+  'sortAt': sortAt,
+  'isRead': true,
+  'subject': subject,
+  'rootPost': ?rootPost,
+  'appealOutcome': ?appealOutcome,
+};
+
+/// The root post of [commentSubject], for label notifications on a comment.
+const commentSubjectRootPost = <String, dynamic>{
+  'uri': postUri,
+  'cid': 'bafyroot',
+};

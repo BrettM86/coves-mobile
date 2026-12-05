@@ -297,10 +297,10 @@ void main() {
     ).thenAnswer((_) async => commentsResponse);
   });
 
-  /// Mounts the real PostDetailScreen for [post] on a 400x900 phone, lets
+  /// Mounts the real PostDetailScreen for [post] on a 400x1000 phone, lets
   /// the comments load, then pins the clock.
   Future<void> pumpScreen(WidgetTester tester, FeedViewPost post) async {
-    tester.view.physicalSize = const Size(400, 900);
+    tester.view.physicalSize = const Size(400, 1000);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);

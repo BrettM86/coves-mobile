@@ -10,6 +10,7 @@ import '../constants/moderation_constants.dart';
 import '../constants/threading_colors.dart';
 import '../models/comment.dart';
 import '../models/moderation.dart';
+import '../models/moderation_action.dart';
 import '../models/moderation_subject_state.dart';
 import '../models/post.dart';
 import '../providers/auth_provider.dart';
@@ -38,6 +39,7 @@ import 'icons/lucide_icon_painter.dart';
 import 'icons/lucide_paths.dart';
 import 'icons/share_icon.dart';
 import 'image_viewer.dart';
+import 'label_attribution.dart';
 import 'media/media_aspect.dart';
 import 'media/media_surface.dart';
 import 'media/native_image_embed.dart';
@@ -45,6 +47,7 @@ import 'moderation/moderation_action_sheet.dart';
 import 'moderation/moderation_failure_decision.dart';
 import 'report_dialog.dart';
 import 'rich_text_renderer.dart';
+import 'sensitive_content.dart';
 import 'separated_selection_area.dart';
 import 'sign_in_dialog.dart';
 import 'tappable_author.dart';
@@ -158,7 +161,19 @@ class _CommentCardState extends State<CommentCard> {
   /// The options button, which the share popover anchors on.
   final GlobalKey _menuTriggerKey = GlobalKey();
 
-  CommentView get comment => widget.comment;
+  /// The uri whose sensitive content the reader chose to reveal, if any.
+  ///
+  /// Held against the uri rather than as a bare flag because this State can
+  /// be reused for another comment, which must start concealed.
+  String? _revealedUri;
+
+  /// [CommentCard.comment] with the moderation an admin label change from
+  /// this card applied, until the surface passes a new comment. Keeps the
+  /// card right where the comment is a snapshot outside the
+  /// [CommentsProvider] tree and the reload after the change failed.
+  CommentView? _labelledComment;
+
+  CommentView get comment => _labelledComment ?? widget.comment;
   int get depth => widget.depth;
   DateTime? get currentTime => widget.currentTime;
   VoidCallback? get onTap => widget.onTap;
@@ -166,6 +181,35 @@ class _CommentCardState extends State<CommentCard> {
   bool get isCollapsed => widget.isCollapsed;
   int get collapsedCount => widget.collapsedCount;
   Future<void> Function(String commentUri)? get onDelete => widget.onDelete;
+
+  @override
+  void didUpdateWidget(CommentCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.comment, widget.comment)) {
+      _labelledComment = null;
+    }
+    if (oldWidget.comment.uri != widget.comment.uri) {
+      _revealedUri = null;
+    }
+    _forgetRevealUnlessSensitive();
+  }
+
+  /// Drops the reveal once the shown comment is no longer sensitive, so it
+  /// renders concealed again if it becomes sensitive later.
+  void _forgetRevealUnlessSensitive() {
+    if (!comment.isSensitive) {
+      _revealedUri = null;
+    }
+  }
+
+  /// Whether the comment's body and images are hidden behind the reveal
+  /// controls.
+  bool get _concealed => comment.isSensitive && _revealedUri != comment.uri;
+
+  void _toggleReveal() {
+    final uri = comment.uri;
+    setState(() => _revealedUri = _revealedUri == uri ? null : uri);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -181,6 +225,7 @@ class _CommentCardState extends State<CommentCard> {
       comment.content,
       comment.contentFacets,
     );
+    final concealed = _concealed;
 
     // All comments get at least 1 threading line (depth + 1)
     final threadingLineCount = depth + 1;
@@ -377,15 +422,44 @@ class _CommentCardState extends State<CommentCard> {
                         if (!isCollapsed && !comment.isTombstoned) ...[
                           const SizedBox(height: 8),
 
+                          // Reveal control for a sensitive comment, above
+                          // the body and images it hides. Concealed images
+                          // get no blurred stand-in: the banner is the one
+                          // reveal control a screen reader meets.
+                          if (comment.isSensitive) ...[
+                            ContentOnlySelectionExclusion(
+                              child: SensitiveContentBanner(
+                                concealed: concealed,
+                                onToggle: _toggleReveal,
+                              ),
+                            ),
+                            ContentOnlySelectionExclusion(
+                              child: LabelAttributionLines(
+                                subject: StrongRef(
+                                  uri: comment.uri,
+                                  cid: comment.cid,
+                                ),
+                                authorDid: comment.author?.did,
+                                selfLabels: parseSelfLabels(
+                                  comment.record?.labels,
+                                ),
+                                contentLabels:
+                                    comment.moderation?.contentLabels ??
+                                    const [],
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                          ],
+
                           // Comment content
-                          if (comment.content.isNotEmpty) ...[
+                          if (!concealed && comment.content.isNotEmpty) ...[
                             _buildCommentContent(comment, images),
                             const SizedBox(height: 8),
                           ],
 
                           // Unplaced images, always after the body; the
                           // lightbox pages unspoilered placed images first
-                          if (images.gallery.isNotEmpty) ...[
+                          if (!concealed && images.gallery.isNotEmpty) ...[
                             ContentOnlySelectionExclusion(
                               child: NativeImageGallery(
                                 images: images.gallery,
@@ -597,8 +671,8 @@ class _CommentCardState extends State<CommentCard> {
 
   /// The moderation entries of the comment menu: block and report for another
   /// user's comment, edit (when [CommentCard.onEdit] is set) and delete for
-  /// the viewer's own, and remove on either when
-  /// [showRemove] says the admin tool is allowed.
+  /// the viewer's own, and on either the admin tools [allowedAdminTools]
+  /// holds (remove, mark NSFW, remove the NSFW label).
   ///
   /// Empty when there is nothing to act on — a signed-out viewer, or a
   /// tombstoned comment. A deleted or removed comment's placeholder carries
@@ -609,7 +683,7 @@ class _CommentCardState extends State<CommentCard> {
     BuildContext context,
     AuthProvider authProvider,
     BlockProvider blockProvider, {
-    required bool showRemove,
+    required Set<ModerationCapability> allowedAdminTools,
   }) {
     final author = comment.author;
     if (!authProvider.isAuthenticated ||
@@ -627,11 +701,27 @@ class _CommentCardState extends State<CommentCard> {
       ),
       child: const Text('Remove comment', style: TextStyle(color: Colors.red)),
     );
+    final showRemove = allowedAdminTools.contains(ModerationCapability.remove);
+    final labelItems = [
+      if (allowedAdminTools.contains(ModerationCapability.label))
+        MenuItemButton(
+          onPressed: () => _changeNsfwLabel(context, markNsfw: true),
+          leadingIcon: const Icon(Icons.visibility_off_outlined, size: 20),
+          child: const Text('Mark NSFW'),
+        ),
+      if (allowedAdminTools.contains(ModerationCapability.retractLabel))
+        MenuItemButton(
+          onPressed: () => _changeNsfwLabel(context, markNsfw: false),
+          leadingIcon: const Icon(Icons.visibility_outlined, size: 20),
+          child: const Text('Remove NSFW label'),
+        ),
+    ];
     final authorDid = author.did;
     final authorHandle = author.handle;
     if (authProvider.did == authorDid) {
       final onEdit = widget.onEdit;
       return [
+        ...labelItems,
         if (showRemove) removeItem,
         if (onEdit != null)
           MenuItemButton(
@@ -669,6 +759,7 @@ class _CommentCardState extends State<CommentCard> {
         leadingIcon: const Icon(Icons.flag_outlined, size: 20),
         child: const Text('Report comment'),
       ),
+      ...labelItems,
       if (showRemove) removeItem,
     ];
   }
@@ -756,6 +847,163 @@ class _CommentCardState extends State<CommentCard> {
           ),
         );
       },
+    );
+  }
+
+  /// Opens the Mark NSFW sheet ([markNsfw]) or the Remove NSFW label sheet
+  /// for [comment] and applies its outcome.
+  ///
+  /// An applied or already-applied change shows the comment with the
+  /// mutation's moderation and no admin tools, on this card and in the
+  /// [CommentsProvider] tree above it, then reloads through
+  /// [CommentCard.reloadAfterModeration]; if that reload fails the applied
+  /// state stays and the failure is reported. A change that finds the
+  /// comment removed shows it removed.
+  Future<void> _changeNsfwLabel(
+    BuildContext context, {
+    required bool markNsfw,
+  }) async {
+    final apiService = context.read<CovesApiService>();
+    final commentsProvider = context.read<CommentsProvider>();
+    final authority = context.read<ViewerAuthorityProvider>();
+    final reload = widget.reloadAfterModeration;
+    final sessionKey = authority.sessionKey;
+    final messenger = ScaffoldMessenger.of(context);
+    final shownComment = comment;
+    final subject = StrongRef(uri: shownComment.uri, cid: shownComment.cid);
+    final flow = AdminModerationFlow(apiService, authority: authority);
+    // Anything that lands after the session changed belongs to the previous
+    // account and is neither shown nor applied.
+    bool sessionChanged() => authority.sessionKey != sessionKey;
+    void showMessage(String message) {
+      if (messenger.mounted && !sessionChanged()) {
+        messenger.showSnackBar(
+          SnackBar(content: Text(message), behavior: SnackBarBehavior.floating),
+        );
+      }
+    }
+
+    void showRemoved(
+      ModerationSubjectState state, {
+      AdminModerationActionView? action,
+    }) {
+      commentsProvider.markCommentRemoved(
+        commentUri: subject.uri,
+        state: state,
+        action: action,
+      );
+      unawaited(commentsProvider.readBackRemovedComment(subject.uri));
+      showMessage('Someone else already removed this comment.');
+    }
+
+    void applyModeration(ModerationView moderation) {
+      if (sessionChanged()) {
+        return;
+      }
+      if (mounted) {
+        setState(() {
+          _labelledComment = shownComment.withAppliedModeration(moderation);
+          _forgetRevealUnlessSensitive();
+        });
+      }
+      commentsProvider.replaceCommentModeration(
+        commentUri: subject.uri,
+        moderation: moderation,
+      );
+      if (reload != null) {
+        unawaited(() async {
+          bool reloaded;
+          try {
+            reloaded = await reload();
+          } on Object {
+            reloaded = false;
+          }
+          if (!reloaded) {
+            showMessage("Couldn't refresh this comment.");
+          }
+        }());
+      }
+    }
+
+    Future<ModerationFlowResult> submit(
+      ModerationReason? reason,
+      String? privateNote,
+    ) {
+      if (flow.retainedSubmission != null) {
+        return flow.retry().then((result) => result!);
+      }
+      return markNsfw
+          ? flow.submitLabel(
+              subject: subject,
+              reason: reason,
+              privateNote: privateNote,
+            )
+          : flow.submitLabelRetraction(
+              subject: subject,
+              reason: reason,
+              privateNote: privateNote,
+            );
+    }
+
+    Future<ModerationSheetDecision> onResult(
+      ModerationFlowResult outcome,
+    ) async {
+      if (outcome is ModerationFlowSucceeded) {
+        final state = outcome.result.state;
+        if (state.moderation.state == ModerationState.removed) {
+          // A label change can succeed on a removed comment; it still shows
+          // removed.
+          showRemoved(state, action: outcome.result.action);
+          return const ModerationSheetDecision();
+        }
+        applyModeration(state.moderation);
+        final applied =
+            outcome.result.outcome == ModerationMutationOutcome.applied;
+        showMessage(switch ((markNsfw, applied)) {
+          (true, true) => 'Marked NSFW',
+          (true, false) => 'Comment was already NSFW',
+          (false, true) => 'NSFW label removed',
+          (false, false) => 'Comment had no NSFW label',
+        });
+        return const ModerationSheetDecision();
+      }
+
+      return moderationFailureDecision(
+        outcome,
+        authority: authority,
+        showMessage: showMessage,
+        resolveStateConflict: (failure) {
+          final currentState = failure.currentState;
+          if (currentState?.moderation.state != ModerationState.removed) {
+            return false;
+          }
+          showRemoved(currentState!);
+          return true;
+        },
+        reloadSubject: _reloadThenReport(
+          reload,
+          showMessage,
+          contentChangedMessage:
+              'The author edited this comment. Review the new version '
+              'before acting.',
+          decisionNotFoundMessage: markNsfw
+              ? null
+              : 'This comment no longer has a server NSFW label.',
+        ),
+      );
+    }
+
+    await ModerationActionSheet.showOptionalReason<ModerationFlowResult>(
+      context,
+      title: markNsfw ? 'Mark NSFW' : 'Remove NSFW label',
+      confirmLabel: markNsfw ? 'Mark NSFW' : 'Remove NSFW label',
+      reasons: labelReasons,
+      failureMessage: markNsfw
+          ? "Couldn't mark this comment NSFW. Try again."
+          : "Couldn't remove the NSFW label. Try again.",
+      authority: authority,
+      onSubmit: submit,
+      onResult: onResult,
     );
   }
 
@@ -858,7 +1106,8 @@ class _CommentCardState extends State<CommentCard> {
 
   /// A `reloadSubject` for [moderationFailureDecision]: reloads through
   /// [reload], then shows [contentChangedMessage] for an edited comment or
-  /// the error's own message otherwise.
+  /// the error's own message otherwise ([decisionNotFoundMessage], when
+  /// given, for a decision the server no longer has).
   ///
   /// Without a reload the stale comment stays shown, so that is reported as
   /// a failed reload rather than as the latest version.
@@ -866,6 +1115,7 @@ class _CommentCardState extends State<CommentCard> {
     Future<bool> Function()? reload,
     void Function(String message) showMessage, {
     required String contentChangedMessage,
+    String? decisionNotFoundMessage,
   }) {
     return (error) async {
       final reloaded = reload != null && await reload();
@@ -873,6 +1123,9 @@ class _CommentCardState extends State<CommentCard> {
         showMessage("Couldn't load the latest version. Try again.");
       } else if (error.code == ModerationErrorCode.contentChanged) {
         showMessage(contentChangedMessage);
+      } else if (decisionNotFoundMessage != null &&
+          error.code == ModerationErrorCode.decisionNotFound) {
+        showMessage(decisionNotFoundMessage);
       } else {
         showMessage(error.message);
       }
@@ -885,7 +1138,8 @@ class _CommentCardState extends State<CommentCard> {
   /// parent post the permalink is built under, so they appear only where the
   /// surface showing the comment has it. The moderation items stay
   /// signed-in only. Select text appears for any comment with a body,
-  /// except in the reply preview, where the body is already selectable. The
+  /// except in the reply preview, where the body is already selectable, and
+  /// while the comment is concealed as sensitive. The
   /// menu disappears entirely when it would hold no item.
   Widget _buildCommentMenu(BuildContext context) {
     final parentPost = widget.parentPost;
@@ -894,27 +1148,36 @@ class _CommentCardState extends State<CommentCard> {
       builder: (context, authProvider, blockProvider, child) {
         final capabilities =
             comment.viewer?.moderation ?? const <ModerationCapability>{};
-        // Only a card carrying the token looks the authority up, so trees
+        const menuAdminTools = [
+          ModerationCapability.label,
+          ModerationCapability.retractLabel,
+          ModerationCapability.remove,
+        ];
+        // Only a card carrying a token looks the authority up, so trees
         // with no admin tools need not provide it.
-        final authority = capabilities.contains(ModerationCapability.remove)
+        final authority = menuAdminTools.any(capabilities.contains)
             ? context.watch<ViewerAuthorityProvider>()
             : null;
         final moderationItems = _buildModerationMenuItems(
           context,
           authProvider,
           blockProvider,
-          showRemove:
-              authority != null &&
-              adminToolAllowed(
-                capability: ModerationCapability.remove,
-                capabilities: capabilities,
-                loadedUnderSessionKey: widget.sessionStamp,
-                authority: authority,
-              ),
+          allowedAdminTools: {
+            if (authority != null)
+              for (final tool in menuAdminTools)
+                if (adminToolAllowed(
+                  capability: tool,
+                  capabilities: capabilities,
+                  loadedUnderSessionKey: widget.sessionStamp,
+                  authority: authority,
+                ))
+                  tool,
+          },
         );
         // The reply preview already makes the body selectable in place.
         final showSelectText =
             comment.content.isNotEmpty &&
+            !_concealed &&
             !ContentOnlySelectionScope.isActive(context);
         if (parentPost == null && !showSelectText && moderationItems.isEmpty) {
           return const SizedBox.shrink();

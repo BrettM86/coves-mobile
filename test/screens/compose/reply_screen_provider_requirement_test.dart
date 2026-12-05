@@ -22,8 +22,9 @@ FeedViewPost _post() => FeedViewPost(
 Future<void> _noopSubmit(
   String content,
   List<RichTextFacet> facets,
-  ImagesEmbedInput? embed,
-) async {}
+  ImagesEmbedInput? embed, {
+  required bool isNsfw,
+}) async {}
 
 void main() {
   group('ReplyScreen reply mode requires a CommentsProvider', () {

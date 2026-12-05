@@ -103,7 +103,8 @@ CovesApiService tokenlessApiService() =>
 
 /// The full provider set a `PostCard` needs to build.
 ///
-/// The API services supplied are [tokenlessApiService]s. Pass a
+/// The API services supplied are [tokenlessApiService]s unless `apiService`
+/// is passed, which then serves the tree's [CovesApiService]. Pass a
 /// `streamableService` to inject a Dio-mocked one; otherwise a real
 /// [StreamableService] is supplied. It uses `EnvironmentConfig.current`,
 /// which on host tests is the closed loopback, so a triggered call fails
@@ -112,14 +113,18 @@ List<SingleChildWidget> postCardProviders({
   required AuthProvider auth,
   StreamableService? streamableService,
   PostChangeBroadcast? postChangeBroadcast,
+  CovesApiService? apiService,
 }) {
   return [
     // PostCardActions' delete flow and ReportDialog read the shared API
     // client from the tree, mirroring the app-level wiring in main.dart.
-    Provider<CovesApiService>(
-      create: (_) => tokenlessApiService(),
-      dispose: (_, service) => service.dispose(),
-    ),
+    if (apiService != null)
+      Provider<CovesApiService>.value(value: apiService)
+    else
+      Provider<CovesApiService>(
+        create: (_) => tokenlessApiService(),
+        dispose: (_, service) => service.dispose(),
+      ),
     ChangeNotifierProvider<AuthProvider>.value(value: auth),
     ChangeNotifierProvider<VoteProvider>(create: (_) => FakeVoteProvider(auth)),
     ChangeNotifierProvider<CommunitySubscriptionProvider>(

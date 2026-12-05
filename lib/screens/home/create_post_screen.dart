@@ -33,6 +33,7 @@ import '../../widgets/composer/facet_serialization.dart';
 import '../../widgets/composer/facet_text_field.dart';
 import '../../widgets/composer/formatting_toolbar.dart';
 import '../../widgets/composer/image_attachment_strip.dart';
+import '../../widgets/composer/nsfw_toggle.dart';
 import '../../widgets/composer/preparing_images_tile.dart';
 import '../../widgets/icons/lucide_icon_painter.dart';
 import '../../widgets/icons/lucide_paths.dart';
@@ -798,7 +799,13 @@ class _CreatePostScreenState extends State<CreatePostScreen>
                         const SizedBox(width: 16),
 
                         // NSFW toggle
-                        Expanded(child: _buildNsfwToggle()),
+                        Expanded(
+                          child: NsfwToggle(
+                            value: _isNsfw,
+                            onChanged: (value) =>
+                                setState(() => _isNsfw = value),
+                          ),
+                        ),
                       ],
                     ),
 
@@ -1034,49 +1041,6 @@ class _CreatePostScreenState extends State<CreatePostScreen>
             }
           },
         ),
-      ),
-    );
-  }
-
-  Widget _buildNsfwToggle() {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12),
-      decoration: BoxDecoration(
-        color: AppColors.backgroundSecondary,
-        border: Border.all(color: AppColors.border),
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          // The switch carries the label, so the visible text is not
-          // announced a second time.
-          const ExcludeSemantics(
-            child: Text(
-              'NSFW',
-              style: TextStyle(color: AppColors.textPrimary, fontSize: 16),
-            ),
-          ),
-          // The switch is drawn at 0.8 scale. Its padding grows the switch's
-          // own tappable box (60x48 by default) to 62x62, so after scaling
-          // the tap target is still 49.6x49.6 while the track looks the same.
-          Transform.scale(
-            scale: 0.8,
-            child: Semantics(
-              label: 'NSFW',
-              child: Switch.adaptive(
-                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 7),
-                value: _isNsfw,
-                activeTrackColor: AppColors.primary,
-                onChanged: (value) {
-                  setState(() {
-                    _isNsfw = value;
-                  });
-                },
-              ),
-            ),
-          ),
-        ],
       ),
     );
   }

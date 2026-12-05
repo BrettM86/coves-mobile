@@ -645,7 +645,8 @@ class UserProfileProvider with ChangeNotifier {
   /// Edit one of the profile's comments
   ///
   /// Sends [comment]'s stored record so its embed, langs and labels survive
-  /// the full-record replace, then patches the loaded item as it is when
+  /// the full-record replace (a non-null [isNsfw] turns its `nsfw`
+  /// self-label on or off first), then patches the loaded item as it is when
   /// the save lands (so the edit survives pagination and keeps stats loaded
   /// meanwhile), returns it with the new content, facets and cid, and
   /// broadcasts it to other screens.
@@ -658,12 +659,16 @@ class UserProfileProvider with ChangeNotifier {
     required CommentView comment,
     required String content,
     List<RichTextFacet>? facets,
+    bool? isNsfw,
   }) async {
-    final record = comment.record;
-    if (record == null) {
+    final storedRecord = comment.record;
+    if (storedRecord == null) {
       // Saving without it would drop the embed, langs and labels.
       throw ApiException('Cannot edit a comment without its record');
     }
+    final record = isNsfw == null
+        ? storedRecord
+        : storedRecord.withNsfwSelfLabel(enabled: isNsfw);
 
     final UpdateCommentResponse response;
     try {

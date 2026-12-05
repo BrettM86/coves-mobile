@@ -1,7 +1,8 @@
 // B7: a CommentCard renders its unplaced images as a swipeable gallery with
 // page dots after the body text; a tap opens the viewer at the current page,
-// alt text reaches semantics, an empty-bodied comment still shows its image,
-// and a comment's NSFW label never conceals its images.
+// alt text reaches semantics, and an empty-bodied comment still shows its
+// image. B2: a sensitive comment conceals its body and every image behind the
+// sensitive-content banner until revealed.
 import 'dart:convert';
 
 import 'package:cached_network_image/cached_network_image.dart';
@@ -19,7 +20,9 @@ import 'package:coves_flutter/widgets/media/image_error.dart';
 import 'package:coves_flutter/widgets/media/media_page_dots.dart';
 import 'package:coves_flutter/widgets/rich_text_renderer.dart';
 import 'package:coves_flutter/widgets/sensitive_content.dart';
+import 'package:coves_flutter/widgets/user_avatar.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mockito/mockito.dart';
 import 'package:provider/provider.dart';
@@ -65,9 +68,32 @@ const _sixImages = [
   ),
 ];
 
+const _bannerKey = Key('sensitive-content-banner');
+
+/// Comment images rendered unconcealed: network images outside a
+/// [SensitiveImagePlaceholder] and outside the author's [UserAvatar].
+Finder _unconcealedContentImages() => find.byElementPredicate(
+  (element) =>
+      element.widget is CachedNetworkImage &&
+      element.findAncestorWidgetOfExactType<UserAvatar>() == null &&
+      element.findAncestorWidgetOfExactType<SensitiveImagePlaceholder>() ==
+          null,
+);
+
+/// An instance moderator's nsfw content label.
 const _nsfwModeration = ModerationView(
   state: ModerationState.clear,
-  contentLabels: [ContentLabelView(value: 'nsfw')],
+  contentLabels: [
+    ContentLabelView(
+      value: 'nsfw',
+      sources: [
+        ModerationSource(
+          authorityDid: 'did:web:coves.test',
+          scope: ModerationScope(kind: ModerationScopeKind.instance),
+        ),
+      ],
+    ),
+  ],
 );
 
 Map<String, dynamic> _rawEmbed(List<EmbedImage> images) => {
@@ -91,11 +117,12 @@ CommentView _comment({
   String content = _body,
   List<RichTextFacet>? facets,
   ModerationView? moderation,
+  Map<String, dynamic>? labels,
 }) {
   return CommentView(
     uri: 'at://did:plc:author/social.coves.community.comment/c1',
     cid: 'cid-c1',
-    record: CommentRecord(content: content, facets: facets),
+    record: CommentRecord(content: content, facets: facets, labels: labels),
     createdAt: DateTime(2025),
     indexedAt: DateTime(2025),
     author: AuthorView(did: 'did:plc:author', handle: 'commenter.test'),
@@ -144,6 +171,7 @@ void main() {
     WidgetTester tester,
     CommentView comment, {
     FakeGifCodecLoader? gifLoader,
+    BaseCacheManager? cacheManager,
   }) async {
     usePhoneSurface(tester);
     Widget app = MaterialApp(
@@ -154,6 +182,9 @@ void main() {
         ),
       ),
     );
+    if (gifLoader == null && cacheManager != null) {
+      app = ImageCacheScope(cacheManager: cacheManager, child: app);
+    }
     if (gifLoader != null) {
       app = GifCodecScope(
         loader: gifLoader.load,
@@ -297,19 +328,6 @@ void main() {
         expect(galleryRatio(tester), closeTo(16 / 9, 0.01));
       });
     });
-
-    testWidgets('B7 an NSFW-labelled comment shows its gallery with no '
-        'sensitive placeholder', (tester) async {
-      await pumpCard(
-        tester,
-        _comment(images: _sixImages, moderation: _nsfwModeration),
-      );
-
-      expect(find.byKey(_galleryKey), findsOneWidget);
-      expect(visibleGalleryUrl(tester), 'https://cdn.test/t1.jpg');
-      expect(find.byType(SensitiveImagePlaceholder), findsNothing);
-      expect(find.byType(SensitiveContentBanner), findsNothing);
-    });
   });
 
   group('CommentCard placed images', () {
@@ -366,6 +384,115 @@ void main() {
         'https://cdn.test/f1.jpg',
       );
     });
+
+    testWidgets('B2 a sensitive comment conceals its body and its placed and '
+        'gallery images until revealed, and Hide conceals them again', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      Finder bodyText() =>
+          find.textContaining('Look at this', findRichText: true);
+      await pumpCard(
+        tester,
+        _comment(
+          images: _sixImages.sublist(0, 3),
+          content: content,
+          facets: [placeImage1],
+          moderation: _nsfwModeration,
+        ),
+        cacheManager: FakeImageCacheManager(),
+      );
+
+      expect(find.byKey(_bannerKey), findsOneWidget);
+      expect(find.bySemanticsLabel('Show sensitive content'), findsOneWidget);
+      expect(bodyText(), findsNothing, reason: 'the body is concealed');
+      expect(
+        _unconcealedContentImages(),
+        findsNothing,
+        reason: 'no comment image renders outside a placeholder',
+      );
+
+      await tester.tap(find.byKey(_bannerKey));
+      await tester.pump();
+
+      expect(find.bySemanticsLabel('Hide sensitive content'), findsOneWidget);
+      expect(bodyText(), findsOneWidget);
+      expect(find.byKey(const Key('rich-text-image-1')), findsOneWidget);
+      expect(find.byKey(_galleryKey), findsOneWidget);
+
+      await tester.tap(find.byKey(_bannerKey));
+      await tester.pump();
+
+      expect(find.bySemanticsLabel('Show sensitive content'), findsOneWidget);
+      expect(bodyText(), findsNothing);
+      expect(_unconcealedContentImages(), findsNothing);
+
+      await pumpCard(tester, comment, cacheManager: FakeImageCacheManager());
+
+      expect(find.byKey(_bannerKey), findsNothing, reason: 'not sensitive');
+      semantics.dispose();
+    });
+  });
+
+  group('F4 a sensitive comment forgets its reveal', () {
+    const nsfwSelfLabel = <String, dynamic>{
+      r'$type': 'com.atproto.label.defs#selfLabels',
+      'values': [
+        {'val': 'nsfw'},
+      ],
+    };
+    final rows = [
+      (
+        name: 'label retracted then applied again',
+        sensitive: () => _comment(
+          images: _sixImages.sublist(0, 1),
+          moderation: _nsfwModeration,
+        ),
+        plain: () => _comment(images: _sixImages.sublist(0, 1)),
+      ),
+      (
+        name: 'self-label edited off then on',
+        sensitive: () =>
+            _comment(images: _sixImages.sublist(0, 1), labels: nsfwSelfLabel),
+        plain: () => _comment(images: _sixImages.sublist(0, 1)),
+      ),
+    ];
+    for (final row in rows) {
+      testWidgets('F4 ${row.name}: the comment shows concealed again', (
+        tester,
+      ) async {
+        Finder bodyText() => find.textContaining(_body, findRichText: true);
+        await pumpCard(
+          tester,
+          row.sensitive(),
+          cacheManager: FakeImageCacheManager(),
+        );
+        await tester.tap(find.byKey(_bannerKey));
+        await tester.pump();
+        expect(bodyText(), findsOneWidget, reason: 'revealed');
+
+        await pumpCard(
+          tester,
+          row.plain(),
+          cacheManager: FakeImageCacheManager(),
+        );
+        expect(find.byKey(_bannerKey), findsNothing, reason: 'not sensitive');
+        expect(bodyText(), findsOneWidget, reason: 'not sensitive');
+
+        await pumpCard(
+          tester,
+          row.sensitive(),
+          cacheManager: FakeImageCacheManager(),
+        );
+
+        expect(find.byKey(_bannerKey), findsOneWidget);
+        expect(
+          bodyText(),
+          findsNothing,
+          reason: 'sensitive again: the body is concealed',
+        );
+      });
+    }
   });
 
   group('B5 a GIF in the comment gallery', () {

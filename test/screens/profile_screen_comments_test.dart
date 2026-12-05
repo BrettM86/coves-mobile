@@ -29,11 +29,15 @@ const String keptCommentText = 'Comment that stays';
 const String deletedCommentText = 'Comment to delete';
 const String editedCommentText = 'Comment that stays, edited';
 
-CommentView _myComment(String rkey, String content) {
+CommentView _myComment(
+  String rkey,
+  String content, {
+  Map<String, dynamic>? labels,
+}) {
   return CommentView(
     uri: 'at://$myDid/social.coves.community.comment/$rkey',
     cid: 'cid-$rkey',
-    record: CommentRecord(content: content),
+    record: CommentRecord(content: content, labels: labels),
     createdAt: DateTime.parse('2025-01-01T12:00:00Z'),
     indexedAt: DateTime.parse('2025-01-01T12:00:00Z'),
     author: AuthorView(did: myDid, handle: myHandle),
@@ -245,5 +249,100 @@ void main() {
     expect(find.text(editedCommentText), findsOneWidget);
     expect(find.text(keptCommentText), findsNothing);
     expect(find.text(deletedCommentText), findsOneWidget);
+  });
+
+  testWidgets('B4 saving an edit from the Comments tab with the NSFW switch '
+      'off sends the record without the nsfw self-label', (tester) async {
+    tester.view.physicalSize = const Size(540, 960);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (methodCall) async => null,
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        null,
+      ),
+    );
+    final labelled = _myComment(
+      'labelled',
+      keptCommentText,
+      labels: {
+        r'$type': 'com.atproto.label.defs#selfLabels',
+        'values': [
+          {'val': 'nsfw'},
+          {'val': 'spoiler'},
+        ],
+      },
+    );
+    when(
+      apiService.getActorComments(
+        actor: myDid,
+        community: anyNamed('community'),
+        limit: anyNamed('limit'),
+        cursor: anyNamed('cursor'),
+      ),
+    ).thenAnswer((_) async => ActorCommentsResponse(comments: [labelled]));
+    when(
+      commentService.updateComment(
+        uri: anyNamed('uri'),
+        content: anyNamed('content'),
+        facets: anyNamed('facets'),
+        record: anyNamed('record'),
+      ),
+    ).thenAnswer(
+      (invocation) async => UpdateCommentResponse(
+        uri: invocation.namedArguments[#uri] as String,
+        cid: 'cid-new',
+      ),
+    );
+
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: profileScreenProviders(
+          auth: authProvider,
+          apiService: apiService,
+          commentService: commentService,
+        ),
+        child: MaterialApp(theme: AppTheme.dark, home: const ProfileScreen()),
+      ),
+    );
+    await pumpFrames(tester);
+    await tester.tap(find.text('Comments'));
+    await pumpFrames(tester);
+    await tester.tap(
+      find.descendant(
+        of: find.byType(CommentCard),
+        matching: find.byIcon(Icons.more_horiz),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Edit comment'));
+    await tester.pumpAndSettle();
+
+    await tester
+        .widget<ReplyScreen>(find.byType(ReplyScreen))
+        .onSubmit(editedCommentText, const [], null, isNsfw: false);
+    await tester.pumpAndSettle();
+
+    final record =
+        verify(
+              commentService.updateComment(
+                uri: labelled.uri,
+                content: anyNamed('content'),
+                facets: anyNamed('facets'),
+                record: captureAnyNamed('record'),
+              ),
+            ).captured.single
+            as CommentRecord;
+    expect(record.labels, {
+      r'$type': 'com.atproto.label.defs#selfLabels',
+      'values': [
+        {'val': 'spoiler'},
+      ],
+    });
   });
 }

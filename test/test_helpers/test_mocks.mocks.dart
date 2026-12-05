@@ -638,6 +638,19 @@ class MockCovesApiService extends _i1.Mock implements _i13.CovesApiService {
   ) as _i16.Future<_i5.ModerationMutationResult>);
 
   @override
+  _i16.Future<void> createLabelAppeal({
+    required _i5.StrongRef? subject,
+    String? reason,
+  }) => (super.noSuchMethod(
+    Invocation.method(#createLabelAppeal, [], {
+      #subject: subject,
+      #reason: reason,
+    }),
+    returnValue: _i16.Future<void>.value(),
+    returnValueForMissingStub: _i16.Future<void>.value(),
+  ) as _i16.Future<void>);
+
+  @override
   _i16.Future<int> getUnreadCount() => (super.noSuchMethod(
     Invocation.method(#getUnreadCount, []),
     returnValue: _i16.Future<int>.value(0),
@@ -1260,6 +1273,7 @@ class MockCommentService extends _i1.Mock implements _i14.CommentService {
     required String? content,
     List<_i2.RichTextFacet>? contentFacets,
     _i21.ImagesEmbedInput? embed,
+    List<String>? selfLabels = const [],
   }) => (super.noSuchMethod(
     Invocation.method(#createComment, [], {
       #rootUri: rootUri,
@@ -1269,6 +1283,7 @@ class MockCommentService extends _i1.Mock implements _i14.CommentService {
       #content: content,
       #contentFacets: contentFacets,
       #embed: embed,
+      #selfLabels: selfLabels,
     }),
     returnValue: _i16.Future<_i14.CreateCommentResponse>.value(
       _FakeCreateCommentResponse_18(
@@ -1281,6 +1296,7 @@ class MockCommentService extends _i1.Mock implements _i14.CommentService {
           #content: content,
           #contentFacets: contentFacets,
           #embed: embed,
+          #selfLabels: selfLabels,
         }),
       ),
     ),

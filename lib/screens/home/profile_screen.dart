@@ -1286,12 +1286,13 @@ class _ProfileCommentCard extends StatelessWidget {
       MaterialPageRoute<void>(
         builder: (_) => ReplyScreen(
           editing: comment,
-          onSubmit: (content, facets, _) async {
+          onSubmit: (content, facets, _, {required isNsfw}) async {
             try {
               await profileProvider.updateComment(
                 comment: comment,
                 content: content,
                 facets: facets,
+                isNsfw: isNsfw,
               );
             } on Exception catch (e) {
               if (messenger.mounted) {

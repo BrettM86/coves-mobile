@@ -75,6 +75,7 @@ class _RecordingCommentService extends CommentService {
     required String content,
     List<RichTextFacet>? contentFacets,
     ImagesEmbedInput? embed,
+    List<String> selfLabels = const [],
   }) async {
     final response = await super.createComment(
       rootUri: rootUri,
@@ -84,6 +85,7 @@ class _RecordingCommentService extends CommentService {
       content: content,
       contentFacets: contentFacets,
       embed: embed,
+      selfLabels: selfLabels,
     );
     created = response;
     return response;
@@ -272,7 +274,7 @@ void main() {
                 builder: (_) => ReplyScreen(
                   post: FeedViewPost(post: post),
                   commentsProvider: comments,
-                  onSubmit: (content, facets, embed) async {
+                  onSubmit: (content, facets, embed, {required isNsfw}) async {
                     try {
                       await comments.createComment(
                         content: content,

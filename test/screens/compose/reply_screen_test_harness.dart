@@ -116,8 +116,9 @@ class ReplyScreenHarness {
     Future<void> Function(
       String content,
       List<RichTextFacet> facets,
-      ImagesEmbedInput? embed,
-    )?
+      ImagesEmbedInput? embed, {
+      required bool isNsfw,
+    })?
     onSubmit,
   }) async {
     unawaited(
@@ -126,7 +127,9 @@ class ReplyScreenHarness {
           builder: (_) => ReplyScreen(
             comment: comment,
             commentsProvider: commentsProvider,
-            onSubmit: onSubmit ?? (content, facets, embed) async {},
+            onSubmit:
+                onSubmit ??
+                (content, facets, embed, {required isNsfw}) async {},
           ),
         ),
       ),
@@ -150,7 +153,8 @@ class ReplyScreenHarness {
           builder: (_) => ReplyScreen(
             editing: comment,
             commentsProvider: withCommentsProvider ? commentsProvider : null,
-            onSubmit: (content, facets, embed) => onSubmit(content, facets),
+            onSubmit: (content, facets, embed, {required isNsfw}) =>
+                onSubmit(content, facets),
           ),
         ),
       ),
@@ -169,7 +173,7 @@ class ReplyScreenHarness {
     await pushReply(
       tester,
       comment: createComment(parentUri),
-      onSubmit: (content, facets, embed) async {
+      onSubmit: (content, facets, embed, {required isNsfw}) async {
         submissions.add((content, facets.map(describeFacet).toList()));
       },
     );

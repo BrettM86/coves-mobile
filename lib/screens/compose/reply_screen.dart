@@ -30,6 +30,7 @@ import '../../widgets/composer/facet_serialization.dart';
 import '../../widgets/composer/facet_text_field.dart';
 import '../../widgets/composer/formatting_toolbar.dart';
 import '../../widgets/composer/image_attachment_strip.dart';
+import '../../widgets/composer/nsfw_toggle.dart';
 import '../../widgets/composer/preparing_images_tile.dart';
 import '../../widgets/image_source_picker.dart';
 import '../../widgets/post_card.dart';
@@ -91,11 +92,13 @@ class ReplyScreen extends StatefulWidget {
   /// failures: implementers must show their own error (on a messenger that
   /// can outlive their screen) and rethrow, so the composer restores the
   /// draft. `embed` carries the attached images; always null for an edit.
+  /// `isNsfw` is the composer's NSFW switch.
   final Future<void> Function(
     String content,
     List<RichTextFacet> facets,
-    ImagesEmbedInput? embed,
-  )
+    ImagesEmbedInput? embed, {
+    required bool isNsfw,
+  })
   onSubmit;
 
   /// CommentsProvider for draft save/restore and time updates; optional
@@ -114,6 +117,10 @@ class _ReplyScreenState extends State<ReplyScreen> with WidgetsBindingObserver {
   final FocusNode _focusNode = FocusNode();
   final ScrollController _scrollController = ScrollController();
   bool _hasText = false;
+
+  /// The NSFW switch: off for a reply, the stored `nsfw` self-label for an
+  /// edit
+  bool _isNsfw = false;
   bool _isKeyboardOpening = false;
   bool _isSubmitting = false;
   bool _authInvalidated = false;
@@ -156,6 +163,13 @@ class _ReplyScreenState extends State<ReplyScreen> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _textController = _restoredController();
+    final editing = widget.editing;
+    _isNsfw = editing != null
+        ? parseSelfLabels(editing.record?.labels).contains('nsfw')
+        : _draftStore
+                  ?.getDraft(parentUri: widget.comment?.comment.uri)
+                  ?.isNsfw ??
+              false;
     _hasText = _textController.text.trim().isNotEmpty;
     _textController.addListener(_onTextChanged);
     _focusNode.addListener(_onFocusChanged);
@@ -500,6 +514,7 @@ class _ReplyScreenState extends State<ReplyScreen> with WidgetsBindingObserver {
         resolved.content,
         resolved.facets ?? const [],
         images.isEmpty ? null : ImagesEmbedInput(images: images),
+        isNsfw: snapshot.isNsfw,
       );
       succeeded = true;
       // After a user back the route is animating out and no longer current;
@@ -696,12 +711,14 @@ class _ReplyScreenState extends State<ReplyScreen> with WidgetsBindingObserver {
     );
   }
 
-  /// The field's text, untrimmed, with all of its ranges
+  /// The field's text, untrimmed, with all of its ranges, and the NSFW
+  /// switch
   ComposerDraft _currentDraft() => ComposerDraft(
     text: _textController.text,
     inlineRanges: _textController.inlineRanges,
     blockRanges: _textController.blockRanges,
     featureRanges: _textController.featureRanges,
+    isNsfw: _isNsfw,
   );
 
   @override
@@ -793,6 +810,30 @@ class _ReplyScreenState extends State<ReplyScreen> with WidgetsBindingObserver {
                               ),
                             ),
                           ],
+
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(
+                              _composerPadding,
+                              _composerPadding,
+                              _composerPadding,
+                              0,
+                            ),
+                            child: Align(
+                              alignment: AlignmentDirectional.centerStart,
+                              child: SizedBox(
+                                width: 160,
+                                child: NsfwToggle(
+                                  value: _isNsfw,
+                                  // Locked while sending: the send carries
+                                  // the choice from when Send was pressed
+                                  onChanged: _isSubmitting
+                                      ? null
+                                      : (value) =>
+                                            setState(() => _isNsfw = value),
+                                ),
+                              ),
+                            ),
+                          ),
 
                           // Text input - no background box, types directly into
                           // main area

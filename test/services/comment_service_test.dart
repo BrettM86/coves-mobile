@@ -397,6 +397,63 @@ void main() {
           ),
         ).called(1);
       });
+
+      test(
+        'B3 sends the record self-labels only when selfLabels is given',
+        () async {
+          when(
+            mockDio.post<Map<String, dynamic>>(
+              '/xrpc/social.coves.community.comment.create',
+              data: anyNamed('data'),
+            ),
+          ).thenAnswer(
+            (_) async => Response(
+              requestOptions: RequestOptions(),
+              statusCode: 200,
+              data: {
+                'uri': 'at://did:plc:test/social.coves.community.comment/n1',
+                'cid': 'bafyN1',
+              },
+            ),
+          );
+
+          final sentLabels = <String, Object?>{};
+          for (final row in [
+            (name: 'nsfw', selfLabels: const ['nsfw']),
+            (name: 'none', selfLabels: const <String>[]),
+          ]) {
+            await commentService.createComment(
+              rootUri: 'at://did:plc:author/social.coves.post.record/post123',
+              rootCid: 'postCid',
+              parentUri: 'at://did:plc:author/social.coves.post.record/post123',
+              parentCid: 'postCid',
+              content: 'A comment',
+              selfLabels: row.selfLabels,
+            );
+            final body =
+                verify(
+                      mockDio.post<Map<String, dynamic>>(
+                        '/xrpc/social.coves.community.comment.create',
+                        data: captureAnyNamed('data'),
+                      ),
+                    ).captured.single
+                    as Map<String, dynamic>;
+            sentLabels[row.name] = body.containsKey('labels')
+                ? body['labels']
+                : 'no labels key';
+          }
+
+          expect(sentLabels, {
+            'nsfw': {
+              r'$type': 'com.atproto.label.defs#selfLabels',
+              'values': [
+                {'val': 'nsfw'},
+              ],
+            },
+            'none': 'no labels key',
+          });
+        },
+      );
     });
 
     group('deleteComment', () {

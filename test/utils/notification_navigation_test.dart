@@ -2,6 +2,8 @@ import 'package:coves_flutter/models/notification.dart';
 import 'package:coves_flutter/utils/notification_navigation.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../test_helpers/upvote_notification_fixture.dart';
+
 void main() {
   const root = NotificationReference(
     uri: 'at://did:plc:alice/social.coves.community.postv2/3kpost',
@@ -139,6 +141,52 @@ void main() {
         );
 
         expect(notificationRoute(notification), expectedRoute);
+      });
+    }
+  });
+
+  group('B13 label notification routes', () {
+    const postRoute =
+        '/post/at%3A%2F%2Fdid%3Aplc%3Ame%2Fsocial.coves.community.postv2%2F3kpost';
+    const commentRoute =
+        '/post/at%3A%2F%2Fdid%3Aplc%3Ame%2Fsocial.coves.community.postv2%2F3kpost'
+        '?comment=at%3A%2F%2Fdid%3Aplc%3Ame'
+        '%2Fsocial.coves.community.comment%2F3kcomment';
+    for (final (name, wire, expectedRoute)
+        in <(String, Map<String, dynamic>, String)>[
+          ('contentLabeled post', labelNotificationWire(), postRoute),
+          (
+            'contentLabeled comment',
+            labelNotificationWire(
+              subject: commentSubject,
+              rootPost: commentSubjectRootPost,
+            ),
+            commentRoute,
+          ),
+          (
+            'appealResolved granted post',
+            labelNotificationWire(
+              reason: 'appealResolved',
+              appealOutcome: 'granted',
+            ),
+            postRoute,
+          ),
+          (
+            'appealResolved denied comment',
+            labelNotificationWire(
+              reason: 'appealResolved',
+              appealOutcome: 'denied',
+              subject: commentSubject,
+              rootPost: commentSubjectRootPost,
+            ),
+            commentRoute,
+          ),
+        ]) {
+      test('$name opens its subject', () {
+        final notification = NotificationView.tryFromJson(wire);
+        expect(notification, isNotNull, reason: 'wire fixture must parse');
+
+        expect(notificationRoute(notification!), expectedRoute);
       });
     }
   });

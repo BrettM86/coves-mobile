@@ -215,6 +215,48 @@ class CommentRecord {
       labels: labels,
     );
   }
+
+  /// This record with the `nsfw` self-label turned on or off per [enabled],
+  /// keeping every other self-label value and key.
+  /// Turning it on replaces any existing `nsfw` entry, negated ones included.
+  /// Drops the `labels` key when `nsfw` was the only value.
+  CommentRecord withNsfwSelfLabel({required bool enabled}) {
+    final currentlyEnabled = parseSelfLabels(labels).contains('nsfw');
+    if (currentlyEnabled == enabled) {
+      return this;
+    }
+    final Map<String, dynamic>? updatedLabels;
+    if (enabled) {
+      final existing = labels;
+      final existingValues = existing?['values'];
+      updatedLabels = {
+        ...?existing,
+        r'$type': 'com.atproto.label.defs#selfLabels',
+        'values': [
+          {'val': 'nsfw'},
+          if (existingValues is List)
+            for (final entry in existingValues)
+              if (entry is! Map || entry['val'] != 'nsfw') entry,
+        ],
+      };
+    } else {
+      final existingValues = labels!['values'] as List;
+      final remaining = [
+        for (final entry in existingValues)
+          if (entry is! Map || entry['val'] != 'nsfw') entry,
+      ];
+      updatedLabels = remaining.isEmpty
+          ? null
+          : {...labels!, 'values': remaining};
+    }
+    return CommentRecord(
+      content: content,
+      facets: facets,
+      embed: embed,
+      langs: langs,
+      labels: updatedLabels,
+    );
+  }
 }
 
 class CommentView {
@@ -363,6 +405,43 @@ class CommentView {
   /// (which it only does for deleted content). Prefer this over checking
   /// [isDeleted] alone when deciding whether author info can be rendered.
   bool get isTombstoned => isDeleted || author == null;
+
+  /// Whether the author self-labelled this comment `nsfw` or a moderator
+  /// applied an `nsfw` content label.
+  bool get isSensitive =>
+      parseSelfLabels(record?.labels).contains('nsfw') ||
+      (moderation?.contentLabels.any((label) => label.value == 'nsfw') ??
+          false);
+
+  /// This view after an admin label change: [moderation] as its moderation
+  /// and no viewer moderation tokens, which only the next server read
+  /// restores; everything else unchanged.
+  CommentView withAppliedModeration(ModerationView moderation) {
+    final currentViewer = viewer;
+    return CommentView(
+      uri: uri,
+      cid: cid,
+      record: record,
+      isDeleted: isDeleted,
+      deletionReason: deletionReason,
+      createdAt: createdAt,
+      indexedAt: indexedAt,
+      author: author,
+      post: post,
+      parent: parent,
+      stats: stats,
+      viewer: currentViewer == null
+          ? null
+          : CommentViewerState(
+              vote: currentViewer.vote,
+              voteUri: currentViewer.voteUri,
+            ),
+      embed: embed,
+      parsedEmbed: parsedEmbed,
+      moderation: moderation,
+      deletedAt: deletedAt,
+    );
+  }
 
   /// This view after an edit: a new [record] and [cid], everything else
   /// unchanged.

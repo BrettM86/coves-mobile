@@ -1034,8 +1034,9 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
   Future<void> _handleCommentSubmit(
     String content,
     List<RichTextFacet> facets,
-    ImagesEmbedInput? embed,
-  ) async {
+    ImagesEmbedInput? embed, {
+    required bool isNsfw,
+  }) async {
     final messenger = ScaffoldMessenger.of(context);
 
     try {
@@ -1043,6 +1044,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
         content: content,
         contentFacets: facets,
         embed: embed,
+        isNsfw: isNsfw,
       );
 
       if (mounted) {
@@ -1073,8 +1075,9 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
     String content,
     List<RichTextFacet> facets,
     ImagesEmbedInput? embed,
-    ThreadViewComment parentComment,
-  ) async {
+    ThreadViewComment parentComment, {
+    required bool isNsfw,
+  }) async {
     final messenger = ScaffoldMessenger.of(context);
 
     try {
@@ -1083,6 +1086,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
         contentFacets: facets,
         parentComment: parentComment,
         embed: embed,
+        isNsfw: isNsfw,
       );
 
       if (mounted) {
@@ -1155,8 +1159,14 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
       MaterialPageRoute<void>(
         builder: (context) => ReplyScreen(
           comment: comment,
-          onSubmit: (content, facets, embed) =>
-              _handleCommentReply(content, facets, embed, comment),
+          onSubmit: (content, facets, embed, {required isNsfw}) =>
+              _handleCommentReply(
+                content,
+                facets,
+                embed,
+                comment,
+                isNsfw: isNsfw,
+              ),
           commentsProvider: _commentsProvider,
         ),
       ),
@@ -1169,8 +1179,8 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
       MaterialPageRoute<void>(
         builder: (context) => ReplyScreen(
           editing: comment,
-          onSubmit: (content, facets, _) =>
-              _handleCommentEdit(content, facets, comment),
+          onSubmit: (content, facets, _, {required isNsfw}) =>
+              _handleCommentEdit(content, facets, comment, isNsfw: isNsfw),
           commentsProvider: _commentsProvider,
         ),
       ),
@@ -1181,8 +1191,9 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
   Future<void> _handleCommentEdit(
     String content,
     List<RichTextFacet> facets,
-    CommentView comment,
-  ) async {
+    CommentView comment, {
+    required bool isNsfw,
+  }) async {
     final messenger = ScaffoldMessenger.of(context);
 
     try {
@@ -1190,6 +1201,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
         comment: comment,
         content: content,
         facets: facets,
+        isNsfw: isNsfw,
       );
     } on Exception catch (e) {
       if (messenger.mounted) {

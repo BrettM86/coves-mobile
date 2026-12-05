@@ -1,5 +1,5 @@
 // The screens that open ReplyScreen forward its images embed, with the
-// intended parent, to CommentsProvider.createComment.
+// intended parent, and its NSFW switch to CommentsProvider.createComment.
 
 import 'dart:async';
 
@@ -131,6 +131,7 @@ void main() {
         content: anyNamed('content'),
         contentFacets: anyNamed('contentFacets'),
         embed: anyNamed('embed'),
+        selfLabels: anyNamed('selfLabels'),
       ),
     ).thenAnswer(
       (_) async => const CreateCommentResponse(
@@ -243,7 +244,7 @@ void main() {
       unawaited(
         tester
             .widget<ReplyScreen>(composer)
-            .onSubmit('', const [], _embed)
+            .onSubmit('', const [], _embed, isNsfw: false)
             .then<void>((_) {}, onError: (Object error) => failure = error),
       );
       // Lets the provider's post-create refresh and its bounded indexing
@@ -270,6 +271,59 @@ void main() {
       await tester.pump();
       // The released provider stays cached with its periodic timestamp
       // timer running; dispose it before the test's timer invariant runs.
+      cache.clearAll();
+    });
+  }
+
+  for (final row in rows) {
+    testWidgets('B3 ${row.name} sends the nsfw self-label when the reply '
+        'screen submits with the NSFW switch on', (tester) async {
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (methodCall) async => null,
+      );
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          null,
+        ),
+      );
+
+      await row.open(tester);
+      final composer = find.byType(ReplyScreen);
+      expect(composer, findsOneWidget, reason: 'the reply screen opened');
+
+      Object? failure;
+      unawaited(
+        tester
+            .widget<ReplyScreen>(composer)
+            .onSubmit('A sensitive reply', const [], null, isNsfw: true)
+            .then<void>((_) {}, onError: (Object error) => failure = error),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 30));
+      await tester.pumpAndSettle();
+
+      final captured = verify(
+        commentService.createComment(
+          rootUri: _postUri,
+          rootCid: _postCid,
+          parentUri: captureAnyNamed('parentUri'),
+          parentCid: anyNamed('parentCid'),
+          content: 'A sensitive reply',
+          contentFacets: anyNamed('contentFacets'),
+          embed: anyNamed('embed'),
+          selfLabels: captureAnyNamed('selfLabels'),
+        ),
+      ).captured;
+      expect(captured, [
+        row.parentUri,
+        ['nsfw'],
+      ]);
+      expect(failure, isNull);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
       cache.clearAll();
     });
   }

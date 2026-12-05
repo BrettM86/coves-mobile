@@ -145,7 +145,7 @@ void main() {
         tester,
         comment: comment,
         imagePreparer: preparer,
-        onSubmit: (content, facets, embed) async {
+        onSubmit: (content, facets, embed, {required isNsfw}) async {
           submitted = (content: content, facets: facets, embed: embed);
         },
       );
@@ -224,8 +224,9 @@ void main() {
         Future<void> onSubmit(
           String content,
           List<RichTextFacet> facets,
-          ImagesEmbedInput? embed,
-        ) async {
+          ImagesEmbedInput? embed, {
+          required bool isNsfw,
+        }) async {
           submitted.add((content: content, facets: facets, embed: embed));
         }
 
@@ -346,7 +347,7 @@ void main() {
         tester,
         comment: comment,
         imagePreparer: preparer,
-        onSubmit: (content, facets, embed) async {
+        onSubmit: (content, facets, embed, {required isNsfw}) async {
           submitted.add((content: content, facets: facets, embed: embed));
         },
       );
@@ -386,7 +387,7 @@ void main() {
         tester,
         comment: comment,
         imagePreparer: preparer,
-        onSubmit: (content, facets, embed) async {
+        onSubmit: (content, facets, embed, {required isNsfw}) async {
           submitted.add((content: content, facets: facets, embed: embed));
         },
       );
@@ -421,7 +422,7 @@ void main() {
         tester,
         comment: comment,
         imagePreparer: preparer,
-        onSubmit: (content, facets, embed) async {
+        onSubmit: (content, facets, embed, {required isNsfw}) async {
           submitted.add((content: content, facets: facets, embed: embed));
           if (submitted.length == 1) {
             throw ApiException('Rejected', statusCode: 500);
@@ -463,7 +464,7 @@ void main() {
         tester,
         comment: comment,
         imagePreparer: preparer,
-        onSubmit: (content, facets, embed) async {
+        onSubmit: (content, facets, embed, {required isNsfw}) async {
           submitted.add((content: content, facets: facets, embed: embed));
         },
       );
@@ -499,7 +500,7 @@ void main() {
         tester,
         comment: comment,
         imagePreparer: preparer,
-        onSubmit: (content, facets, embed) async {
+        onSubmit: (content, facets, embed, {required isNsfw}) async {
           submitted.add((content: content, facets: facets, embed: embed));
           if (submitted.length == 1) {
             throw ApiException('Rejected', statusCode: 500);
@@ -679,8 +680,9 @@ void main() {
         Future<void> onSubmit(
           String content,
           List<RichTextFacet> facets,
-          ImagesEmbedInput? embed,
-        ) async {
+          ImagesEmbedInput? embed, {
+          required bool isNsfw,
+        }) async {
           submitted.add((content: content, facets: facets, embed: embed));
           if (row.submitThrows && submitted.length == 1) {
             throw ApiException('Rejected', statusCode: 500);
@@ -861,7 +863,7 @@ void main() {
         tester,
         gate: gate,
         comment: comment,
-        onSubmit: (content, facets, embed) async {
+        onSubmit: (content, facets, embed, {required isNsfw}) async {
           submitted.add((content: content, facets: facets, embed: embed));
         },
       );
@@ -927,7 +929,7 @@ void main() {
         tester,
         gate: gate,
         comment: comment,
-        onSubmit: (content, facets, embed) async {
+        onSubmit: (content, facets, embed, {required isNsfw}) async {
           submitted.add((content: content, facets: facets, embed: embed));
         },
       );
@@ -956,7 +958,7 @@ void main() {
       tester,
       gate: gate,
       comment: comment,
-      onSubmit: (content, facets, embed) async {
+      onSubmit: (content, facets, embed, {required isNsfw}) async {
         submitted.add((content: content, facets: facets, embed: embed));
       },
     );

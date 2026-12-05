@@ -240,5 +240,67 @@ void main() {
         expect(output, contains('POST /xrpc/social.coves.admin.submitReport'));
       });
     }
+
+    test('B8 label appeal request logs metadata only', () async {
+      adapter.onPost(
+        '/xrpc/com.atproto.moderation.createReport',
+        (server) => server.reply(200, {
+          'id': 12,
+          'reason': 'APPEAL-REASON-RESPONSE-MARKER',
+        }),
+        data: Matchers.any,
+      );
+
+      await dio.post(
+        '/xrpc/com.atproto.moderation.createReport',
+        data: {
+          'reasonType': 'com.atproto.moderation.defs#reasonAppeal',
+          'subject': {
+            r'$type': 'com.atproto.repo.strongRef',
+            'uri': 'at://did:plc:author/social.coves.community.post/APPEAL-SUBJECT-MARKER',
+            'cid': 'bafy-post',
+          },
+          'reason': 'APPEAL-REASON-MARKER',
+        },
+      );
+
+      final output = logLines.join('\n');
+      for (final marker in [
+        'APPEAL-REASON-MARKER',
+        'APPEAL-REASON-RESPONSE-MARKER',
+        'APPEAL-SUBJECT-MARKER',
+        'SECRET-TOKEN-MARKER',
+      ]) {
+        expect(output, isNot(contains(marker)), reason: marker);
+      }
+      expect(
+        output,
+        contains('POST /xrpc/com.atproto.moderation.createReport'),
+      );
+    });
+
+    test('B8 a label appeal error echoing the reason is not logged', () {
+      final request = RequestOptions(
+        path: '/xrpc/com.atproto.moderation.createReport',
+        method: 'POST',
+      );
+      mapDioException(
+        DioException(
+          requestOptions: request,
+          response: Response(
+            requestOptions: request,
+            statusCode: 400,
+            data: {
+              'error': 'InvalidRequest',
+              'message': 'reason APPEAL-REASON-MARKER is invalid',
+            },
+          ),
+          type: DioExceptionType.badResponse,
+        ),
+        operation: 'send label appeal',
+      );
+
+      expect(logLines.join('\n'), isNot(contains('APPEAL-REASON-MARKER')));
+    });
   });
 }

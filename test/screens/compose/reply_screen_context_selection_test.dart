@@ -61,7 +61,7 @@ void main() {
         (harness) => ReplyScreen(
           post: _post(),
           commentsProvider: harness.commentsProvider,
-          onSubmit: (content, facets, embed) async {},
+          onSubmit: (content, facets, embed, {required isNsfw}) async {},
         ),
       ),
       (
@@ -70,7 +70,7 @@ void main() {
         (harness) => ReplyScreen(
           comment: _comment(),
           commentsProvider: harness.commentsProvider,
-          onSubmit: (content, facets, embed) async {},
+          onSubmit: (content, facets, embed, {required isNsfw}) async {},
         ),
       ),
     ];
@@ -364,7 +364,7 @@ void _contentOnlySelectionTests() {
             post: post,
             comment: comment,
             commentsProvider: harness.commentsProvider,
-            onSubmit: (content, facets, embed) async {},
+            onSubmit: (content, facets, embed, {required isNsfw}) async {},
           ),
         ),
       ),

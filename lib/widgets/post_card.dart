@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../constants/app_colors.dart';
+import '../models/moderation_subject_state.dart';
 import '../models/post.dart';
 import '../services/streamable_service.dart';
 import '../utils/community_handle_utils.dart';
@@ -16,6 +17,7 @@ import 'community_avatar.dart';
 import 'community_software_logo.dart';
 import 'external_link_bar.dart';
 import 'image_viewer.dart';
+import 'label_attribution.dart';
 import 'media/media_aspect.dart';
 import 'media/media_surface.dart';
 import 'media/native_image_embed.dart';
@@ -414,6 +416,18 @@ class _PostCardContent extends StatelessWidget {
                     child: SensitiveContentBanner(
                       concealed: concealed,
                       onToggle: onToggleReveal,
+                    ),
+                  ),
+                  ContentOnlySelectionExclusion(
+                    child: LabelAttributionLines(
+                      subject: StrongRef(
+                        uri: post.post.uri,
+                        cid: post.post.cid,
+                      ),
+                      authorDid: post.post.author.did,
+                      selfLabels: post.post.record?.labels ?? const [],
+                      contentLabels:
+                          post.post.moderation?.contentLabels ?? const [],
                     ),
                   ),
                   const SizedBox(height: 8),

@@ -1,6 +1,7 @@
 // Acceptance test for comment editing: from post detail, the author's own
 // comment opens in the edit screen, saves through CommentService, and the
-// card shows the saved text while reads still serve the old text.
+// card shows the saved text while reads still serve the old text. The edit
+// screen's NSFW switch reaches the saved record's self-labels.
 
 import 'package:coves_flutter/constants/app_theme.dart';
 import 'package:coves_flutter/models/comment.dart';
@@ -9,6 +10,7 @@ import 'package:coves_flutter/providers/block_provider.dart';
 import 'package:coves_flutter/providers/viewer_authority_provider.dart';
 import 'package:coves_flutter/providers/vote_provider.dart';
 import 'package:coves_flutter/screens/compose/reply_screen.dart';
+import 'package:coves_flutter/screens/home/focused_thread_screen.dart';
 import 'package:coves_flutter/screens/home/post_detail_screen.dart';
 import 'package:coves_flutter/services/api_exceptions.dart';
 import 'package:coves_flutter/services/comment_service.dart';
@@ -31,6 +33,13 @@ const _viewerDid = 'did:plc:viewer';
 const _ownUri = 'at://did:plc:viewer/social.coves.community.comment/own';
 const _oldText = 'My comment before the edit';
 const _newText = 'My comment after the edit';
+const _nsfwAndSpoiler = <String, dynamic>{
+  r'$type': 'com.atproto.label.defs#selfLabels',
+  'values': [
+    {'val': 'nsfw'},
+    {'val': 'spoiler'},
+  ],
+};
 
 Finder _cardOf(String uri) => find.byWidgetPredicate(
   (widget) => widget is CommentCard && widget.comment.uri == uri,
@@ -124,7 +133,8 @@ void main() {
     });
   }
 
-  Future<void> pumpPostDetail(WidgetTester tester) async {
+  /// Pumps [home] (post detail when null) under the app's providers.
+  Future<void> pumpPostDetail(WidgetTester tester, {Widget? home}) async {
     tester.view.physicalSize = const Size(1080, 2400);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -154,7 +164,8 @@ void main() {
         ],
         child: MaterialApp(
           theme: AppTheme.dark,
-          home: PostDetailScreen(sessionStamp: null, post: removalPost()),
+          home:
+              home ?? PostDetailScreen(sessionStamp: null, post: removalPost()),
         ),
       ),
     );
@@ -222,5 +233,136 @@ void main() {
     await editOwnComment(tester);
 
     expect(find.byType(SnackBar), findsOneWidget);
+  });
+
+  editTest('B4 saving an edit from post detail with the NSFW switch off '
+      'sends the record without the nsfw self-label', (tester) async {
+    when(
+      api.getComments(
+        postUri: anyNamed('postUri'),
+        sort: anyNamed('sort'),
+        timeframe: anyNamed('timeframe'),
+        depth: anyNamed('depth'),
+        limit: anyNamed('limit'),
+        cursor: anyNamed('cursor'),
+        parentRkey: anyNamed('parentRkey'),
+      ),
+    ).thenAnswer(
+      (_) async => CommentsResponse(
+        post: null,
+        comments: [
+          ThreadViewComment(
+            comment: fixtureComment(
+              uri: _ownUri,
+              authorDid: _viewerDid,
+              text: _oldText,
+              labels: _nsfwAndSpoiler,
+            ),
+          ),
+        ],
+      ),
+    );
+    await pumpPostDetail(tester);
+    await tester.tap(
+      find.descendant(
+        of: _cardOf(_ownUri),
+        matching: find.byTooltip('Comment options'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Edit comment'));
+    await tester.pumpAndSettle();
+
+    await tester
+        .widget<ReplyScreen>(find.byType(ReplyScreen))
+        .onSubmit(_newText, const [], null, isNsfw: false);
+    await tester.pumpAndSettle();
+
+    final record =
+        verify(
+              commentService.updateComment(
+                uri: _ownUri,
+                content: anyNamed('content'),
+                facets: anyNamed('facets'),
+                record: captureAnyNamed('record'),
+              ),
+            ).captured.single
+            as CommentRecord;
+    expect(record.labels, {
+      r'$type': 'com.atproto.label.defs#selfLabels',
+      'values': [
+        {'val': 'spoiler'},
+      ],
+    });
+  });
+
+  editTest('T3 saving an edit from a focused thread with the NSFW switch off '
+      'sends the record without the nsfw self-label', (tester) async {
+    final ownThread = ThreadViewComment(
+      comment: fixtureComment(
+        uri: _ownUri,
+        authorDid: _viewerDid,
+        text: _oldText,
+        labels: _nsfwAndSpoiler,
+      ),
+    );
+    when(
+      api.getComments(
+        postUri: anyNamed('postUri'),
+        sort: anyNamed('sort'),
+        timeframe: anyNamed('timeframe'),
+        depth: anyNamed('depth'),
+        limit: anyNamed('limit'),
+        cursor: anyNamed('cursor'),
+        parentRkey: anyNamed('parentRkey'),
+      ),
+    ).thenAnswer(
+      (_) async => CommentsResponse(post: null, comments: [ownThread]),
+    );
+    final provider = cache.acquireProvider(
+      postUri: removalPostUri,
+      postCid: removalPostCid,
+    );
+    await provider.loadComments(refresh: true);
+    await pumpPostDetail(
+      tester,
+      home: FocusedThreadScreen(
+        thread: ownThread,
+        ancestors: const [],
+        commentsProvider: provider,
+        parentPost: removalPost().post,
+      ),
+    );
+    await tester.tap(
+      find.descendant(
+        of: _cardOf(_ownUri),
+        matching: find.byTooltip('Comment options'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Edit comment'));
+    await tester.pumpAndSettle();
+
+    await tester
+        .widget<ReplyScreen>(find.byType(ReplyScreen))
+        .onSubmit(_newText, const [], null, isNsfw: false);
+    await tester.pumpAndSettle();
+
+    final record =
+        verify(
+              commentService.updateComment(
+                uri: _ownUri,
+                content: anyNamed('content'),
+                facets: anyNamed('facets'),
+                record: captureAnyNamed('record'),
+              ),
+            ).captured.single
+            as CommentRecord;
+    expect(record.labels, {
+      r'$type': 'com.atproto.label.defs#selfLabels',
+      'values': [
+        {'val': 'spoiler'},
+      ],
+    });
   });
 }

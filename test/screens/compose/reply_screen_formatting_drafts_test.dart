@@ -117,6 +117,69 @@ void main() {
     });
   });
 
+  group('F2 ReplyScreen drafts keep the NSFW switch', () {
+    Finder nsfwSwitch() => find.bySemanticsLabel('NSFW');
+
+    void expectNsfwSwitch(WidgetTester tester, {required bool on}) {
+      expect(nsfwSwitch(), findsOneWidget, reason: 'the NSFW switch');
+      expect(
+        tester.getSemantics(nsfwSwitch()),
+        isSemantics(label: 'NSFW', hasToggledState: true, isToggled: on),
+      );
+    }
+
+    toolbarTest('closing by Cancel with the switch on, then reopening, '
+        'restores the switch on', (tester) async {
+      await harness.openRecordingReply(tester);
+      await tester.enterText(find.byType(EditableText), 'A sensitive draft');
+      await tester.pump();
+      await tester.tap(nsfwSwitch());
+      await tester.pump();
+      expectNsfwSwitch(tester, on: true);
+
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(find.byType(ReplyScreen), findsNothing);
+
+      await reopen(tester);
+
+      expectField(tester, text: 'A sensitive draft');
+      expectNsfwSwitch(tester, on: true);
+    });
+
+    toolbarTest('a send with the switch on that fails after system back '
+        'restores the switch on', (tester) async {
+      final submit = Completer<void>();
+      await harness.pumpBase(tester);
+      await harness.pushReply(
+        tester,
+        comment: createComment(_parentUri),
+        onSubmit: (content, facets, embed, {required isNsfw}) => submit.future,
+      );
+      await tester.enterText(find.byType(EditableText), 'A sensitive reply');
+      await tester.pump();
+      await tester.tap(nsfwSwitch());
+      await tester.pump();
+
+      await tapSendAndPumpUntilInFlight(tester);
+      await systemBackAndFinishTransition(tester);
+      expect(find.byType(ReplyScreen), findsNothing);
+
+      submit.completeError(Exception('network unreachable'));
+      await tester.pump();
+
+      await reopen(tester);
+      expectField(tester, text: 'A sensitive reply');
+      expectNsfwSwitch(tester, on: true);
+    });
+
+    toolbarTest('an empty composer opens with the switch off', (tester) async {
+      await harness.openRecordingReply(tester);
+
+      expectNsfwSwitch(tester, on: false);
+    });
+  });
+
   group('ReplyScreen submit snapshot', () {
     toolbarTest('edits and formatting changes made while a mention lookup is '
         'pending do not change what is sent', (tester) async {
@@ -206,7 +269,7 @@ void main() {
       await harness.pushReply(
         tester,
         comment: createComment(_parentUri),
-        onSubmit: (content, facets, embed) => submit.future,
+        onSubmit: (content, facets, embed, {required isNsfw}) => submit.future,
       );
       await typeAndSelect(
         tester,
@@ -247,7 +310,7 @@ void main() {
       await harness.pushReply(
         tester,
         comment: createComment(_parentUri),
-        onSubmit: (content, facets, embed) => submit.future,
+        onSubmit: (content, facets, embed, {required isNsfw}) => submit.future,
       );
       await typeAndSelect(
         tester,

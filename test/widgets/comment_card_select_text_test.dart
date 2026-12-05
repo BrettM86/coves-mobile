@@ -67,11 +67,12 @@ CommentView _comment({
   List<RichTextFacet>? facets,
   Map<String, dynamic>? embed,
   PostEmbed? parsedEmbed,
+  Map<String, dynamic>? labels,
 }) {
   return CommentView(
     uri: 'at://$_authorDid/social.coves.community.comment/3ksheet01',
     cid: 'cid-sheet',
-    record: CommentRecord(content: content, facets: facets),
+    record: CommentRecord(content: content, facets: facets, labels: labels),
     createdAt: _createdAt,
     indexedAt: _createdAt,
     author: AuthorView(did: _authorDid, handle: 'sheet.author.test'),
@@ -623,6 +624,49 @@ void main() {
         // Unmount so the next row starts from a fresh card and closed menu.
         await tester.pumpWidget(const SizedBox.shrink());
       }
+    }, variant: android);
+  });
+
+  group('Select text on a sensitive comment', () {
+    testWidgets('F1 a concealed comment offers no Select text until it is '
+        'revealed', (tester) async {
+      await _pumpCard(
+        tester,
+        _comment(
+          content: _shortBody,
+          labels: const {
+            r'$type': 'com.atproto.label.defs#selfLabels',
+            'values': [
+              {'val': 'nsfw'},
+            ],
+          },
+        ),
+        parentPost: _parentPost(),
+      );
+      await _openMenu(tester);
+
+      expect(
+        _menuItemTexts(tester),
+        containsAll(['Share', 'Copy link']),
+        reason: 'concealed: menu open',
+      );
+      expect(
+        find.text('Select text'),
+        findsNothing,
+        reason: 'concealed: Select text',
+      );
+
+      await tester.tapAt(Offset.zero);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('sensitive-content-banner')));
+      await tester.pumpAndSettle();
+      await _openMenu(tester);
+
+      expect(
+        find.text('Select text'),
+        findsOneWidget,
+        reason: 'revealed: Select text',
+      );
     }, variant: android);
   });
 

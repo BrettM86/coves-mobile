@@ -164,6 +164,8 @@ void main() {
       (path: '/xrpc/social.coves.administration.x', private: false),
       (path: '/xrpc/social.coves.feed.getTimeline', private: false),
       (path: '/xrpc/social.coves.moderation.listActions', private: false),
+      (path: '/xrpc/com.atproto.moderation.createReport', private: true),
+      (path: '/xrpc/com.atproto.moderation.createReport?x=1', private: true),
     ]) {
       test('${row.path} -> ${row.private}', () {
         expect(isPrivateModerationPath(row.path), row.private);

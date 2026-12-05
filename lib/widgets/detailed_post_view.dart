@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../constants/app_colors.dart';
+import '../models/moderation_subject_state.dart';
 import '../models/post.dart';
 import '../services/streamable_service.dart';
 import '../utils/date_time_utils.dart';
@@ -14,6 +15,7 @@ import '../utils/url_policy.dart';
 import 'bluesky_post_card.dart';
 import 'external_link_bar.dart';
 import 'image_viewer.dart';
+import 'label_attribution.dart';
 import 'media/favicon.dart';
 import 'media/media_aspect.dart';
 import 'media/media_surface.dart';
@@ -214,9 +216,26 @@ class _DetailedPostViewState extends State<DetailedPostView> {
                   child: SelectionContainer.disabled(
                     child: Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 16),
-                      child: SensitiveContentBanner(
-                        concealed: _concealed,
-                        onToggle: _toggleReveal,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          SensitiveContentBanner(
+                            concealed: _concealed,
+                            onToggle: _toggleReveal,
+                          ),
+                          LabelAttributionLines(
+                            subject: StrongRef(
+                              uri: widget.post.post.uri,
+                              cid: widget.post.post.cid,
+                            ),
+                            authorDid: widget.post.post.author.did,
+                            selfLabels:
+                                widget.post.post.record?.labels ?? const [],
+                            contentLabels:
+                                widget.post.post.moderation?.contentLabels ??
+                                const [],
+                          ),
+                        ],
                       ),
                     ),
                   ),

@@ -491,8 +491,8 @@ class _FocusedThreadBodyState extends State<_FocusedThreadBody> {
       MaterialPageRoute<void>(
         builder: (navigatorContext) => ReplyScreen(
           comment: comment,
-          onSubmit: (content, facets, embed) =>
-              _submitReply(content, facets, embed, comment),
+          onSubmit: (content, facets, embed, {required isNsfw}) =>
+              _submitReply(content, facets, embed, comment, isNsfw: isNsfw),
           commentsProvider: context.read<CommentsProvider>(),
         ),
       ),
@@ -506,8 +506,9 @@ class _FocusedThreadBodyState extends State<_FocusedThreadBody> {
     String content,
     List<RichTextFacet> facets,
     ImagesEmbedInput? embed,
-    ThreadViewComment parent,
-  ) async {
+    ThreadViewComment parent, {
+    required bool isNsfw,
+  }) async {
     final messenger = ScaffoldMessenger.of(context);
     try {
       await widget.commentsProvider.createComment(
@@ -515,6 +516,7 @@ class _FocusedThreadBodyState extends State<_FocusedThreadBody> {
         contentFacets: facets,
         parentComment: parent,
         embed: embed,
+        isNsfw: isNsfw,
       );
     } on Exception catch (e) {
       if (messenger.mounted) {
@@ -547,8 +549,8 @@ class _FocusedThreadBodyState extends State<_FocusedThreadBody> {
       MaterialPageRoute<void>(
         builder: (navigatorContext) => ReplyScreen(
           editing: comment,
-          onSubmit: (content, facets, _) =>
-              _submitEdit(content, facets, comment),
+          onSubmit: (content, facets, _, {required isNsfw}) =>
+              _submitEdit(content, facets, comment, isNsfw: isNsfw),
           commentsProvider: widget.commentsProvider,
         ),
       ),
@@ -562,8 +564,9 @@ class _FocusedThreadBodyState extends State<_FocusedThreadBody> {
   Future<void> _submitEdit(
     String content,
     List<RichTextFacet> facets,
-    CommentView comment,
-  ) async {
+    CommentView comment, {
+    required bool isNsfw,
+  }) async {
     final messenger = ScaffoldMessenger.of(context);
     final CommentView updated;
     try {
@@ -571,6 +574,7 @@ class _FocusedThreadBodyState extends State<_FocusedThreadBody> {
         comment: comment,
         content: content,
         facets: facets,
+        isNsfw: isNsfw,
       );
     } on Exception catch (e) {
       if (messenger.mounted) {

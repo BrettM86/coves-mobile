@@ -3,7 +3,22 @@ import '../utils/notification_timestamp.dart';
 import '../utils/removal_copy.dart';
 import 'post.dart';
 
-enum NotificationReason { postReply, commentReply, mention, upvote }
+enum NotificationReason {
+  postReply,
+  commentReply,
+  mention,
+  upvote,
+
+  /// Coves moderation labelled the viewer's post or comment NSFW.
+  contentLabeled,
+
+  /// A moderator resolved the viewer's appeal of an NSFW label; see
+  /// [NotificationView.appealOutcome].
+  appealResolved,
+}
+
+/// How a moderator resolved the viewer's appeal of an NSFW label.
+enum NotificationAppealOutcome { granted, denied }
 
 enum NotificationReferenceStatus {
   deleted,
@@ -218,13 +233,24 @@ class NotificationView {
     this.author,
     this.upvoteCount,
     this.recentUpvoters = const [],
+    this.appealOutcome,
   });
+
+  /// Whether [reason] is about a label on the viewer's own content, so the
+  /// row has a [subject] and no [author] or [record].
+  bool get isLabelNotification =>
+      reason == NotificationReason.contentLabeled ||
+      reason == NotificationReason.appealResolved;
 
   String get identity => switch (reason) {
     NotificationReason.postReply => 'postReply|${record!.uri}',
     NotificationReason.commentReply => 'commentReply|${record!.uri}',
     NotificationReason.mention => 'mention|${record!.uri}',
     NotificationReason.upvote => 'upvote|${subject!.uri}',
+    // One subject can be labelled, appealed and labelled again over time,
+    // so the time keeps each of those rows distinct.
+    NotificationReason.contentLabeled || NotificationReason.appealResolved =>
+      '${reason.name}|${subject!.uri}|$sortAt',
   };
 
   /// This notification with [isRead] replaced and every other field kept.
@@ -238,6 +264,7 @@ class NotificationView {
     author: author,
     upvoteCount: upvoteCount,
     recentUpvoters: recentUpvoters,
+    appealOutcome: appealOutcome,
   );
 
   static NotificationView? tryFromJson(Map<String, dynamic> json) {
@@ -246,6 +273,8 @@ class NotificationView {
       'commentReply' => NotificationReason.commentReply,
       'mention' => NotificationReason.mention,
       'upvote' => NotificationReason.upvote,
+      'contentLabeled' => NotificationReason.contentLabeled,
+      'appealResolved' => NotificationReason.appealResolved,
       _ => null,
     };
     if (reason == null ||
@@ -263,8 +292,14 @@ class NotificationView {
       return NotificationReference.fromJson(value);
     }
 
-    final rootPost = reference(json['rootPost']);
     final subject = reference(json['subject']);
+    if (reason
+        case NotificationReason.contentLabeled ||
+            NotificationReason.appealResolved) {
+      return _labelNotification(json, reason, subject, reference);
+    }
+
+    final rootPost = reference(json['rootPost']);
     final record = reference(json['record']);
     if (rootPost == null ||
         (reason == NotificationReason.upvote
@@ -298,15 +333,61 @@ class NotificationView {
     );
   }
 
+  /// A contentLabeled or appealResolved row: a [subject] post or comment and,
+  /// for a comment, its root post. A post subject is its own root post. Null
+  /// when the subject is neither, a comment arrives without its root post, or
+  /// an appealResolved row lacks a known outcome.
+  static NotificationView? _labelNotification(
+    Map<String, dynamic> json,
+    NotificationReason reason,
+    NotificationReference? subject,
+    NotificationReference? Function(Object?) reference,
+  ) {
+    if (subject == null) {
+      return null;
+    }
+    final rootPost = switch (moderationSubjectUriKind(subject.uri)) {
+      ModerationSubjectKind.post => subject,
+      ModerationSubjectKind.comment => reference(json['rootPost']),
+      ModerationSubjectKind.item || ModerationSubjectKind.hidden => null,
+    };
+    final appealOutcome = switch (json['appealOutcome']) {
+      'granted' => NotificationAppealOutcome.granted,
+      'denied' => NotificationAppealOutcome.denied,
+      _ => null,
+    };
+    if (rootPost == null ||
+        (reason == NotificationReason.appealResolved &&
+            appealOutcome == null)) {
+      return null;
+    }
+    return NotificationView(
+      reason: reason,
+      sortAt: json['sortAt'] as String,
+      isRead: json['isRead'] as bool,
+      rootPost: rootPost,
+      subject: subject,
+      appealOutcome: reason == NotificationReason.appealResolved
+          ? appealOutcome
+          : null,
+    );
+  }
+
   final NotificationReason reason;
   final String sortAt;
   final bool isRead;
+
+  /// The post the notification's thread hangs from. For a label row on a
+  /// post this is the labelled post itself.
   final NotificationReference rootPost;
   final NotificationReference? subject;
   final NotificationReference? record;
   final NotificationActor? author;
   final int? upvoteCount;
   final List<NotificationActor> recentUpvoters;
+
+  /// The outcome of an appealResolved notification; null for other reasons.
+  final NotificationAppealOutcome? appealOutcome;
 }
 
 class NotificationPage {

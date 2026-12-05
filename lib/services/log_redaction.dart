@@ -11,10 +11,11 @@ library;
 
 /// Private moderation and admin routes must log only request metadata.
 /// listActions is the public exception; query values never affect the
-/// classification.
+/// classification. createReport carries a label appeal's free-text reason.
 bool isPrivateModerationPath(String requestPath) {
   final path = requestPath.split('?').first;
   return path.startsWith('/xrpc/social.coves.admin.') ||
+      path == '/xrpc/com.atproto.moderation.createReport' ||
       (path.contains('social.coves.moderation.') &&
           path != '/xrpc/social.coves.moderation.listActions');
 }

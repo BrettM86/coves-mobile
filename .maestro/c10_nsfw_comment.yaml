@@ -1,0 +1,273 @@
+# Section C — the comment composer's NSFW self-label.
+# Posts a plain top-level comment stamped with this run's time on the NASA
+# fixture, then replies to it with the composer's NSFW switch on:
+# 1. the switch starts off; the plain comment renders with no banner and no
+#    "Labeled by" line;
+# 2. the NSFW reply renders concealed: a "Show sensitive content" banner
+#    ("NSFW Content" / "Show"), no body, and "Labeled by the author." with
+#    a circled-! "About this label: Labeled by the author." button. It opens a sheet that explains
+#    the self-label and offers no Appeal;
+# 3. while concealed its "Comment options" menu has no "Select text"; Show
+#    reveals the body (and the menu then offers Select text); Hide conceals
+#    it again;
+# 4. Edit on the reply opens the composer with the switch on; turning it off
+#    and saving renders the reply with no banner, also after a refresh.
+# The NSFW reply is reached as the comment directly below this run's plain
+# parent, because a concealed card does not carry its text.
+# NOTE: never use hideKeyboard in the composer — Maestro implements it as a
+# BACK press, which closes the reply screen.
+# Assumes a signed-in session as mari (a1_login_session). Leaves both
+# comments behind, as c2, e10 and e11 do.
+appId: social.coves.dev
+---
+- retry:
+    maxRetries: 2
+    commands:
+      - launchApp:
+          stopApp: true
+      - extendedWaitUntil:
+          visible: "Discover feed.*"
+          timeout: 30000
+# Reach the fixture through !science post search, not the flooded Discover
+# feed (docs/QA_LOOP.md "Reaching fixtures")
+- runFlow:
+    file: subflows/open_science_post.yaml
+    env:
+      QUERY: "NASA delays"
+      TITLE: "NASA delays .*Swift telescope.*"
+- extendedWaitUntil:
+    visible: "NASA delays[\\s\\S]*"
+    timeout: 15000
+- evalScript: ${output.c10Stamp = 'C10 ' + Date.now()}
+- evalScript: ${output.c10Plain = output.c10Stamp + ' plain parent'}
+- evalScript: ${output.c10Nsfw = output.c10Stamp + ' nsfw reply'}
+# --- scenario 2: the switch is off by default; post a plain comment ---
+- tapOn: "Comment"
+- extendedWaitUntil:
+    visible: "Send comment[\\s\\S]*"
+    timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 5000
+- assertVisible:
+    text: "NSFW"
+    checked: false
+- inputText: ${output.c10Plain}
+- tapOn: "Send comment[\\s\\S]*"
+- extendedWaitUntil:
+    visible: "View [0-9]+ comments?[\\s\\S]*"
+    timeout: 20000
+- tapOn: "View [0-9]+ comments?[\\s\\S]*"
+- scrollUntilVisible:
+    element:
+      text: "[\\s\\S]*${output.c10Plain}[\\s\\S]*"
+    direction: DOWN
+    timeout: 30000
+    centerElement: true
+- takeScreenshot: build/maestro/c10_plain_comment
+# --- reply to it with the NSFW switch on ---
+- tapOn: "[\\s\\S]*${output.c10Plain}[\\s\\S]*"
+- extendedWaitUntil:
+    visible: "Send comment[\\s\\S]*"
+    timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 5000
+- assertVisible:
+    text: "NSFW"
+    checked: false
+- tapOn: "NSFW"
+- assertVisible:
+    text: "NSFW"
+    checked: true
+- inputText: ${output.c10Nsfw}
+- tapOn: "Send comment[\\s\\S]*"
+- extendedWaitUntil:
+    notVisible: "Send comment[\\s\\S]*"
+    timeout: 20000
+- waitForAnimationToEnd:
+    timeout: 5000
+# --- scenario 1: the reply renders concealed, directly below its parent ---
+# A concealed card's merged text is "<age>, Double tap ..." with no body (the
+# label line is its own node); `below` the parent picks the nearest such card,
+# which is this run's reply.
+- extendedWaitUntil:
+    visible:
+      text: "[0-9]+[a-z]+, Double tap[\\s\\S]*"
+      below: "[\\s\\S]*${output.c10Plain}[\\s\\S]*"
+    timeout: 20000
+- assertVisible:
+    text: "Show sensitive content"
+    childOf:
+      text: "[0-9]+[a-z]+, Double tap[\\s\\S]*"
+      below: "[\\s\\S]*${output.c10Plain}[\\s\\S]*"
+- assertVisible:
+    text: "NSFW Content\\nShow"
+    childOf:
+      text: "[0-9]+[a-z]+, Double tap[\\s\\S]*"
+      below: "[\\s\\S]*${output.c10Plain}[\\s\\S]*"
+- assertVisible:
+    text: "Labeled by the author\\."
+    childOf:
+      text: "[0-9]+[a-z]+, Double tap[\\s\\S]*"
+      below: "[\\s\\S]*${output.c10Plain}[\\s\\S]*"
+- assertVisible:
+    text: "About this label: Labeled by the author\\."
+    childOf:
+      text: "[0-9]+[a-z]+, Double tap[\\s\\S]*"
+      below: "[\\s\\S]*${output.c10Plain}[\\s\\S]*"
+- assertNotVisible: "[\\s\\S]*${output.c10Nsfw}[\\s\\S]*"
+# scenario 2: the plain parent has no banner and no attribution line
+- assertVisible: "[0-9]+[a-z]+\\n${output.c10Plain}, Double tap[\\s\\S]*"
+- assertNotVisible:
+    text: ".*sensitive content"
+    childOf:
+      text: "[\\s\\S]*${output.c10Plain}[\\s\\S]*"
+- takeScreenshot: build/maestro/c10_concealed_comment
+# --- scenario 3: no Select text while concealed ---
+- tapOn:
+    text: "Comment options"
+    childOf:
+      text: "[0-9]+[a-z]+, Double tap[\\s\\S]*"
+      below: "[\\s\\S]*${output.c10Plain}[\\s\\S]*"
+- extendedWaitUntil:
+    visible: "Copy link"
+    timeout: 5000
+- assertVisible: "Share"
+- assertNotVisible: "Select text"
+- takeScreenshot: build/maestro/c10_concealed_menu
+# Close the menu with a harmless item: a BACK press with the menu open
+# also pops the post detail screen.
+- tapOn: "Copy link"
+- extendedWaitUntil:
+    notVisible: "Copy link"
+    timeout: 5000
+# --- About this label explains the self-label and offers no Appeal ---
+- tapOn:
+    text: "About this label: Labeled by the author\\."
+    childOf:
+      text: "[0-9]+[a-z]+, Double tap[\\s\\S]*"
+      below: "[\\s\\S]*${output.c10Plain}[\\s\\S]*"
+- extendedWaitUntil:
+    visible: "The author marked this NSFW\\. Only the author can remove the label\\."
+    timeout: 5000
+- assertVisible: "Labeled by the author\\."
+- assertNotVisible: "Appeal"
+- takeScreenshot: build/maestro/c10_label_sheet
+- back
+- extendedWaitUntil:
+    notVisible: "The author marked this NSFW\\..*"
+    timeout: 5000
+# --- Show reveals the body; the menu then offers Select text ---
+- tapOn:
+    text: "Show sensitive content"
+    childOf:
+      text: "[0-9]+[a-z]+, Double tap[\\s\\S]*"
+      below: "[\\s\\S]*${output.c10Plain}[\\s\\S]*"
+- extendedWaitUntil:
+    visible: "[\\s\\S]*${output.c10Nsfw}[\\s\\S]*"
+    timeout: 5000
+- assertVisible:
+    text: "Hide sensitive content"
+    childOf:
+      text: "[\\s\\S]*${output.c10Nsfw}[\\s\\S]*"
+- takeScreenshot: build/maestro/c10_revealed_comment
+- tapOn:
+    text: "Comment options"
+    childOf:
+      text: "[\\s\\S]*${output.c10Nsfw}[\\s\\S]*"
+- extendedWaitUntil:
+    visible: "Select text"
+    timeout: 5000
+- assertVisible: "Copy link"
+- tapOn: "Copy link"
+- extendedWaitUntil:
+    notVisible: "Select text"
+    timeout: 5000
+# --- Hide conceals it again ---
+- tapOn:
+    text: "Hide sensitive content"
+    childOf:
+      text: "[\\s\\S]*${output.c10Nsfw}[\\s\\S]*"
+- extendedWaitUntil:
+    notVisible: "[\\s\\S]*${output.c10Nsfw}[\\s\\S]*"
+    timeout: 5000
+- assertVisible:
+    text: "Show sensitive content"
+    childOf:
+      text: "[0-9]+[a-z]+, Double tap[\\s\\S]*"
+      below: "[\\s\\S]*${output.c10Plain}[\\s\\S]*"
+# --- scenario 4: Edit shows the switch on; off + Save drops the banner ---
+- tapOn:
+    text: "Show sensitive content"
+    childOf:
+      text: "[0-9]+[a-z]+, Double tap[\\s\\S]*"
+      below: "[\\s\\S]*${output.c10Plain}[\\s\\S]*"
+- extendedWaitUntil:
+    visible: "[\\s\\S]*${output.c10Nsfw}[\\s\\S]*"
+    timeout: 5000
+- tapOn:
+    text: "Comment options"
+    childOf:
+      text: "[\\s\\S]*${output.c10Nsfw}[\\s\\S]*"
+- tapOn: "Edit comment"
+- extendedWaitUntil:
+    visible: "Save comment"
+    timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 5000
+- assertVisible: "[\\s\\S]*${output.c10Nsfw}[\\s\\S]*"
+- assertVisible:
+    text: "NSFW"
+    checked: true
+- takeScreenshot: build/maestro/c10_edit_switch_on
+- tapOn: "NSFW"
+- assertVisible:
+    text: "NSFW"
+    checked: false
+- tapOn: "Save comment"
+- extendedWaitUntil:
+    notVisible: "Save comment"
+    timeout: 20000
+# The card's merged text is now the body alone: no attribution line
+- extendedWaitUntil:
+    visible: "[0-9]+[a-z]+\\n${output.c10Nsfw}, Double tap[\\s\\S]*"
+    timeout: 15000
+- assertNotVisible:
+    text: ".*sensitive content"
+    childOf:
+      text: "[\\s\\S]*${output.c10Nsfw}[\\s\\S]*"
+- assertNotVisible:
+    text: "About this label.*"
+    childOf:
+      text: "[\\s\\S]*${output.c10Nsfw}[\\s\\S]*"
+- takeScreenshot: build/maestro/c10_edited_unlabeled
+# --- a cold relaunch loads the unlabeled reply from the server ---
+# The AppView indexes the edit through Jetstream; retry the reload until
+# the server copy has it.
+- retry:
+    maxRetries: 3
+    commands:
+      - launchApp:
+          stopApp: true
+      - extendedWaitUntil:
+          visible: "Discover feed.*"
+          timeout: 30000
+      - runFlow:
+          file: subflows/open_science_post.yaml
+          env:
+            QUERY: "NASA delays"
+            TITLE: "NASA delays .*Swift telescope.*"
+      - extendedWaitUntil:
+          visible: "View [0-9]+ comments?[\\s\\S]*"
+          timeout: 20000
+      - tapOn: "View [0-9]+ comments?[\\s\\S]*"
+      - scrollUntilVisible:
+          element:
+            text: "[0-9]+[a-z]+\\n${output.c10Nsfw}, Double tap[\\s\\S]*"
+          direction: DOWN
+          timeout: 30000
+          centerElement: true
+- assertNotVisible:
+    text: ".*sensitive content"
+    childOf:
+      text: "[\\s\\S]*${output.c10Nsfw}[\\s\\S]*"
+- takeScreenshot: build/maestro/c10_unlabeled_after_relaunch

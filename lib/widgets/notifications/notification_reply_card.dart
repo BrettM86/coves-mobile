@@ -75,7 +75,9 @@ class NotificationReplyCard extends StatelessWidget {
             NotificationReason.postReply => 'Reply to your post',
             NotificationReason.commentReply => 'Reply to your comment',
             NotificationReason.mention => 'Mentioned you',
-            NotificationReason.upvote => null,
+            NotificationReason.upvote ||
+            NotificationReason.contentLabeled ||
+            NotificationReason.appealResolved => null,
           }
         : null;
     final community = rootIsLive ? rootPost.community : null;

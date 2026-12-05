@@ -36,7 +36,8 @@ void main() {
         comment: harness.threadComment(
           'at://did:plc:test/social.coves.community.comment/c1',
         ),
-        onSubmit: (content, facets, embed) async => submitted.add(content),
+        onSubmit: (content, facets, embed, {required isNsfw}) async =>
+            submitted.add(content),
       );
     }
 
@@ -127,6 +128,34 @@ void main() {
       expect(submitted, ['A reply']);
 
       handle.dispose();
+    });
+
+    testWidgets('F9 the NSFW switch row does not overflow at 2x text on a '
+        '360-wide screen', (tester) async {
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      tester.platformDispatcher.textScaleFactorTestValue = 2.0;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await harness.pumpBase(tester);
+      await harness.pushReply(
+        tester,
+        comment: harness.threadComment(
+          'at://did:plc:test/social.coves.community.comment/c1',
+        ),
+        onSubmit: (content, facets, embed, {required isNsfw}) async {},
+      );
+
+      final overflows = <String>[];
+      for (
+        Object? error = tester.takeException();
+        error != null;
+        error = tester.takeException()
+      ) {
+        overflows.add(error.toString());
+      }
+      expect(overflows, isEmpty, reason: 'layout errors while rendering');
+      expect(find.text('NSFW'), findsOneWidget);
     });
 
     testWidgets('guard: tapping outside the text field still dismisses the '

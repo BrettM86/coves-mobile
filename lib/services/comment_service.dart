@@ -71,6 +71,8 @@ class CommentService {
   /// - [parentUri]: AT-URI of the parent (post or comment)
   /// - [parentCid]: CID of the parent
   /// - [content]: Comment text content
+  /// - [selfLabels]: the author's self-label values (such as `nsfw`); the
+  ///   record carries no labels when empty
   ///
   /// Returns:
   /// - CreateCommentResponse with uri and cid of the created comment
@@ -86,6 +88,7 @@ class CommentService {
     required String content,
     List<RichTextFacet>? contentFacets,
     ImagesEmbedInput? embed,
+    List<String> selfLabels = const [],
   }) async {
     try {
       final session = await _sessionGetter?.call();
@@ -117,6 +120,13 @@ class CommentService {
           if (contentFacets != null && contentFacets.isNotEmpty)
             'facets': contentFacets.map((f) => f.toJson()).toList(),
           if (embed != null) 'embed': embed.toJson(),
+          if (selfLabels.isNotEmpty)
+            'labels': {
+              r'$type': 'com.atproto.label.defs#selfLabels',
+              'values': [
+                for (final value in selfLabels) {'val': value},
+              ],
+            },
         },
       );
 

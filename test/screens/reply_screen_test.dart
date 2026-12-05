@@ -39,8 +39,9 @@ void main() {
     Future<void> Function(
       String content,
       List<RichTextFacet> facets,
-      ImagesEmbedInput? embed,
-    )?
+      ImagesEmbedInput? embed, {
+      required bool isNsfw,
+    })?
     onSubmit,
   }) => harness.pushReply(tester, comment: comment, onSubmit: onSubmit);
 
@@ -91,7 +92,7 @@ void main() {
       await pushReply(
         tester,
         comment: comment,
-        onSubmit: (content, facets, embed) async {
+        onSubmit: (content, facets, embed, {required isNsfw}) async {
           submitted = content;
         },
       );
@@ -190,7 +191,7 @@ void main() {
       await pushReply(
         tester,
         comment: comment,
-        onSubmit: (content, facets, embed) {
+        onSubmit: (content, facets, embed, {required isNsfw}) {
           submittedContent = content;
           return submitCompleter.future;
         },
@@ -232,7 +233,7 @@ void main() {
       await pushReply(
         tester,
         comment: comment,
-        onSubmit: (content, facets, embed) {
+        onSubmit: (content, facets, embed, {required isNsfw}) {
           submittedContent = content;
           return submitCompleter.future;
         },
@@ -281,7 +282,7 @@ void main() {
       await pushReply(
         tester,
         comment: comment,
-        onSubmit: (content, facets, embed) async {
+        onSubmit: (content, facets, embed, {required isNsfw}) async {
           submittedContent = content;
         },
       );
@@ -313,7 +314,8 @@ void main() {
       await pushReply(
         tester,
         comment: comment,
-        onSubmit: (content, facets, embed) => submitCompleter.future,
+        onSubmit: (content, facets, embed, {required isNsfw}) =>
+            submitCompleter.future,
       );
 
       await tester.enterText(find.byType(TextField), 'Reply still sending');
@@ -345,7 +347,8 @@ void main() {
       await pushReply(
         tester,
         comment: comment,
-        onSubmit: (content, facets, embed) => submitCompleter.future,
+        onSubmit: (content, facets, embed, {required isNsfw}) =>
+            submitCompleter.future,
       );
 
       await tester.enterText(find.byType(TextField), 'Cancelled mid-send');
@@ -380,7 +383,8 @@ void main() {
       await pushReply(
         tester,
         comment: comment,
-        onSubmit: (content, facets, embed) => submitCompleter.future,
+        onSubmit: (content, facets, embed, {required isNsfw}) =>
+            submitCompleter.future,
       );
 
       await tester.enterText(find.byType(TextField), 'First reply in flight');
@@ -420,7 +424,8 @@ void main() {
       await pushReply(
         tester,
         comment: comment,
-        onSubmit: (content, facets, embed) => submitCompleter.future,
+        onSubmit: (content, facets, embed, {required isNsfw}) =>
+            submitCompleter.future,
       );
 
       await tester.enterText(find.byType(TextField), 'First reply in flight');
@@ -466,7 +471,8 @@ void main() {
       await pushReply(
         tester,
         comment: comment,
-        onSubmit: (content, facets, embed) => submitCompleter.future,
+        onSubmit: (content, facets, embed, {required isNsfw}) =>
+            submitCompleter.future,
       );
 
       await tester.enterText(find.byType(TextField), 'Reply sent during back');
@@ -501,7 +507,7 @@ void main() {
       await pushReply(
         tester,
         comment: comment,
-        onSubmit: (content, facets, embed) async {
+        onSubmit: (content, facets, embed, {required isNsfw}) async {
           submissions.add((content, facets));
         },
       );
@@ -559,7 +565,7 @@ void main() {
       await pushReply(
         tester,
         comment: comment,
-        onSubmit: (content, facets, embed) async {
+        onSubmit: (content, facets, embed, {required isNsfw}) async {
           submissions.add((content, facets));
         },
       );
@@ -601,7 +607,7 @@ void main() {
       await pushReply(
         tester,
         comment: comment,
-        onSubmit: (content, facets, embed) async {
+        onSubmit: (content, facets, embed, {required isNsfw}) async {
           submitCalls++;
         },
       );
@@ -639,7 +645,7 @@ void main() {
       await pushReply(
         tester,
         comment: comment,
-        onSubmit: (content, facets, embed) async {
+        onSubmit: (content, facets, embed, {required isNsfw}) async {
           submitCalls++;
         },
       );
@@ -679,7 +685,7 @@ void main() {
       await pushReply(
         tester,
         comment: comment,
-        onSubmit: (content, facets, embed) async {
+        onSubmit: (content, facets, embed, {required isNsfw}) async {
           submitCalls++;
         },
       );
@@ -724,7 +730,7 @@ void main() {
       await pushReply(
         tester,
         comment: comment,
-        onSubmit: (content, facets, embed) {
+        onSubmit: (content, facets, embed, {required isNsfw}) {
           submitCalls++;
           return submit.future;
         },
@@ -762,7 +768,7 @@ void main() {
       await pushReply(
         tester,
         comment: comment,
-        onSubmit: (content, facets, embed) => submit.future,
+        onSubmit: (content, facets, embed, {required isNsfw}) => submit.future,
       );
 
       await tester.enterText(find.byType(TextField), 'Reply that must survive');
@@ -794,7 +800,7 @@ void main() {
       await pushReply(
         tester,
         comment: comment,
-        onSubmit: (content, facets, embed) async {
+        onSubmit: (content, facets, embed, {required isNsfw}) async {
           throw ServerException('Comment service unavailable', statusCode: 503);
         },
       );

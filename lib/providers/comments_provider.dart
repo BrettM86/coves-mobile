@@ -189,6 +189,32 @@ class CommentsProvider with ChangeNotifier {
     }
   }
 
+  /// Shows [moderation] as [commentUri]'s moderation wherever it is in the
+  /// loaded tree, with no viewer moderation tokens until the next server
+  /// read, after an admin label change.
+  void replaceCommentModeration({
+    required String commentUri,
+    required ModerationView moderation,
+  }) {
+    if (_isDisposed) {
+      return;
+    }
+    final node = _tree.findByUri(commentUri);
+    if (node == null) {
+      return;
+    }
+    _controller.replaceItems(
+      _tree
+          .replaceNode(
+            node.copyWith(
+              comment: node.comment.withAppliedModeration(moderation),
+            ),
+          )
+          .tree
+          .nodes,
+    );
+  }
+
   /// Forgets the removal of [commentUri] recorded through
   /// [markCommentRemoved], after the comment was restored, so the overlay
   /// no longer replaces it. Nodes already showing the placeholder keep it
@@ -1240,6 +1266,7 @@ class CommentsProvider with ChangeNotifier {
   /// - [content]: The comment text content
   /// - [parentComment]: Optional parent comment for nested replies.
   ///   If null, this is a top-level reply to the post.
+  /// - [isNsfw]: whether the record self-labels the comment `nsfw`
   ///
   /// The reply reference structure:
   /// - Root: Always points to the original post (_postUri, _postCid)
@@ -1256,6 +1283,7 @@ class CommentsProvider with ChangeNotifier {
     List<RichTextFacet>? contentFacets,
     ThreadViewComment? parentComment,
     ImagesEmbedInput? embed,
+    bool isNsfw = false,
   }) async {
     // Validate content; an image-only reply has no text and no facets
     final trimmedContent = content.trim();
@@ -1312,6 +1340,7 @@ class CommentsProvider with ChangeNotifier {
         content: trimmedContent,
         contentFacets: facets,
         embed: embed,
+        selfLabels: isNsfw ? const ['nsfw'] : const [],
       );
 
       if (kDebugMode) {
@@ -1402,7 +1431,8 @@ class CommentsProvider with ChangeNotifier {
   /// Edit one of the viewer's comments
   ///
   /// Sends [comment]'s stored record so its embed, langs and labels survive
-  /// the full-record replace. When the comment is in the loaded tree its
+  /// the full-record replace; a non-null [isNsfw] turns its `nsfw`
+  /// self-label on or off first. When the comment is in the loaded tree its
   /// node, as it is when the save lands, is patched in place with the new
   /// content, facets and cid and returned; otherwise [comment] is returned
   /// with them. The edit is broadcast to other screens. There is no
@@ -1418,6 +1448,7 @@ class CommentsProvider with ChangeNotifier {
     required CommentView comment,
     required String content,
     List<RichTextFacet>? facets,
+    bool? isNsfw,
   }) async {
     final trimmedContent = content.trim();
     if (trimmedContent.isEmpty) {
@@ -1436,11 +1467,14 @@ class CommentsProvider with ChangeNotifier {
       throw ApiException('CommentService not available');
     }
 
-    final record = comment.record;
-    if (record == null) {
+    final storedRecord = comment.record;
+    if (storedRecord == null) {
       // Saving without it would drop the embed, langs and labels.
       throw ApiException('Cannot edit a comment without its record');
     }
+    final record = isNsfw == null
+        ? storedRecord
+        : storedRecord.withNsfwSelfLabel(enabled: isNsfw);
 
     final UpdateCommentResponse response;
     try {

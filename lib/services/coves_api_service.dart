@@ -663,6 +663,28 @@ class CovesApiService {
     );
   }
 
+  /// Appeals the instance NSFW label on [subject], the signed-in user's own
+  /// post or comment, with an optional [reason].
+  Future<void> createLabelAppeal({required StrongRef subject, String? reason}) {
+    final trimmedReason = reason?.trim();
+    return _request<void>(
+      operation: 'send label appeal',
+      send: () => _dio.post(
+        '/xrpc/com.atproto.moderation.createReport',
+        data: {
+          'reasonType': 'com.atproto.moderation.defs#reasonAppeal',
+          'subject': {
+            r'$type': 'com.atproto.repo.strongRef',
+            ..._strongRefJson(subject),
+          },
+          if (trimmedReason != null && trimmedReason.isNotEmpty)
+            'reason': trimmedReason,
+        },
+      ),
+      parse: (_) {},
+    );
+  }
+
   static Map<String, String> _strongRefJson(StrongRef ref) => {
     'uri': ref.uri,
     'cid': ref.cid,
