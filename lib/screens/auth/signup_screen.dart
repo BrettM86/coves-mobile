@@ -265,7 +265,7 @@ class _SignupScreenState extends State<SignupScreen> {
                       fontSize: 14,
                     ),
                   ),
-                  const SizedBox(height: 24),
+                  const SizedBox(height: 12),
                   _buildCards(),
                   const SizedBox(height: 24),
                   _buildFooter(),
@@ -287,20 +287,29 @@ class _SignupScreenState extends State<SignupScreen> {
     final slide = MediaQuery.disableAnimationsOf(context)
         ? Duration.zero
         : const Duration(milliseconds: 300);
-    // Stack clips to its size (the active card) by default.
-    return Stack(
-      children: [
-        // The active card first, so a card sliding away paints over it.
-        for (final card in [
-          _card,
-          ...SignupCard.values.where((card) => card != _card),
-        ])
-          _cardSlot(card, slide, switch (card) {
-            SignupCard.account => _buildAccountCard(),
-            SignupCard.email => _buildEmailCard(),
-            SignupCard.code => _buildCodeCard(),
-          }),
-      ],
+    // A Stack clips only overflow it measured at layout, not cards moved
+    // by AnimatedSlide's paint offset, so the neighbours would show in the
+    // page's side padding without this clip.
+    // The top padding keeps a focused field's floating label, which sits
+    // above the field, inside the clip.
+    return ClipRect(
+      child: Padding(
+        padding: const EdgeInsets.only(top: 12),
+        child: Stack(
+          children: [
+            // The active card first, so a card sliding away paints over it.
+            for (final card in [
+              _card,
+              ...SignupCard.values.where((card) => card != _card),
+            ])
+              _cardSlot(card, slide, switch (card) {
+                SignupCard.account => _buildAccountCard(),
+                SignupCard.email => _buildEmailCard(),
+                SignupCard.code => _buildCodeCard(),
+              }),
+          ],
+        ),
+      ),
     );
   }
 
