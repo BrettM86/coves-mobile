@@ -16,11 +16,11 @@ import '../test_helpers/fake_webview_platform.dart';
 const _pageUrl = 'http://127.0.0.1:1/m/turnstile.html';
 
 /// Pumps the challenge and returns what it reported.
-Future<({List<String> tokens, List<String> errors})> _pumpChallenge(
-  WidgetTester tester,
-) async {
+Future<({List<String> tokens, List<String> errors, List<String> expiries})>
+_pumpChallenge(WidgetTester tester) async {
   final tokens = <String>[];
   final errors = <String>[];
+  final expiries = <String>[];
   await tester.pumpWidget(
     MaterialApp(
       theme: AppTheme.dark,
@@ -28,12 +28,13 @@ Future<({List<String> tokens, List<String> errors})> _pumpChallenge(
         body: const WebViewTurnstileChallenge().build(
           onToken: tokens.add,
           onError: () => errors.add('error'),
+          onExpired: () => expiries.add('expired'),
         ),
       ),
     ),
   );
   await tester.pump();
-  return (tokens: tokens, errors: errors);
+  return (tokens: tokens, errors: errors, expiries: expiries);
 }
 
 void main() {
@@ -91,6 +92,21 @@ void main() {
 
     expect(reported.tokens, ['tok-from-page']);
     expect(reported.errors, isEmpty);
+  });
+
+  testWidgets('AP1 the page sentinels: "expired" calls onExpired, "error" '
+      'calls onError, anything else is a token', (tester) async {
+    final reported = await _pumpChallenge(tester);
+    final controller = onlyController();
+
+    for (final message in ['expired', 'error', 'tok-after-sentinels']) {
+      controller.postMessage('Turnstile', message);
+      await tester.pump();
+    }
+
+    expect(reported.expiries, ['expired']);
+    expect(reported.errors, ['error']);
+    expect(reported.tokens, ['tok-after-sentinels']);
   });
 
   testWidgets('B14 a main-frame HTTP error on the page calls onError', (

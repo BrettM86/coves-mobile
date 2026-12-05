@@ -51,11 +51,15 @@ class _RecordingAuthProvider extends FakeAuthProvider {
 }
 
 /// Turnstile stand-in: each widget instance renders 'Solve' (a fresh token
-/// per press: tok-1, tok-2, …) and 'Fail'. [instances] counts the widget
-/// states created, so a test can see the screen rebuild the challenge.
+/// per press: tok-1, tok-2, …), 'Fail' and 'Expire'. [instances] counts the
+/// widget states created, so a test can see the screen rebuild the
+/// challenge. [solveInBrowser] runs [browserSolve] (returns null, the sheet
+/// closed, when unset) and counts the calls in [browserSolves].
 class _FakeTurnstile implements TurnstileChallenge {
   int instances = 0;
   int _tokens = 0;
+  int browserSolves = 0;
+  Future<String?> Function()? browserSolve;
 
   String _nextToken() => 'tok-${++_tokens}';
 
@@ -64,13 +68,22 @@ class _FakeTurnstile implements TurnstileChallenge {
     Key? key,
     required ValueChanged<String> onToken,
     required VoidCallback onError,
+    required VoidCallback onExpired,
   }) {
     return _FakeTurnstileWidget(
       key: key,
       owner: this,
       onToken: onToken,
       onError: onError,
+      onExpired: onExpired,
     );
+  }
+
+  @override
+  Future<String?> solveInBrowser() async {
+    browserSolves++;
+    final solve = browserSolve;
+    return solve == null ? null : solve();
   }
 }
 
@@ -80,11 +93,13 @@ class _FakeTurnstileWidget extends StatefulWidget {
     required this.owner,
     required this.onToken,
     required this.onError,
+    required this.onExpired,
   });
 
   final _FakeTurnstile owner;
   final ValueChanged<String> onToken;
   final VoidCallback onError;
+  final VoidCallback onExpired;
 
   @override
   State<_FakeTurnstileWidget> createState() => _FakeTurnstileWidgetState();
@@ -107,6 +122,7 @@ class _FakeTurnstileWidgetState extends State<_FakeTurnstileWidget> {
           child: const Text('Solve'),
         ),
         TextButton(onPressed: widget.onError, child: const Text('Fail')),
+        TextButton(onPressed: widget.onExpired, child: const Text('Expire')),
       ],
     );
   }
@@ -885,5 +901,121 @@ void main() {
     expect(find.text('Step 1 of 3'), findsOneWidget);
     _expectAlert('Choose a stronger password.');
     _expectAlert('Too short.');
+  });
+
+  testWidgets('AP1 an expired token disables email Continue until a new '
+      'token arrives', (tester) async {
+    _usePhoneViewport(tester);
+    final harness = _SignupHarness()..disposeOnTearDown();
+    await harness.open(tester);
+    await _toEmailCard(tester);
+    await _fillEmailCard(tester);
+    _expectEnabled(
+      tester,
+      'signup-email-continue',
+      true,
+      reason: 'email, terms and token',
+    );
+
+    await _tap(tester, find.text('Expire'));
+
+    _expectEnabled(
+      tester,
+      'signup-email-continue',
+      false,
+      reason: 'the expired token must be dropped',
+    );
+    await _solve(tester);
+    _expectEnabled(
+      tester,
+      'signup-email-continue',
+      true,
+      reason: 'a new token after the expiry',
+    );
+  });
+
+  testWidgets('AP2 Verify in browser: a browser token enables Continue and '
+      'is sent with the code request', (tester) async {
+    _usePhoneViewport(tester);
+    final harness = _SignupHarness()
+      ..disposeOnTearDown()
+      ..answerCodeRequest();
+    harness.turnstile.browserSolve = () async => 'browser-token';
+    await harness.open(tester);
+    await _toEmailCard(tester);
+    await _enter(tester, 'signup-email', _email);
+    await _tap(tester, _key('signup-terms'));
+    await _tap(tester, find.text('Fail'));
+    expect(_key('signup-captcha-browser'), findsOneWidget);
+
+    await _tap(tester, _key('signup-captcha-browser'));
+
+    expect(harness.turnstile.browserSolves, 1);
+    _expectEnabled(
+      tester,
+      'signup-email-continue',
+      true,
+      reason: 'the browser token is held like a WebView token',
+    );
+    await _tap(tester, _key('signup-email-continue'));
+    expect(find.text('Step 3 of 3'), findsOneWidget);
+    expect(harness.bodiesTo(_requestCodePath), [
+      {'email': _email, 'turnstileToken': 'browser-token'},
+    ]);
+  });
+
+  testWidgets('AP2 Verify in browser closed without a token leaves Continue '
+      'disabled', (tester) async {
+    _usePhoneViewport(tester);
+    final harness = _SignupHarness()..disposeOnTearDown();
+    harness.turnstile.browserSolve = () async => null;
+    await harness.open(tester);
+    await _toEmailCard(tester);
+    await _enter(tester, 'signup-email', _email);
+    await _tap(tester, _key('signup-terms'));
+    await _tap(tester, find.text('Fail'));
+
+    await _tap(tester, _key('signup-captcha-browser'));
+
+    expect(harness.turnstile.browserSolves, 1);
+    expect(_key('signup-captcha-unavailable'), findsOneWidget);
+    _expectEnabled(
+      tester,
+      'signup-email-continue',
+      false,
+      reason: 'the browser sheet was closed without a token',
+    );
+  });
+
+  testWidgets('AP2 Verify in browser failing shows a SnackBar and keeps the '
+      'unavailable card', (tester) async {
+    _usePhoneViewport(tester);
+    final harness = _SignupHarness()..disposeOnTearDown();
+    harness.turnstile.browserSolve = () async =>
+        throw Exception('browser unavailable');
+    await harness.open(tester);
+    await _toEmailCard(tester);
+    await _enter(tester, 'signup-email', _email);
+    await _tap(tester, _key('signup-terms'));
+    await _tap(tester, find.text('Fail'));
+
+    await _tap(tester, _key('signup-captcha-browser'));
+
+    expect(
+      find.descendant(
+        of: find.byType(SnackBar),
+        matching: find.text(
+          'The verification check couldn’t be completed. Try again.',
+        ),
+      ),
+      findsOneWidget,
+    );
+    expect(_key('signup-captcha-unavailable'), findsOneWidget);
+    _expectEnabled(
+      tester,
+      'signup-email-continue',
+      false,
+      reason: 'no token from the failed browser check',
+    );
   });
 }
