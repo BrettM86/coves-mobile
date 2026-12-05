@@ -638,6 +638,21 @@ void main() {
         'create',
         xrpc(400, 'WeakPassword', 'Password is too common.'),
       ),
+      (
+        'create InvalidHandle without a message',
+        'create',
+        xrpc(400, 'InvalidHandle'),
+      ),
+      (
+        'create WeakPassword without a message',
+        'create',
+        xrpc(400, 'WeakPassword'),
+      ),
+      (
+        'create WeakPassword with an empty message',
+        'create',
+        ApiException('', statusCode: 400, errorCode: 'WeakPassword'),
+      ),
       ('create InvalidEmail', 'create', xrpc(400, 'InvalidEmail')),
       ('create InvalidEmailCode', 'create', xrpc(400, 'InvalidEmailCode')),
       (
@@ -826,6 +841,36 @@ void main() {
         account,
         SignupErrorCode.weakPassword,
         'Password is too common.',
+        available,
+        true,
+        false,
+      ),
+      (
+        'create InvalidHandle without a message',
+        account,
+        account,
+        SignupErrorCode.handleInvalid,
+        null,
+        available,
+        true,
+        false,
+      ),
+      (
+        'create WeakPassword without a message',
+        account,
+        account,
+        SignupErrorCode.weakPassword,
+        null,
+        available,
+        true,
+        false,
+      ),
+      (
+        'create WeakPassword with an empty message',
+        account,
+        account,
+        SignupErrorCode.weakPassword,
+        null,
         available,
         true,
         false,
@@ -1144,6 +1189,235 @@ void main() {
         expect(h.api.callsTo('requestCode'), [
           {'email': 'alice@example.test', 'turnstileToken': 'tok-1'},
         ]);
+      });
+    });
+  });
+
+  group('review fixes', () {
+    test('F5 the email is sent trimmed and the code is sent trimmed', () {
+      fakeAsync((async) {
+        final h = _Harness();
+        _toEmailCard(h, async);
+        h.controller
+          ..setEmail('  alice@example.test ')
+          ..setAcceptedTerms(true);
+        unawaited(h.controller.requestCode('tok-1'));
+        async.flushMicrotasks();
+        h.controller.setEmailCode(' 123456 ');
+        unawaited(h.controller.submitCode());
+        async.flushMicrotasks();
+
+        expect(
+          [
+            h.api.callsTo('requestCode'),
+            h.controller.codeSentTo,
+            h.api.callsTo('create'),
+          ],
+          [
+            [
+              {'email': 'alice@example.test', 'turnstileToken': 'tok-1'},
+            ],
+            'alice@example.test',
+            [
+              {
+                'handle': 'alice.coves.social',
+                'email': 'alice@example.test',
+                'password': _password,
+                'acceptedTermsVersion': '2026-11-14',
+                'signupTicket': 'ticket-1',
+                'emailCode': '123456',
+              },
+            ],
+          ],
+        );
+      });
+    });
+
+    test('F6 sign-in and retrySignIn use the handle the server returned', () {
+      fakeAsync((async) {
+        final h = _Harness();
+        h.api.onCreate = () async => const CreatedAccount(
+          did: 'did:plc:alice',
+          handle: 'Alice.coves.social',
+        );
+        var attempts = 0;
+        h.onSignIn = (_) async {
+          attempts++;
+          if (attempts == 1) {
+            throw StateError('Sign-in cancelled');
+          }
+        };
+        _toCodeCard(h, async);
+        h.controller.setEmailCode('123456');
+        unawaited(h.controller.submitCode());
+        async.flushMicrotasks();
+
+        unawaited(h.controller.retrySignIn());
+        async.flushMicrotasks();
+
+        expect(
+          [h.signIns, h.controller.signedIn],
+          [
+            ['Alice.coves.social', 'Alice.coves.social'],
+            true,
+          ],
+        );
+      });
+    });
+
+    test('F7 changeEmail does nothing while a resend or a create is in '
+        'flight', () {
+      final observed = <Object?>[];
+      for (final pending in ['resend', 'create']) {
+        fakeAsync((async) {
+          final h = _Harness();
+          _toCodeCard(h, async);
+          final resend = Completer<SignupTicket>();
+          final create = Completer<CreatedAccount>();
+          h.api
+            ..onRequestCode = (() => resend.future)
+            ..onCreate = (() => create.future);
+          if (pending == 'resend') {
+            unawaited(h.controller.requestCode('tok-2'));
+          } else {
+            h.controller.setEmailCode('123456');
+            unawaited(h.controller.submitCode());
+          }
+          async.flushMicrotasks();
+
+          h.controller.changeEmail();
+          observed.add((
+            pending,
+            h.controller.card,
+            h.controller.codeSentTo,
+            h.controller.busy,
+          ));
+          resend.complete(
+            const SignupTicket(
+              value: 'ticket-2',
+              verification: SignupVerification.codeSent,
+            ),
+          );
+          create.complete(_created);
+          async.flushMicrotasks();
+        });
+      }
+
+      expect(observed, [
+        ('resend', SignupCard.code, 'alice@example.test', true),
+        ('create', SignupCard.code, 'alice@example.test', true),
+      ]);
+    });
+
+    test('F8 HandleNotAvailable on a resubmit does not mark a username '
+        'edited while the request was in flight as taken', () {
+      fakeAsync((async) {
+        final h = _Harness();
+        final replies = <Completer<CreatedAccount>>[];
+        h.api.onCreate = () {
+          final reply = Completer<CreatedAccount>();
+          replies.add(reply);
+          return reply.future;
+        };
+        _toCodeCard(h, async);
+        h.controller.setEmailCode('123456');
+        unawaited(h.controller.submitCode());
+        async.flushMicrotasks();
+        replies.last.completeError(
+          ApiException(
+            'Handle not available',
+            statusCode: 400,
+            errorCode: 'HandleNotAvailable',
+          ),
+        );
+        async.flushMicrotasks();
+        h.controller.setUsername('Alice2');
+        async
+          ..elapse(_debounce)
+          ..flushMicrotasks();
+        unawaited(h.controller.submitAccount());
+        async.flushMicrotasks();
+
+        h.controller.setUsername('Alice3');
+        replies.last.completeError(
+          ApiException(
+            'Handle not available',
+            statusCode: 400,
+            errorCode: 'HandleNotAvailable',
+          ),
+        );
+        async.flushMicrotasks();
+        final afterReply = h.controller.availability;
+        async
+          ..elapse(_debounce)
+          ..flushMicrotasks();
+
+        expect(
+          [afterReply, h.controller.availability, h.api.callsTo('check').last],
+          [
+            AvailabilityState.checking,
+            AvailabilityState.available,
+            {'handle': 'alice3.coves.social'},
+          ],
+        );
+      });
+    });
+
+    test('F8 HandleNotAvailable on a resubmit is not overwritten by an '
+        'availability check still in flight for the same username', () {
+      fakeAsync((async) {
+        final h = _Harness();
+        final replies = <Completer<CreatedAccount>>[];
+        h.api.onCreate = () {
+          final reply = Completer<CreatedAccount>();
+          replies.add(reply);
+          return reply.future;
+        };
+        _toCodeCard(h, async);
+        h.controller.setEmailCode('123456');
+        unawaited(h.controller.submitCode());
+        async.flushMicrotasks();
+        replies.last.completeError(
+          ApiException(
+            'Handle not available',
+            statusCode: 400,
+            errorCode: 'HandleNotAvailable',
+          ),
+        );
+        async.flushMicrotasks();
+        final check = Completer<HandleAvailabilityResult>();
+        h.api.onCheck = (_) => check.future;
+
+        // Continue straight after the edit: the check is still pending.
+        h.controller.setUsername('Alice2');
+        unawaited(h.controller.submitAccount());
+        async
+          ..flushMicrotasks()
+          ..elapse(_debounce)
+          ..flushMicrotasks();
+        replies.last.completeError(
+          ApiException(
+            'Handle not available',
+            statusCode: 400,
+            errorCode: 'HandleNotAvailable',
+          ),
+        );
+        async.flushMicrotasks();
+        check.complete(const HandleAvailabilityResult(available: true));
+        async.flushMicrotasks();
+
+        expect(
+          [
+            h.api.callsTo('create').last['handle'],
+            h.controller.availability,
+            h.controller.error?.code,
+          ],
+          [
+            'alice2.coves.social',
+            AvailabilityState.taken,
+            SignupErrorCode.handleTaken,
+          ],
+        );
       });
     });
   });

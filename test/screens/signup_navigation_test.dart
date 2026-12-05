@@ -12,6 +12,7 @@ import 'package:coves_flutter/screens/home/main_shell_screen.dart';
 import 'package:coves_flutter/screens/home/post_detail_loader.dart';
 import 'package:coves_flutter/screens/landing_screen.dart';
 import 'package:coves_flutter/services/coves_api_service.dart';
+import 'package:coves_flutter/services/coves_auth_service.dart';
 import 'package:coves_flutter/services/post_change_broadcast.dart';
 import 'package:coves_flutter/services/profile_cache.dart';
 import 'package:coves_flutter/widgets/loading_error_states.dart';
@@ -172,12 +173,13 @@ Future<void> _openSignup(WidgetTester tester) async {
 
 /// Fills the sign-up cards, takes a Turnstile token from the WebView page,
 /// lets the backend skip the code and create the account, and finishes the
-/// OAuth sign-in the screen then starts.
+/// OAuth sign-in the screen then starts, or fails it with [signInError].
 Future<void> _finishSignup(
   WidgetTester tester,
   _SignupNavigationHarness harness,
-  FakeWebViewPlatform webView,
-) async {
+  FakeWebViewPlatform webView, {
+  Object? signInError,
+}) async {
   await _enter(tester, 'signup-username', 'alice');
   await tester.pump(const Duration(milliseconds: 450));
   await _pumpTransition(tester);
@@ -201,7 +203,11 @@ Future<void> _finishSignup(
     isTrue,
     reason: 'the created account must be signed in',
   );
-  harness.auth.completeOAuth(_signedInDid);
+  if (signInError == null) {
+    harness.auth.completeOAuth(_signedInDid);
+  } else {
+    harness.auth.failOAuth(signInError);
+  }
   await tester.pump();
   await tester.pumpAndSettle();
   _expectNoErrors(tester, 'after the sign-in settled');
@@ -303,5 +309,81 @@ void main() {
     expect(find.byType(SignupScreen, skipOffstage: false), findsNothing);
     expect(find.byType(MainShellScreen), findsOneWidget);
     expect(harness.location, '/feed');
+  });
+
+  testWidgets('F3 given sign-up opened from the landing screen, when the '
+      'account is created but the sign-in is cancelled, then the footer Log '
+      'in opens the login screen', (tester) async {
+    _usePhoneViewport(tester);
+    final harness = _SignupNavigationHarness()..disposeOnTearDown();
+    await tester.pumpWidget(harness.app());
+    await tester.pumpAndSettle();
+    expect(find.byType(LandingScreen), findsOneWidget);
+    await _openSignup(tester);
+    await _finishSignup(
+      tester,
+      harness,
+      webView,
+      signInError: const SignInCancelledException(),
+    );
+    expect(harness.auth.did, isNull);
+    expect(_key('signup-alert'), findsOneWidget);
+
+    await _tap(tester, _key('signup-log-in'));
+    await tester.pumpAndSettle();
+
+    _expectNoErrors(tester, 'after Log in');
+    expect(find.byType(LoginScreen), findsOneWidget);
+    expect(find.byType(SignupScreen), findsNothing);
+  });
+
+  testWidgets('F12 given sign-up opened from the login screen, when it is '
+      'left by system back or the footer Log in, then the login screen is on '
+      'top and Create account opens sign-up again', (tester) async {
+    _usePhoneViewport(tester);
+    final harness = _SignupNavigationHarness()..disposeOnTearDown();
+    await tester.pumpWidget(harness.app());
+    await tester.pumpAndSettle();
+    unawaited(harness.router.push('/login'));
+    await tester.pumpAndSettle();
+    expect(find.byType(LoginScreen), findsOneWidget);
+
+    final observed = <(String, bool, bool)>[];
+    for (final exit in [
+      'system back',
+      'footer Log in',
+      'footer Log in after a cancelled sign-in',
+    ]) {
+      await _openSignup(tester);
+      if (exit == 'system back') {
+        await tester.binding.handlePopRoute();
+        await _pumpTransition(tester);
+      } else {
+        if (exit == 'footer Log in after a cancelled sign-in') {
+          await _finishSignup(
+            tester,
+            harness,
+            webView,
+            signInError: const SignInCancelledException(),
+          );
+        }
+        await _tap(tester, _key('signup-log-in'));
+      }
+      await tester.pumpAndSettle();
+      _expectNoErrors(tester, 'after $exit');
+      observed.add((
+        exit,
+        find.byType(LoginScreen).evaluate().isNotEmpty,
+        find.byType(SignupScreen).evaluate().isEmpty,
+      ));
+    }
+    await _openSignup(tester);
+
+    expect(observed, [
+      ('system back', true, true),
+      ('footer Log in', true, true),
+      ('footer Log in after a cancelled sign-in', true, true),
+    ]);
+    expect(find.byType(SignupScreen), findsOneWidget);
   });
 }

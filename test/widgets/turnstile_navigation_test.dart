@@ -22,6 +22,8 @@ void main() {
         'https://evil.test/m/turnstile.html',
         'http://challenges.cloudflare.com/turnstile/v0/api.js',
         'https://challenges.cloudflare.com.evil.test/turnstile/v0/api.js',
+        'http://localhost:9090/m/turnstile.html',
+        'http://localhost:8080/m/other.html',
       ];
 
       expect(
@@ -44,6 +46,8 @@ void main() {
             'https://challenges.cloudflare.com.evil.test/turnstile/v0/api.js',
             false,
           ),
+          ('http://localhost:9090/m/turnstile.html', false),
+          ('http://localhost:8080/m/other.html', false),
         ],
       );
     });

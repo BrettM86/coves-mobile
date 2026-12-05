@@ -201,10 +201,18 @@ class _SignupHarness {
     );
   }
 
-  void answerCreate(int status, Map<String, Object?> body) {
+  void answerCodeRequestError(int status, Map<String, Object?> body) {
+    adapter.onPost(
+      _requestCodePath,
+      (server) => server.reply(status, body),
+      data: Matchers.any,
+    );
+  }
+
+  void answerCreate(int status, Map<String, Object?> body, {Duration? delay}) {
     adapter.onPost(
       _createPath,
-      (server) => server.reply(status, body),
+      (server) => server.reply(status, body, delay: delay),
       data: Matchers.any,
     );
   }
@@ -684,5 +692,198 @@ void main() {
     expect(find.byType(SignupScreen), findsOneWidget);
     expect(find.text('Step 1 of 3'), findsOneWidget);
     expect(harness.results, isEmpty);
+  });
+
+  testWidgets('F4 the terms checkbox is named by the agreement sentence and '
+      'the two links stay separate', (tester) async {
+    _usePhoneViewport(tester);
+    final harness = _SignupHarness()..disposeOnTearDown();
+    await harness.open(tester);
+    await _toEmailCard(tester);
+
+    const agreement =
+        'I am 18 or older and I agree to the Terms of Service and Community '
+        'Guidelines';
+    expect(find.bySemanticsLabel(agreement), findsOneWidget);
+    expect(
+      tester.getSemantics(find.bySemanticsLabel(agreement)),
+      isSemantics(
+        label: agreement,
+        hasCheckedState: true,
+        isChecked: false,
+        hasTapAction: true,
+      ),
+    );
+    expect(
+      tester.getSemantics(find.bySemanticsLabel('Terms of Service')),
+      isSemantics(label: 'Terms of Service', isLink: true),
+    );
+    expect(
+      tester.getSemantics(find.bySemanticsLabel('Community Guidelines')),
+      isSemantics(label: 'Community Guidelines', isLink: true),
+    );
+  });
+
+  testWidgets('F5 the code field keeps digits only', (tester) async {
+    _usePhoneViewport(tester);
+    final harness = _SignupHarness()..disposeOnTearDown();
+    await harness.open(tester);
+    await _toCodeCard(tester, harness);
+
+    await _enter(tester, 'signup-code', '12 3-4a56');
+
+    expect(_textFieldOf(tester, 'signup-code').controller!.text, '123456');
+  });
+
+  testWidgets('F10 while a request is in flight the screen cannot be left: '
+      'footer Log in is disabled and system back does nothing', (tester) async {
+    _usePhoneViewport(tester);
+    final harness = _SignupHarness()
+      ..disposeOnTearDown()
+      ..answerCreate(200, {
+        'did': 'did:plc:alice',
+        'handle': _handle,
+      }, delay: const Duration(seconds: 5));
+    await harness.open(tester);
+    await _toCodeCard(tester, harness);
+    await _enter(tester, 'signup-code', _code);
+    await tester.ensureVisible(_key('signup-code-submit'));
+    await tester.pump();
+    await tester.tap(_key('signup-code-submit'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    _expectEnabled(
+      tester,
+      'signup-log-in',
+      false,
+      reason: 'createAccount is in flight',
+    );
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+
+    expect(find.byType(SignupScreen), findsOneWidget);
+    expect(harness.results, isEmpty);
+
+    await tester.pump(const Duration(seconds: 5));
+    await pumpFrames(tester);
+  });
+
+  testWidgets('F11 a jump from the code card to the account card does not '
+      'slide the email card across the visible area', (tester) async {
+    _usePhoneViewport(tester);
+    final harness = _SignupHarness()
+      ..disposeOnTearDown()
+      ..answerCreate(400, {
+        'error': 'HandleNotAvailable',
+        'message': 'handle is not available',
+      });
+    await harness.open(tester);
+    await _toCodeCard(tester, harness);
+    await _enter(tester, 'signup-code', _code);
+    await tester.ensureVisible(_key('signup-code-submit'));
+    await tester.pump();
+
+    await tester.tap(_key('signup-code-submit'));
+    for (
+      var i = 0;
+      i < 30 && find.text('Step 1 of 3').evaluate().isEmpty;
+      i++
+    ) {
+      await tester.pump(const Duration(milliseconds: 10));
+    }
+    expect(find.text('Step 1 of 3'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 150));
+
+    // The visible area: the nearest clip shared by the account and email
+    // cards.
+    final emailClips = find
+        .ancestor(of: _key('signup-email'), matching: find.byType(ClipRect))
+        .evaluate()
+        .toList();
+    final sharedClip = find
+        .ancestor(of: _key('signup-username'), matching: find.byType(ClipRect))
+        .evaluate()
+        .firstWhere(emailClips.contains);
+    final visible = tester.getRect(
+      find.byElementPredicate((element) => element == sharedClip),
+    );
+    final emailCard = tester.getRect(_key('signup-email'));
+    final overlaps =
+        emailCard.right > visible.left && emailCard.left < visible.right;
+
+    expect(
+      overlaps,
+      isFalse,
+      reason:
+          'email card at $emailCard must stay outside the visible $visible '
+          'halfway through the jump',
+    );
+    await pumpFrames(tester);
+  });
+
+  testWidgets('T1 a code request refused with InvalidCaptcha spends the token: '
+      'Continue waits for a new Solve on a new challenge', (tester) async {
+    _usePhoneViewport(tester);
+    final harness = _SignupHarness()
+      ..disposeOnTearDown()
+      ..answerCodeRequestError(403, {
+        'error': 'InvalidCaptcha',
+        'message': 'captcha failed',
+      });
+    await harness.open(tester);
+    await _toEmailCard(tester);
+    await _fillEmailCard(tester);
+    final instancesBefore = harness.turnstile.instances;
+
+    await _tap(tester, _key('signup-email-continue'));
+
+    expect(find.text('Step 2 of 3'), findsOneWidget);
+    _expectAlert('The verification check failed. Try again.');
+    expect(harness.turnstile.instances, instancesBefore + 1);
+    _expectEnabled(
+      tester,
+      'signup-email-continue',
+      false,
+      reason: 'the token was spent on the refused request',
+    );
+    await _solve(tester);
+    _expectEnabled(
+      tester,
+      'signup-email-continue',
+      true,
+      reason: 'a new token from the new challenge',
+    );
+  });
+
+  testWidgets('T2 Change email clears the code field', (tester) async {
+    _usePhoneViewport(tester);
+    final harness = _SignupHarness()..disposeOnTearDown();
+    await harness.open(tester);
+    await _toCodeCard(tester, harness);
+    await _enter(tester, 'signup-code', _code);
+
+    await _tap(tester, _key('signup-change-email'));
+
+    expect(find.text('Step 2 of 3'), findsOneWidget);
+    expect(_textFieldOf(tester, 'signup-code').controller!.text, '');
+  });
+
+  testWidgets('T3 WeakPassword with a server message shows the friendly copy '
+      'and the message in the account card alert', (tester) async {
+    _usePhoneViewport(tester);
+    final harness = _SignupHarness()
+      ..disposeOnTearDown()
+      ..answerCreate(400, {'error': 'WeakPassword', 'message': 'Too short.'});
+    await harness.open(tester);
+    await _toCodeCard(tester, harness);
+    await _enter(tester, 'signup-code', _code);
+
+    await _tap(tester, _key('signup-code-submit'));
+
+    expect(find.text('Step 1 of 3'), findsOneWidget);
+    _expectAlert('Choose a stronger password.');
+    _expectAlert('Too short.');
   });
 }

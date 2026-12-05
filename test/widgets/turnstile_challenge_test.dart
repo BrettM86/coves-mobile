@@ -115,6 +115,83 @@ void main() {
     expect(reported.tokens, isEmpty);
   });
 
+  testWidgets('F1 an HTTP error with no request and no response URI (how '
+      'iOS reports a main-frame HTTP error) calls onError', (tester) async {
+    final reported = await _pumpChallenge(tester);
+    final delegate = delegateOf(onlyController());
+    expect(delegate.onHttpError, isNotNull);
+
+    delegate.onHttpError!(
+      const HttpResponseError(
+        response: WebResourceResponse(uri: null, statusCode: 503),
+      ),
+    );
+    await tester.pump();
+
+    expect(reported.errors, ['error']);
+  });
+
+  testWidgets('F2 the Turnstile script failing to load calls onError; other '
+      'subresource errors and HTTP errors elsewhere on Cloudflare do not', (
+    tester,
+  ) async {
+    final observed = <(String, int)>[];
+    final reported = await _pumpChallenge(tester);
+    final delegate = delegateOf(onlyController());
+
+    var before = reported.errors.length;
+    delegate.onWebResourceError!(
+      const WebResourceError(
+        errorCode: -2,
+        description: 'net::ERR_NAME_NOT_RESOLVED',
+        isForMainFrame: false,
+        url: 'https://challenges.cloudflare.com/turnstile/v0/api.js',
+      ),
+    );
+    await tester.pump();
+    observed.add(('script load error', reported.errors.length - before));
+
+    before = reported.errors.length;
+    delegate.onWebResourceError!(
+      const WebResourceError(
+        errorCode: -2,
+        description: 'net::ERR_NAME_NOT_RESOLVED',
+        isForMainFrame: false,
+        url: 'http://127.0.0.1:1/favicon.ico',
+      ),
+    );
+    await tester.pump();
+    observed.add(('other subresource error', reported.errors.length - before));
+
+    before = reported.errors.length;
+    delegate.onHttpError!(
+      HttpResponseError(
+        request: WebResourceRequest(
+          uri: Uri.parse(
+            'https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/b',
+          ),
+        ),
+        response: WebResourceResponse(
+          uri: Uri.parse(
+            'https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/b',
+          ),
+          statusCode: 404,
+        ),
+      ),
+    );
+    await tester.pump();
+    observed.add((
+      'HTTP error on another Cloudflare URL',
+      reported.errors.length - before,
+    ));
+
+    expect(observed, [
+      ('script load error', 1),
+      ('other subresource error', 0),
+      ('HTTP error on another Cloudflare URL', 0),
+    ]);
+  });
+
   testWidgets('B14 a main-frame resource error calls onError', (tester) async {
     final reported = await _pumpChallenge(tester);
     final delegate = delegateOf(onlyController());
