@@ -268,22 +268,15 @@ class LandingScreen extends StatelessWidget {
 }
 
 /// Opens the native sign-up screen. A finished sign-up lands on /feed; the
-/// screen's Log in link opens the login screen.
+/// screen's Log in link replaces it with the login screen itself (see
+/// [SignupScreen.logInReplacesScreen]).
 ///
 /// A sign-in changes auth state, and the router's redirect then replaces /
 /// with /feed itself, which drops this push (and orphans its result), so
 /// the signedIn branch only covers a router that did not redirect.
 Future<void> _openSignup(BuildContext context) async {
-  final result = await context.push<SignupResult>('/signup');
-  if (!context.mounted) {
-    return;
-  }
-  switch (result) {
-    case SignupResult.signedIn:
-      context.go('/feed');
-    case SignupResult.logIn:
-      unawaited(context.push('/login'));
-    case null:
-      break;
+  final result = await context.push<SignupResult>('/signup?from=landing');
+  if (context.mounted && result == SignupResult.signedIn) {
+    context.go('/feed');
   }
 }

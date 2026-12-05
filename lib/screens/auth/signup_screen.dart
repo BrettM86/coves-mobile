@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -21,16 +22,26 @@ enum SignupResult { signedIn, logIn }
 ///
 /// Once the account exists the screen runs the app's sign-in for the new
 /// handle. Signed in, it pops with [SignupResult.signedIn] (or goes to /feed
-/// when there is nothing to pop to). Log in pops with [SignupResult.logIn]
-/// (or goes to /login).
+/// when there is nothing to pop to). The footer Log in and the
+/// already-registered alert's Log in open the login screen: they pop with
+/// [SignupResult.logIn], or replace this screen with /login when
+/// [logInReplacesScreen] is set or there is nothing to pop to. The
+/// setup-incomplete alert's Log in retries the sign-in for the created
+/// account. While a request is in flight the screen cannot be left.
 class SignupScreen extends StatefulWidget {
   const SignupScreen({
     super.key,
     this.turnstile = const WebViewTurnstileChallenge(),
     this.api,
+    this.logInReplacesScreen = false,
   });
 
   final TurnstileChallenge turnstile;
+
+  /// Whether Log in replaces this screen with /login instead of popping.
+  /// Set when the screen below cannot act on [SignupResult.logIn]: a sign-in
+  /// refreshes the router, which can orphan the pushing screen's future.
+  final bool logInReplacesScreen;
 
   /// The sign-up client; null builds (and disposes) one of its own.
   final SignupApiService? api;
@@ -86,7 +97,13 @@ class _SignupScreenState extends State<SignupScreen> {
   bool _captchaUnavailable = false;
 
   late SignupCard _card;
+
+  /// The card shown before [_card]; only it slides away on a card change.
+  SignupCard? _previousCard;
   bool _leaving = false;
+
+  /// Whether the password manager was told the account fields were used.
+  bool _autofillFinished = false;
 
   @override
   void initState() {
@@ -120,6 +137,7 @@ class _SignupScreenState extends State<SignupScreen> {
   void _onControllerChanged() {
     final card = _controller.card;
     if (card != _card) {
+      _previousCard = _card;
       _card = card;
       // Each card mounts its own Turnstile, so a token solved on one card
       // is not carried to the next.
@@ -130,6 +148,12 @@ class _SignupScreenState extends State<SignupScreen> {
     // email.
     if (_code.text != _controller.emailCode) {
       _code.text = _controller.emailCode;
+    }
+    // The account exists: let the password manager offer to save the
+    // username and password.
+    if (_controller.finished && !_autofillFinished) {
+      _autofillFinished = true;
+      TextInput.finishAutofillContext();
     }
     if (_controller.signedIn && !_leaving) {
       _leaving = true;
@@ -154,7 +178,9 @@ class _SignupScreenState extends State<SignupScreen> {
   }
 
   void _logIn() {
-    if (context.canPop()) {
+    if (widget.logInReplacesScreen) {
+      context.pushReplacement('/login');
+    } else if (context.canPop()) {
       context.pop(SignupResult.logIn);
     } else {
       context.go('/login');
@@ -216,14 +242,18 @@ class _SignupScreenState extends State<SignupScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final c = _controller;
+    final controller = _controller;
     final backReturnsToAccount =
-        c.card == SignupCard.email && !c.busy && !c.finished;
+        controller.card == SignupCard.email &&
+        !controller.busy &&
+        !controller.finished;
     return PopScope(
-      canPop: !backReturnsToAccount,
+      // Leaving mid-request would dispose the controller and drop the reply,
+      // possibly a created account.
+      canPop: !backReturnsToAccount && !controller.busy,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) {
-          c.backToAccount();
+          controller.backToAccount();
         }
       },
       child: Scaffold(
@@ -259,7 +289,7 @@ class _SignupScreenState extends State<SignupScreen> {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    'Step ${c.card.index + 1} of 3',
+                    'Step ${controller.card.index + 1} of 3',
                     style: const TextStyle(
                       color: AppColors.textSecondary,
                       fontSize: 14,
@@ -280,9 +310,11 @@ class _SignupScreenState extends State<SignupScreen> {
 
   /// The three cards side by side, the active one in view. A card change
   /// puts the new card in place at once, so it can be used straight away,
-  /// and slides the old one off horizontally over it. The stack takes the
-  /// active card's height. Inactive cards are hidden from semantics, focus
-  /// and touch, and only the active card builds its Turnstile.
+  /// and slides the old one off horizontally over it; the card neither
+  /// shown nor left (on a jump between cards 1 and 3) moves instantly. The
+  /// stack takes the active card's height. Inactive cards are hidden from
+  /// semantics, focus and touch, and only the active card builds its
+  /// Turnstile.
   Widget _buildCards() {
     final slide = MediaQuery.disableAnimationsOf(context)
         ? Duration.zero
@@ -321,7 +353,7 @@ class _SignupScreenState extends State<SignupScreen> {
       heightFactor: active ? 1 : 0,
       child: AnimatedSlide(
         offset: Offset((card.index - _card.index).sign.toDouble(), 0),
-        duration: active ? Duration.zero : slide,
+        duration: card == _previousCard ? slide : Duration.zero,
         curve: Curves.easeOut,
         child: ExcludeSemantics(
           excluding: !active,
@@ -338,82 +370,88 @@ class _SignupScreenState extends State<SignupScreen> {
   }
 
   Widget _buildAccountCard() {
-    final c = _controller;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        ..._alertFor(SignupCard.account),
-        TextField(
-          key: const ValueKey('signup-username'),
-          controller: _username,
-          onChanged: c.setUsername,
-          autocorrect: false,
-          enableSuggestions: false,
-          autofillHints: const [AutofillHints.newUsername],
-          textInputAction: TextInputAction.next,
-          style: _fieldTextStyle,
-          decoration: _fieldDecoration('Username'),
-        ),
-        const SizedBox(height: 8),
-        Padding(
-          key: const ValueKey('signup-handle-preview'),
-          padding: const EdgeInsets.symmetric(horizontal: 4),
-          child: Text(
-            'Your handle: ${c.handle}',
-            style: const TextStyle(color: AppColors.textSecondary),
+    final controller = _controller;
+    return AutofillGroup(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ..._alertFor(SignupCard.account),
+          TextField(
+            key: const ValueKey('signup-username'),
+            controller: _username,
+            onChanged: controller.setUsername,
+            autocorrect: false,
+            enableSuggestions: false,
+            autofillHints: const [AutofillHints.newUsername],
+            textInputAction: TextInputAction.next,
+            style: _fieldTextStyle,
+            decoration: _fieldDecoration('Username'),
           ),
-        ),
-        const SizedBox(height: 4),
-        Padding(
-          key: const ValueKey('signup-availability'),
-          padding: const EdgeInsets.symmetric(horizontal: 4),
-          child: Semantics(
-            liveRegion: true,
+          const SizedBox(height: 8),
+          Padding(
+            key: const ValueKey('signup-handle-preview'),
+            padding: const EdgeInsets.symmetric(horizontal: 4),
             child: Text(
-              _availabilityText(),
-              style: TextStyle(color: _availabilityColor()),
+              'Your handle: ${controller.handle}',
+              style: const TextStyle(color: AppColors.textSecondary),
             ),
           ),
-        ),
-        const SizedBox(height: 16),
-        TextField(
-          key: const ValueKey('signup-password'),
-          controller: _password,
-          onChanged: c.setPassword,
-          obscureText: true,
-          autocorrect: false,
-          enableSuggestions: false,
-          autofillHints: const [AutofillHints.newPassword],
-          textInputAction: TextInputAction.done,
-          onSubmitted: (_) => unawaited(c.submitAccount()),
-          style: _fieldTextStyle,
-          decoration: _fieldDecoration(
-            'Password',
-            helperText: 'At least 8 characters',
+          const SizedBox(height: 4),
+          Padding(
+            key: const ValueKey('signup-availability'),
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: Semantics(
+              liveRegion: true,
+              child: Text(
+                _availabilityText(),
+                style: TextStyle(color: _availabilityColor()),
+              ),
+            ),
           ),
-        ),
-        const SizedBox(height: 24),
-        FilledButton(
-          key: const ValueKey('signup-account-continue'),
-          onPressed: c.canContinueAccount && !c.busy && !c.finished
-              ? () => unawaited(c.submitAccount())
-              : null,
-          style: _buttonStyle,
-          child: const Text('Continue'),
-        ),
-      ],
+          const SizedBox(height: 16),
+          TextField(
+            key: const ValueKey('signup-password'),
+            controller: _password,
+            onChanged: controller.setPassword,
+            obscureText: true,
+            autocorrect: false,
+            enableSuggestions: false,
+            autofillHints: const [AutofillHints.newPassword],
+            textInputAction: TextInputAction.done,
+            onSubmitted: (_) => unawaited(controller.submitAccount()),
+            style: _fieldTextStyle,
+            decoration: _fieldDecoration(
+              'Password',
+              helperText: 'At least 8 characters',
+            ),
+          ),
+          const SizedBox(height: 24),
+          FilledButton(
+            key: const ValueKey('signup-account-continue'),
+            onPressed:
+                controller.canContinueAccount &&
+                    !controller.busy &&
+                    !controller.finished
+                ? () => unawaited(controller.submitAccount())
+                : null,
+            style: _buttonStyle,
+            child: const Text('Continue'),
+          ),
+        ],
+      ),
     );
   }
 
   String _availabilityText() {
-    final c = _controller;
-    return switch (c.availability) {
+    final controller = _controller;
+    return switch (controller.availability) {
       AvailabilityState.idle => '',
       AvailabilityState.checking => 'Checking availability…',
       AvailabilityState.available => 'Available',
       AvailabilityState.taken => 'Already taken',
       AvailabilityState.invalid =>
-        c.availabilityMessage ?? _errorMessage(SignupErrorCode.handleInvalid),
+        controller.availabilityMessage ??
+            _errorMessage(SignupErrorCode.handleInvalid),
       AvailabilityState.unknown =>
         'Couldn’t check availability. You can still continue.',
     };
@@ -426,13 +464,13 @@ class _SignupScreenState extends State<SignupScreen> {
   };
 
   Widget _buildEmailCard() {
-    final c = _controller;
+    final controller = _controller;
     final canContinue =
         _token != null &&
-        c.acceptedTerms &&
-        c.email.trim().isNotEmpty &&
-        !c.finished &&
-        !c.busy;
+        controller.acceptedTerms &&
+        controller.email.trim().isNotEmpty &&
+        !controller.finished &&
+        !controller.busy;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -440,7 +478,7 @@ class _SignupScreenState extends State<SignupScreen> {
         TextField(
           key: const ValueKey('signup-email'),
           controller: _email,
-          onChanged: c.setEmail,
+          onChanged: controller.setEmail,
           keyboardType: TextInputType.emailAddress,
           autocorrect: false,
           autofillHints: const [AutofillHints.email],
@@ -466,15 +504,21 @@ class _SignupScreenState extends State<SignupScreen> {
   }
 
   Widget _buildTermsRow() {
-    final c = _controller;
+    final controller = _controller;
     const textStyle = TextStyle(color: AppColors.textSecondary, fontSize: 14);
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        // The checkbox carries the whole sentence for screen readers; the
+        // visible sentence's plain text is excluded so it is not read twice,
+        // and the two links stay separate.
         Checkbox(
           key: const ValueKey('signup-terms'),
-          value: c.acceptedTerms,
-          onChanged: (value) => c.setAcceptedTerms(value ?? false),
+          value: controller.acceptedTerms,
+          semanticLabel:
+              'I am 18 or older and I agree to the Terms of Service and '
+              'Community Guidelines',
+          onChanged: (value) => controller.setAcceptedTerms(value ?? false),
         ),
         const SizedBox(width: 4),
         Expanded(
@@ -483,22 +527,24 @@ class _SignupScreenState extends State<SignupScreen> {
             child: Wrap(
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                const Text(
-                  'I am 18 or older and I agree to the ',
-                  style: textStyle,
+                const ExcludeSemantics(
+                  child: Text(
+                    'I am 18 or older and I agree to the ',
+                    style: textStyle,
+                  ),
                 ),
                 _link(
                   key: 'signup-terms-link',
                   label: 'Terms of Service',
                   path: WebClientPaths.terms,
                 ),
-                const Text(' and ', style: textStyle),
+                const ExcludeSemantics(child: Text(' and ', style: textStyle)),
                 _link(
                   key: 'signup-guidelines-link',
                   label: 'Community Guidelines',
                   path: WebClientPaths.communityGuidelines,
                 ),
-                const Text('.', style: textStyle),
+                const ExcludeSemantics(child: Text('.', style: textStyle)),
               ],
             ),
           ),
@@ -532,9 +578,10 @@ class _SignupScreenState extends State<SignupScreen> {
   }
 
   Widget _buildCodeCard() {
-    final c = _controller;
+    final controller = _controller;
     final canSubmit =
-        c.canSubmitCode && c.emailCode.trim().length == _codeLength;
+        controller.canSubmitCode &&
+        controller.emailCode.trim().length == _codeLength;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -551,7 +598,7 @@ class _SignupScreenState extends State<SignupScreen> {
         ),
         const SizedBox(height: 4),
         Text(
-          'Enter the 6-digit code sent to ${c.codeSentTo ?? ''}.',
+          'Enter the 6-digit code sent to ${controller.codeSentTo ?? ''}.',
           style: const TextStyle(color: AppColors.textSecondary),
         ),
         const SizedBox(height: 16),
@@ -559,8 +606,9 @@ class _SignupScreenState extends State<SignupScreen> {
         TextField(
           key: const ValueKey('signup-code'),
           controller: _code,
-          onChanged: c.setEmailCode,
+          onChanged: controller.setEmailCode,
           keyboardType: TextInputType.number,
+          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
           maxLength: _codeLength,
           autofillHints: const [AutofillHints.oneTimeCode],
           textInputAction: TextInputAction.done,
@@ -570,7 +618,9 @@ class _SignupScreenState extends State<SignupScreen> {
         const SizedBox(height: 16),
         FilledButton(
           key: const ValueKey('signup-code-submit'),
-          onPressed: canSubmit ? () => unawaited(c.submitCode()) : null,
+          onPressed: canSubmit
+              ? () => unawaited(controller.submitCode())
+              : null,
           style: _buttonStyle,
           child: const Text('Create account'),
         ),
@@ -590,14 +640,17 @@ class _SignupScreenState extends State<SignupScreen> {
           children: [
             OutlinedButton(
               key: const ValueKey('signup-resend'),
-              onPressed: _token != null && !c.busy && !c.finished
+              onPressed:
+                  _token != null && !controller.busy && !controller.finished
                   ? () => unawaited(_sendCode())
                   : null,
               child: const Text('Resend code'),
             ),
             OutlinedButton(
               key: const ValueKey('signup-change-email'),
-              onPressed: !c.busy && !c.finished ? c.changeEmail : null,
+              onPressed: !controller.busy && !controller.finished
+                  ? controller.changeEmail
+                  : null,
               child: const Text('Change email'),
             ),
           ],
@@ -702,7 +755,7 @@ class _SignupScreenState extends State<SignupScreen> {
         ),
         TextButton(
           key: const ValueKey('signup-log-in'),
-          onPressed: _logIn,
+          onPressed: _controller.busy ? null : _logIn,
           child: const Text('Log in'),
         ),
       ],

@@ -20,8 +20,9 @@ abstract interface class TurnstileChallenge {
 /// Cloudflare's WebView guidance, JavaScript is unrestricted, DOM storage
 /// keeps the platform default (on), the user agent is left unchanged, and
 /// navigation is limited by [isAllowedTurnstileNavigation]. A main-frame load
-/// error or HTTP error on the page (it answers 503 without a site key)
-/// calls `onError`.
+/// error, an HTTP error on the page (it answers 503 without a site key; iOS
+/// reports a main-frame HTTP error with no URI), or the Turnstile script
+/// failing to load calls `onError`.
 class WebViewTurnstileChallenge implements TurnstileChallenge {
   const WebViewTurnstileChallenge();
 
@@ -56,7 +57,17 @@ bool isAllowedTurnstileNavigation(String url, {required Uri pageUri}) {
   if (_isPage(uri, pageUri)) {
     return true;
   }
-  return uri.scheme == 'https' && uri.host == 'challenges.cloudflare.com';
+  return uri.scheme == 'https' &&
+      uri.host == SignupConstants.turnstileChallengeHost;
+}
+
+/// Whether [url] is the Turnstile script; without it the widget never shows.
+bool _isTurnstileScript(String? url) {
+  final uri = url == null ? null : Uri.tryParse(url);
+  return uri != null &&
+      uri.scheme == 'https' &&
+      uri.host == SignupConstants.turnstileChallengeHost &&
+      uri.path == SignupConstants.turnstileScriptPath;
 }
 
 bool _isPage(Uri uri, Uri pageUri) =>
@@ -109,13 +120,16 @@ class _TurnstileWebViewState extends State<_TurnstileWebView> {
               ? NavigationDecision.navigate
               : NavigationDecision.prevent,
           onHttpError: (error) {
-            final uri = error.request?.uri;
-            if (uri != null && _isPage(uri, widget.pageUri)) {
+            final uri = error.request?.uri ?? error.response?.uri;
+            if (uri == null ||
+                _isPage(uri, widget.pageUri) ||
+                _isTurnstileScript(uri.toString())) {
               _reportError();
             }
           },
           onWebResourceError: (error) {
-            if (error.isForMainFrame ?? false) {
+            if ((error.isForMainFrame ?? false) ||
+                _isTurnstileScript(error.url)) {
               _reportError();
             }
           },

@@ -1,10 +1,8 @@
-# Section A — Create account (PRD_SIGNUP D5): the login screen's "Create
-# account" opens the web sign-up (/signup?mobile=1&redirect_uri=social.coves:/callback
-# on the web origin, 127.0.0.1:8080 locally) in the sign-in browser session.
-# Closing that browser returns to the login screen with "If you created an
-# account, you can now sign in." The full sign-up and its OAuth return need a
-# physical device and the backend sign-up endpoint; this flow covers only the
-# open and the cancel.
+# Section A — Create account (PRD_NATIVE_SIGNUP): the login screen's "Create
+# account" opens the native sign-up screen on its first card. System back
+# leaves it and returns to the login screen. The full sign-up needs the
+# Turnstile check and an emailed code, so this flow covers only the open and
+# the cancel.
 # PRECONDITION: app signed out (run after a2_signout_landing / a4).
 # Leaves the app signed out on the login screen.
 appId: social.coves.dev
@@ -28,16 +26,14 @@ tags:
           visible: "Welcome back"
           timeout: 15000
 - tapOn: "Create account"
-# Chrome custom tab on the local web origin
 - extendedWaitUntil:
-    visible: "127\\.0\\.0\\.1.*"
-    timeout: 30000
-- takeScreenshot: build/maestro/a6_create_account_browser
-# BACK closes the whole custom tab: the browser session is cancelled.
+    visible: "Step 1 of 3"
+    timeout: 15000
+- assertVisible: "Create account"
+- takeScreenshot: build/maestro/a6_create_account_signup
 - back
 - extendedWaitUntil:
-    visible: "If you created an account, you can now sign in.*"
-    timeout: 30000
-- assertVisible: "Welcome back"
+    visible: "Welcome back"
+    timeout: 15000
 - assertVisible: "Create account"
 - takeScreenshot: build/maestro/a6_create_account_cancelled

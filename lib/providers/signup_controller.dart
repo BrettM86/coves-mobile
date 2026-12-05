@@ -1,10 +1,12 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:sentry_flutter/sentry_flutter.dart';
 
 import '../constants/signup_constants.dart';
 import '../models/signup.dart';
 import '../services/api_exceptions.dart';
+import '../services/coves_auth_service.dart';
 import '../services/signup_api_service.dart';
 
 /// The three sign-up cards: account, email, code.
@@ -45,10 +47,13 @@ class SignupError {
 /// ticket is held; a refusal of the handle or password keeps the ticket so
 /// fixing card 1 resubmits without a new code. A ticket that can never
 /// succeed again (expired, invalid, spent or refused email) is dropped. Once
-/// the account exists the flow is finished and every submit does nothing;
-/// the app's native sign-in then runs for the new handle.
+/// the account exists the flow is finished and every submit does nothing.
+/// After a successful create the app's native sign-in runs for the handle
+/// the server returned; after AccountSetupIncomplete it runs when the user
+/// taps Log in ([retrySignIn]).
 ///
-/// The password lives only in this object's memory.
+/// The password is held in memory only (this object and the screen's text
+/// field) and never persisted.
 class SignupController extends ChangeNotifier {
   SignupController({
     required this._api,
@@ -122,12 +127,12 @@ class SignupController extends ChangeNotifier {
       !_finished &&
       !_busy;
 
-  void setUsername(String v) {
-    _username = v;
+  void setUsername(String value) {
+    _username = value;
     _availabilityTimer?.cancel();
     final request = ++_availabilityRequest;
     _availabilityMessage = null;
-    if (v.trim().isEmpty) {
+    if (value.trim().isEmpty) {
       _availability = AvailabilityState.idle;
     } else {
       _availability = AvailabilityState.checking;
@@ -139,24 +144,24 @@ class SignupController extends ChangeNotifier {
     _notify();
   }
 
-  void setPassword(String v) {
-    _password = v;
+  void setPassword(String value) {
+    _password = value;
     _notify();
   }
 
-  void setEmail(String v) {
-    _email = v;
+  void setEmail(String value) {
+    _email = value;
     _notify();
   }
 
-  void setEmailCode(String v) {
-    _emailCode = v;
+  void setEmailCode(String value) {
+    _emailCode = value;
     _notify();
   }
 
   // ignore: avoid_positional_boolean_parameters
-  void setAcceptedTerms(bool v) {
-    _acceptedTerms = v;
+  void setAcceptedTerms(bool value) {
+    _acceptedTerms = value;
     _notify();
   }
 
@@ -212,7 +217,7 @@ class SignupController extends ChangeNotifier {
       // an edit made to the email field while the first request was pending.
       final email = _card == SignupCard.code && _codeSentTo != null
           ? _codeSentTo!
-          : _email;
+          : _email.trim();
       // Cleared as the request starts, so a code typed while it is pending
       // (the new email can land first) survives the reply.
       _emailCode = '';
@@ -254,9 +259,10 @@ class SignupController extends ChangeNotifier {
     await _run(_createAccount);
   }
 
-  /// Drops the ticket, code and address and returns to card 2.
+  /// Drops the ticket, code and address and returns to card 2. Does nothing
+  /// while a request is in flight or once the account exists.
   void changeEmail() {
-    if (_finished) {
+    if (_finished || _busy) {
       return;
     }
     _ticket = null;
@@ -334,6 +340,7 @@ class SignupController extends ChangeNotifier {
         SignupErrorCode.captcha,
       );
     } else {
+      _reportServerError(error, 'request_code');
       _fail(_card, SignupErrorCode.generic);
     }
   }
@@ -346,14 +353,15 @@ class SignupController extends ChangeNotifier {
     }
     final handle = this.handle;
     final codeSent = held.ticket.verification == SignupVerification.codeSent;
+    final CreatedAccount created;
     try {
-      await _api.createAccount(
+      created = await _api.createAccount(
         handle: handle,
         email: held.email,
         password: _password,
         acceptedTermsVersion: SignupConstants.termsVersion,
         signupTicket: held.ticket.value,
-        emailCode: codeSent ? _emailCode : null,
+        emailCode: codeSent ? _emailCode.trim() : null,
       );
     } on Exception catch (error) {
       if (_disposed) {
@@ -363,16 +371,16 @@ class SignupController extends ChangeNotifier {
       if (errorCode == 'AccountSetupIncomplete') {
         _finish(handle);
       }
-      _routeAccountError(error, codeSent: codeSent);
+      _routeAccountError(error, codeSent: codeSent, handle: handle);
       return;
     }
     if (_disposed) {
       return;
     }
-    _finish(handle);
+    _finish(created.handle);
     _error = null;
     _notify();
-    await _signInCreated(handle);
+    await _signInCreated(created.handle);
   }
 
   /// The account exists: the ticket is spent and nothing more is sent.
@@ -382,18 +390,37 @@ class SignupController extends ChangeNotifier {
     _ticket = null;
   }
 
-  void _routeAccountError(Exception error, {required bool codeSent}) {
+  /// Routes a createAccount failure for [handle], the handle that was sent.
+  void _routeAccountError(
+    Exception error, {
+    required bool codeSent,
+    required String handle,
+  }) {
     final status = error is ApiException ? error.statusCode : null;
     final errorCode = error is ApiException ? error.errorCode : null;
-    final message = error is ApiException ? error.message : null;
+    // Without a server message ApiException falls back to the error code;
+    // the alert then shows only the friendly copy.
+    final serverMessage = error is ApiException ? error.message : null;
+    final message =
+        serverMessage == null ||
+            serverMessage.isEmpty ||
+            serverMessage == errorCode
+        ? null
+        : serverMessage;
     if (status == 429) {
       _fail(_card, SignupErrorCode.rateLimited);
       return;
     }
     switch (errorCode) {
       case 'HandleNotAvailable':
-        _availability = AvailabilityState.taken;
-        _availabilityMessage = null;
+        // Only when the username still names the refused handle; a pending
+        // or in-flight check for it must not overwrite the answer.
+        if (this.handle == handle) {
+          _availabilityTimer?.cancel();
+          _availabilityRequest++;
+          _availability = AvailabilityState.taken;
+          _availabilityMessage = null;
+        }
         _fail(SignupCard.account, SignupErrorCode.handleTaken);
       case 'InvalidHandle':
         _fail(SignupCard.account, SignupErrorCode.handleInvalid, message);
@@ -416,10 +443,34 @@ class SignupController extends ChangeNotifier {
         _ticket = null;
         _fail(_card, SignupErrorCode.alreadyRegistered);
       case 'AccountSetupIncomplete':
+        _reportServerError(error, 'create_account');
         _fail(_card, SignupErrorCode.setupIncomplete);
       default:
+        _reportServerError(error, 'create_account');
         _fail(_card, SignupErrorCode.generic);
     }
+  }
+
+  /// Reports a failure that has no specific copy to Sentry. The report
+  /// carries only the action, status and error code: never the email,
+  /// handle, code, ticket, password or server message.
+  void _reportServerError(Exception error, String action) {
+    final status = error is ApiException ? error.statusCode : null;
+    final errorCode = error is ApiException ? error.errorCode : null;
+    unawaited(
+      Sentry.captureMessage(
+        'Sign-up request failed',
+        level: SentryLevel.error,
+        withScope: (scope) {
+          scope
+            ..setTag('screen', 'signup')
+            ..setTag('action', action)
+            ..setTag('status', '${status ?? 'none'}')
+            ..setTag('error_code', errorCode ?? 'none')
+            ..setTag('error_type', error.runtimeType.toString());
+        },
+      ),
+    );
   }
 
   /// Runs the app's sign-in for [handle]; a throw (cancelled browser sheet
@@ -433,6 +484,21 @@ class SignupController extends ChangeNotifier {
       }
       if (kDebugMode) {
         debugPrint('Sign-in after sign-up failed: ${error.runtimeType}');
+      }
+      if (error is! SignInCancelledException) {
+        // The exception's text can name the handle, so only its type is sent.
+        unawaited(
+          Sentry.captureMessage(
+            'Sign-in after sign-up failed',
+            level: SentryLevel.error,
+            withScope: (scope) {
+              scope
+                ..setTag('screen', 'signup')
+                ..setTag('action', 'sign_in_after_create')
+                ..setTag('error_type', error.runtimeType.toString());
+            },
+          ),
+        );
       }
       _fail(_card, SignupErrorCode.setupIncomplete);
       return;

@@ -28,18 +28,18 @@ Handle suffix: the backend requires `.<instance domain>`, which is `coves.social
 One route, `/signup` (`SignupScreen`), three cards that slide horizontally, "Step N of 3" under the title, and "Already have an account? Log in" at the bottom. Copy is the web's, word for word.
 
 1. **Account.** Username field (no autocorrect, no capitalisation), "Your handle: `<username>.coves.social`", availability line (debounced 400 ms: "Checking availability…", "Available", "Already taken", "Couldn't check availability. You can still continue.", or the server's invalid message). Password field (obscured) with "At least 8 characters". Continue enabled when the username is non-empty, availability is not taken/invalid, and the password has 8+ characters.
-2. **Email.** Email field with "We'll send a code to confirm it." Required checkbox "I am 18 or older and I agree to the Terms of Service and Community Guidelines." with both phrases as links (web `/terms` and `/community-guidelines` on `webUrl`, opened in the in-app browser view). Turnstile widget. Continue enabled with a token, the box ticked, a non-empty email, and the account not yet created; it requests the code.
+2. **Email.** Email field with "We'll send a code to confirm it." Required checkbox "I am 18 or older and I agree to the Terms of Service and Community Guidelines." with both phrases as links (web `/terms` and `/community-guidelines` on `webUrl`, opened in the in-app browser view). Turnstile widget. Continue enabled with a token, the box ticked, a non-empty email, the account not yet created, and nothing pending; it requests the code.
 3. **Code.** "Check your email", "Enter the 6-digit code sent to `<email>`.", Code field (numeric, 6 max, one-time-code autofill), "Create account" (enabled with a `codeSent` ticket, 6 characters, nothing pending). Below a divider: "Complete the check below to send a new code.", a second Turnstile widget, "Resend code" (needs a token) and "Change email".
 
 `skipped` creates the account straight from card 2.
 
-The password stays in the controller's memory only; nothing is persisted.
+The password is held in memory only (the controller and the screen's text field); nothing is persisted.
 
 ## Flow rules (copied from `SignupFlow`)
 
 - Card 1 Continue with no ticket moves to card 2. With a ticket (the user was sent back to card 1 by a handle or password refusal) it resubmits createAccount without a new code.
 - Request code: a resend from card 3 goes to the address the code was sent to. The code field clears when the request starts. Each Turnstile token is used once; the widget is reset after every send.
-- Once the account exists (`200`, or `AccountSetupIncomplete`) the flow is finished and every submit does nothing.
+- Once the account exists (`200`, or `AccountSetupIncomplete`) the flow is finished and every submit does nothing. After a `200` the sign-in runs at once for the handle the server returned; after `AccountSetupIncomplete` it runs when the user taps Log in.
 - Change email drops the ticket and the code and returns to card 2.
 
 ## Error map (identical to web)
@@ -74,11 +74,11 @@ Fallback through the in-app browser sheet is not built: it needs a backend page 
 
 ## Replaced code
 
-The browser-session sign-up goes away: `CovesAuthService.createAccount` and its sign-up URL and timeout handling, `AuthProvider.createAccount`, `LoginScreen(startCreateAccount)` and the `/login?create=1` route parameter, `WebClientPaths.signUp`, and their tests. Login's Create account button and the landing page's Create account button open `/signup`.
+The browser-session sign-up goes away: `CovesAuthService.createAccount` and its sign-up URL and timeout handling, `AuthProvider.createAccount`, `LoginScreen(startCreateAccount)` and the `/login?create=1` route parameter, `WebClientPaths.signUp`, and their tests. Login's Create account button opens `/signup` (its Log in pops back to login); the landing page's opens `/signup?from=landing`, whose Log in replaces sign-up with `/login`.
 
 ## Privacy
 
-The sign-up client logs method, path and status only: no request or response bodies (they hold the email, password, code and ticket). Its paths are added to the private-path checks used by `mapDioException`.
+The sign-up client logs method, path and status only: no request or response bodies (they hold the email, password, code and ticket). Its paths are added to the private-path checks used by `mapDioException` and by the shared API client's log interceptor.
 
 ## Chunks
 
@@ -93,6 +93,7 @@ The sign-up client logs method, path and status only: no request or response bod
 - `test/providers/signup_controller_test.dart`
 - `test/widgets/turnstile_navigation_test.dart`
 - `test/screens/signup_screen_test.dart`
+- `test/screens/signup_navigation_test.dart`
 - Emulator run against the `:8092` demo: create a real account, read the code from Mailpit, land signed in.
 
 ## Differences from web
@@ -100,3 +101,6 @@ The sign-up client logs method, path and status only: no request or response bod
 - System back on card 2 returns to card 1 (web has no in-page back).
 - The captcha-unavailable message says to check the connection and offers Retry, instead of web's "turn off blockers … or try another browser".
 - After a cancelled sign-in the Log in action retries the native sign-in for the new handle instead of a link.
+- While a request is in flight the screen cannot be left: system back does nothing and the footer Log in is disabled.
+- The code field accepts digits only.
+- Failures without specific copy (code request or create answered with the generic or setup-incomplete alert) and a failed sign-in after create (other than a cancel) are reported to Sentry with the action, status and error code only; never the email, handle, code, ticket or password.

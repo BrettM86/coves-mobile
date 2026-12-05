@@ -27,9 +27,9 @@ import 'seen_reporter.dart';
 
 /// Preserve Dio's debug logging for public routes while withholding the
 /// headers, query values and bodies of private moderation, notification,
-/// like-history (`social.coves.actor.getLikes`) and feed interaction
-/// (`social.coves.feed.sendInteractions`) requests, and the bytes of
-/// raw upload bodies.
+/// like-history (`social.coves.actor.getLikes`), feed interaction
+/// (`social.coves.feed.sendInteractions`), email verification and sign-up
+/// requests, and the bytes of raw upload bodies.
 class _ModerationSafeLogInterceptor extends Interceptor {
   _ModerationSafeLogInterceptor()
     : _publicLogger = LogInterceptor(

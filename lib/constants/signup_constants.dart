@@ -11,4 +11,10 @@ abstract final class SignupConstants {
 
   /// The backend page that hosts the Turnstile widget for the app.
   static const turnstilePagePath = '/m/turnstile.html';
+
+  /// The host that serves Cloudflare's Turnstile script and challenge frames.
+  static const turnstileChallengeHost = 'challenges.cloudflare.com';
+
+  /// The path of the Turnstile script on [turnstileChallengeHost].
+  static const turnstileScriptPath = '/turnstile/v0/api.js';
 }

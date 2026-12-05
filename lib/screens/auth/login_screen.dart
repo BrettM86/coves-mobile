@@ -218,6 +218,7 @@ class _LoginScreenState extends State<LoginScreen> with RouteAware {
     // The sign-in refreshes the router, which rebuilds pushed routes with
     // new completers and leaves this future waiting forever; didPopNext
     // covers that case.
+    _signupOpen = false;
     if (result == SignupResult.signedIn) {
       _leaveAfterSignup();
     }

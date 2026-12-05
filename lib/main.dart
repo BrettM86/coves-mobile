@@ -415,7 +415,11 @@ GoRouter createRouter(
       GoRoute(path: '/login', builder: (context, state) => const LoginScreen()),
       GoRoute(
         path: '/signup',
-        builder: (context, state) => const SignupScreen(),
+        // Opened from the landing screen, Log in replaces sign-up with
+        // /login instead of returning a result to the landing screen.
+        builder: (context, state) => SignupScreen(
+          logInReplacesScreen: state.uri.queryParameters['from'] == 'landing',
+        ),
       ),
       GoRoute(
         path: '/eula',

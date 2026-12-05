@@ -44,9 +44,9 @@ class EnvironmentConfig {
   final String plcDirectoryUrl;
   final String streamableApiUrl;
 
-  /// The suffix the backend appends to a sign-up username to make the
-  /// handle, including the leading dot. The AppView requires
-  /// `.<instance domain>`, which is `coves.social` for the local stack too.
+  /// The suffix the app appends to a sign-up username to make the handle,
+  /// including the leading dot. The AppView requires `.<instance domain>`,
+  /// which is `coves.social` for the local stack too.
   final String handleSuffix;
 
   /// Production configuration, selected when no define, flavor or test
