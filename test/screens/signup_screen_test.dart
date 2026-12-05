@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:coves_flutter/constants/app_theme.dart';
@@ -54,12 +55,21 @@ class _RecordingAuthProvider extends FakeAuthProvider {
 /// per press: tok-1, tok-2, …), 'Fail' and 'Expire'. [instances] counts the
 /// widget states created, so a test can see the screen rebuild the
 /// challenge. [solveInBrowser] runs [browserSolve] (returns null, the sheet
-/// closed, when unset) and counts the calls in [browserSolves].
+/// closed, when unset) and counts the calls in [browserSolves];
+/// [holdBrowserSolve] keeps each solve open until the test completes it.
 class _FakeTurnstile implements TurnstileChallenge {
   int instances = 0;
   int _tokens = 0;
   int browserSolves = 0;
   Future<String?> Function()? browserSolve;
+
+  /// Makes the next browser solves stay open until the returned completer
+  /// is completed (a token or null) or completed with an error.
+  Completer<String?> holdBrowserSolve() {
+    final pending = Completer<String?>();
+    browserSolve = () => pending.future;
+    return pending;
+  }
 
   String _nextToken() => 'tok-${++_tokens}';
 
@@ -341,6 +351,25 @@ Future<void> _toCodeCard(WidgetTester tester, _SignupHarness harness) async {
   await _fillEmailCard(tester);
   await _tap(tester, _key('signup-email-continue'));
   expect(find.text('Step 3 of 3'), findsOneWidget);
+}
+
+/// Fills the email card and makes its Turnstile report a load error, so the
+/// unavailable card with Retry and Verify in browser shows.
+Future<void> _toUnavailableEmailCard(WidgetTester tester) async {
+  await _toEmailCard(tester);
+  await _enter(tester, 'signup-email', _email);
+  await _tap(tester, _key('signup-terms'));
+  await _tap(tester, find.text('Fail'));
+  expect(_key('signup-captcha-unavailable'), findsOneWidget);
+}
+
+/// Taps [key] once and lets a frame pass without settling, for a control
+/// that may be disabled.
+Future<void> _tapOnce(WidgetTester tester, String key) async {
+  await tester.ensureVisible(_key(key));
+  await tester.pump();
+  await tester.tap(_key(key), warnIfMissed: false);
+  await tester.pump();
 }
 
 /// The one visible alert, which must contain [text].
@@ -1017,5 +1046,145 @@ void main() {
       false,
       reason: 'no token from the failed browser check',
     );
+  });
+
+  testWidgets('AF1 a create request in flight on the code card disables '
+      'Verify in browser', (tester) async {
+    _usePhoneViewport(tester);
+    final harness = _SignupHarness()
+      ..disposeOnTearDown()
+      ..answerCreate(400, {
+        'error': 'HandleNotAvailable',
+        'message': 'handle is not available',
+      }, delay: const Duration(seconds: 5));
+    harness.turnstile.browserSolve = () async => 'browser-token';
+    await harness.open(tester);
+    await _toCodeCard(tester, harness);
+    await _tap(tester, find.text('Fail'));
+    expect(_key('signup-captcha-browser'), findsOneWidget);
+    await _enter(tester, 'signup-code', _code);
+    await _tapOnce(tester, 'signup-code-submit');
+    await tester.pump(const Duration(milliseconds: 100));
+
+    _expectEnabled(
+      tester,
+      'signup-captcha-browser',
+      false,
+      reason: 'createAccount is in flight',
+    );
+    await _tapOnce(tester, 'signup-captcha-browser');
+    expect(harness.turnstile.browserSolves, 0);
+
+    await tester.pump(const Duration(seconds: 5));
+    await pumpFrames(tester);
+  });
+
+  testWidgets('AF1 while a browser solve is open, Create account and Retry '
+      'are disabled and system back does nothing', (tester) async {
+    _usePhoneViewport(tester);
+    final harness = _SignupHarness()..disposeOnTearDown();
+    final pending = harness.turnstile.holdBrowserSolve();
+    await harness.open(tester);
+    await _toCodeCard(tester, harness);
+    await _tap(tester, find.text('Fail'));
+    await _enter(tester, 'signup-code', _code);
+    _expectEnabled(
+      tester,
+      'signup-code-submit',
+      true,
+      reason: '6-character code, no browser solve yet',
+    );
+
+    await _tapOnce(tester, 'signup-captcha-browser');
+    expect(harness.turnstile.browserSolves, 1);
+
+    _expectEnabled(
+      tester,
+      'signup-code-submit',
+      false,
+      reason: 'a browser solve is open',
+    );
+    _expectEnabled(
+      tester,
+      'signup-captcha-retry',
+      false,
+      reason: 'a browser solve is open',
+    );
+    await tester.binding.handlePopRoute();
+    await pumpFrames(tester);
+    expect(find.byType(SignupScreen), findsOneWidget);
+    expect(find.text('Step 3 of 3'), findsOneWidget);
+    expect(harness.results, isEmpty);
+    expect(harness.bodiesTo(_createPath), isEmpty);
+
+    pending.complete(null);
+    await pumpFrames(tester);
+  });
+
+  testWidgets('AF5 a held browser solve disables Verify in browser and a '
+      'second tap does not start another', (tester) async {
+    _usePhoneViewport(tester);
+    final harness = _SignupHarness()..disposeOnTearDown();
+    final pending = harness.turnstile.holdBrowserSolve();
+    await harness.open(tester);
+    await _toUnavailableEmailCard(tester);
+
+    await _tapOnce(tester, 'signup-captcha-browser');
+    _expectEnabled(
+      tester,
+      'signup-captcha-browser',
+      false,
+      reason: 'a browser solve is open',
+    );
+    await _tapOnce(tester, 'signup-captcha-browser');
+
+    expect(harness.turnstile.browserSolves, 1);
+    pending.complete(null);
+    await pumpFrames(tester);
+  });
+
+  testWidgets('AF4 a browser token shows "Verified in browser." in place of '
+      'Retry and Verify in browser; once spent, the unavailable card '
+      'returns', (tester) async {
+    _usePhoneViewport(tester);
+    final harness = _SignupHarness()
+      ..disposeOnTearDown()
+      ..answerCodeRequestError(403, {
+        'error': 'InvalidCaptcha',
+        'message': 'captcha failed',
+      });
+    harness.turnstile.browserSolve = () async => 'browser-token';
+    await harness.open(tester);
+    await _toUnavailableEmailCard(tester);
+
+    await _tap(tester, _key('signup-captcha-browser'));
+
+    expect(
+      find.descendant(
+        of: _key('signup-captcha-verified'),
+        matching: find.text('Verified in browser.'),
+      ),
+      findsOneWidget,
+    );
+    expect(_key('signup-captcha-retry'), findsNothing);
+    expect(_key('signup-captcha-browser'), findsNothing);
+    expect(
+      find.text(
+        'The verification check couldn’t load. Check your connection and '
+        'try again.',
+      ),
+      findsNothing,
+    );
+
+    await _tap(tester, _key('signup-email-continue'));
+
+    expect(harness.bodiesTo(_requestCodePath), [
+      {'email': _email, 'turnstileToken': 'browser-token'},
+    ]);
+    expect(find.text('Step 2 of 3'), findsOneWidget);
+    expect(_key('signup-captcha-verified'), findsNothing);
+    expect(_key('signup-captcha-unavailable'), findsOneWidget);
+    expect(_key('signup-captcha-retry'), findsOneWidget);
+    expect(_key('signup-captcha-browser'), findsOneWidget);
   });
 }

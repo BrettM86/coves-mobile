@@ -47,6 +47,27 @@ void main() {
         ['tok-browser', null, null, null, null],
       );
     });
+
+    test('AF2 turnstileTokenFromCallback returns null, without throwing, for '
+        'malformed percent-encoding and for an empty expected state', () {
+      expect(
+        [
+          turnstileTokenFromCallback(
+            'social.coves:/callback?turnstileToken=tok-browser&state=%E0%A4%A',
+            state: 's',
+          ),
+          turnstileTokenFromCallback(
+            'social.coves:/callback?turnstileToken=tok-browser&state=',
+            state: '',
+          ),
+          turnstileTokenFromCallback(
+            'social.coves:/callback?turnstileToken=tok-browser',
+            state: '',
+          ),
+        ],
+        [null, null, null],
+      );
+    });
   });
 
   group('WebViewTurnstileChallenge.solveInBrowser', () {
@@ -115,6 +136,33 @@ void main() {
       platform.fail(PlatformException(code: 'CANCELED'));
 
       expect(await solve.result, isNull);
+    });
+
+    test('AF5 opens the browser with the sign-in session options '
+        '(ephemeral)', () async {
+      final solve = await startSolve();
+
+      expect(platform.requests.single.options['preferEphemeral'], isTrue);
+
+      platform.fail(PlatformException(code: 'CANCELED'));
+      await solve.result;
+    });
+
+    test('AF5 a browser failure other than CANCELED is rethrown', () async {
+      final solve = await startSolve();
+
+      platform.fail(PlatformException(code: 'FAILED'));
+
+      await expectLater(
+        solve.result,
+        throwsA(
+          isA<PlatformException>().having(
+            (error) => error.code,
+            'code',
+            'FAILED',
+          ),
+        ),
+      );
     });
   });
 
