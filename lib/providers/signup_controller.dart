@@ -13,7 +13,17 @@ import '../services/signup_api_service.dart';
 enum SignupCard { account, email, code }
 
 /// The username availability line on card 1.
-enum AvailabilityState { idle, checking, available, taken, invalid, unknown }
+enum AvailabilityState {
+  idle,
+  checking,
+  available,
+  taken,
+  invalid,
+  invalidCharacters,
+  tooLong,
+  reserved,
+  unknown,
+}
 
 /// What went wrong, mapped from the backend's error codes.
 enum SignupErrorCode {
@@ -33,11 +43,19 @@ enum SignupErrorCode {
 
 /// An error shown on [card].
 class SignupError {
-  const SignupError({required this.card, required this.code, this.message});
+  const SignupError({
+    required this.card,
+    required this.code,
+    this.message,
+    this.resend = false,
+  });
 
   final SignupCard card;
   final SignupErrorCode code;
   final String? message;
+
+  /// True when the error came from a resend attempt on card 3.
+  final bool resend;
 }
 
 /// The native sign-up flow, mirroring the web client's `SignupFlow`.
@@ -59,20 +77,23 @@ class SignupController extends ChangeNotifier {
     required this._api,
     required this._signIn,
     required this._handleSuffix,
-  });
+    DateTime Function()? now,
+  }) : _now = now ?? DateTime.now;
 
   final SignupApiService _api;
   final Future<void> Function(String handle) _signIn;
   final String _handleSuffix;
+  final DateTime Function() _now;
 
   SignupCard _card = SignupCard.account;
   String _username = '';
   String _password = '';
   String _email = '';
   String _emailCode = '';
-  bool _acceptedTerms = false;
   AvailabilityState _availability = AvailabilityState.idle;
   String? _availabilityMessage;
+  String? _disallowedCharacters;
+  DateTime? _codeSentAt;
   SignupError? _error;
   bool _busy = false;
   bool _finished = false;
@@ -95,11 +116,18 @@ class SignupController extends ChangeNotifier {
   String get password => _password;
   String get email => _email;
   String get emailCode => _emailCode;
-  bool get acceptedTerms => _acceptedTerms;
   AvailabilityState get availability => _availability;
 
   /// The server's explanation when [availability] is invalid.
   String? get availabilityMessage => _availabilityMessage;
+
+  /// The formatted list of disallowed characters when [availability] is
+  /// [AvailabilityState.invalidCharacters].
+  String? get disallowedCharacters => _disallowedCharacters;
+
+  /// When the last code was sent, for the Resend cooldown.
+  DateTime? get codeSentAt => _codeSentAt;
+
   SignupError? get error => _error;
   bool get busy => _busy;
 
@@ -113,12 +141,34 @@ class SignupController extends ChangeNotifier {
   /// so card 3 still names it.
   String? get codeSentTo => _codeSentTo;
 
+  /// The handle suffix (e.g. `.coves.social`) appended to the username.
+  String get handleSuffix => _handleSuffix;
+
   String get handle => _username.trim().toLowerCase() + _handleSuffix;
+
+  /// Whole seconds until Resend is allowed again; 0 when it is allowed now.
+  int resendWaitSeconds(DateTime now) {
+    final sentAt = _codeSentAt;
+    if (sentAt == null) {
+      return 0;
+    }
+    final remainingMs = sentAt
+        .add(SignupConstants.resendCooldown)
+        .difference(now)
+        .inMilliseconds;
+    if (remainingMs <= 0) {
+      return 0;
+    }
+    return (remainingMs / 1000).ceil();
+  }
 
   bool get canContinueAccount =>
       _username.trim().isNotEmpty &&
       _availability != AvailabilityState.taken &&
       _availability != AvailabilityState.invalid &&
+      _availability != AvailabilityState.invalidCharacters &&
+      _availability != AvailabilityState.tooLong &&
+      _availability != AvailabilityState.reserved &&
       _password.length >= SignupConstants.passwordMinLength;
 
   /// Whether card 3 can submit: a code was sent and nothing is pending.
@@ -132,14 +182,24 @@ class SignupController extends ChangeNotifier {
     _availabilityTimer?.cancel();
     final request = ++_availabilityRequest;
     _availabilityMessage = null;
-    if (value.trim().isEmpty) {
+    _disallowedCharacters = null;
+    final trimmed = value.trim();
+    if (trimmed.isEmpty) {
       _availability = AvailabilityState.idle;
     } else {
-      _availability = AvailabilityState.checking;
-      _availabilityTimer = Timer(
-        SignupConstants.availabilityDebounce,
-        () => _checkAvailability(request),
-      );
+      final characters = disallowedHandleCharacters(value);
+      if (characters.isNotEmpty) {
+        _availability = AvailabilityState.invalidCharacters;
+        _disallowedCharacters = characters;
+      } else if (trimmed.length > SignupConstants.usernameMaxLength) {
+        _availability = AvailabilityState.tooLong;
+      } else {
+        _availability = AvailabilityState.checking;
+        _availabilityTimer = Timer(
+          SignupConstants.availabilityDebounce,
+          () => _checkAvailability(request),
+        );
+      }
     }
     _notify();
   }
@@ -159,12 +219,6 @@ class SignupController extends ChangeNotifier {
     _notify();
   }
 
-  // ignore: avoid_positional_boolean_parameters
-  void setAcceptedTerms(bool value) {
-    _acceptedTerms = value;
-    _notify();
-  }
-
   Future<void> _checkAvailability(int request) async {
     AvailabilityState availability;
     String? message;
@@ -172,6 +226,12 @@ class SignupController extends ChangeNotifier {
       final result = await _api.checkHandleAvailability(handle);
       if (result.available) {
         availability = AvailabilityState.available;
+      } else if (result.reason == 'invalid' &&
+          RegExp(
+            'reserved',
+            caseSensitive: false,
+          ).hasMatch(result.message ?? '')) {
+        availability = AvailabilityState.reserved;
       } else if (result.reason == 'invalid') {
         availability = AvailabilityState.invalid;
         message = result.message;
@@ -209,7 +269,7 @@ class SignupController extends ChangeNotifier {
   /// Sends a sign-up code, spending [turnstileToken]. A `skipped` reply
   /// creates the account at once.
   Future<void> requestCode(String turnstileToken) async {
-    if (_busy || _finished || !_acceptedTerms) {
+    if (_busy || _finished) {
       return;
     }
     await _run(() async {
@@ -239,9 +299,11 @@ class SignupController extends ChangeNotifier {
         return;
       }
       _ticket = (ticket: ticket, email: email);
-      _codeSentTo = ticket.verification == SignupVerification.codeSent
-          ? email
-          : null;
+      final isCodeSent = ticket.verification == SignupVerification.codeSent;
+      _codeSentTo = isCodeSent ? email : null;
+      if (isCodeSent) {
+        _codeSentAt = _now();
+      }
       _error = null;
       if (ticket.verification == SignupVerification.skipped) {
         await _createAccount();
@@ -273,12 +335,14 @@ class SignupController extends ChangeNotifier {
     _notify();
   }
 
-  /// System back on card 2: returns to card 1. False when back should leave
-  /// the screen's normal handling alone (another card, busy or finished).
+  /// Back on card 2: returns to card 1. False when back should leave the
+  /// screen's normal handling alone (another card, busy or finished).
   bool backToAccount() {
     if (_card != SignupCard.email || _busy || _finished) {
       return false;
     }
+    _ticket = null;
+    _error = null;
     _card = SignupCard.account;
     _notify();
     return true;
@@ -320,28 +384,41 @@ class SignupController extends ChangeNotifier {
     }
   }
 
-  void _fail(SignupCard card, SignupErrorCode code, [String? message]) {
+  void _fail(
+    SignupCard card,
+    SignupErrorCode code, [
+    String? message,
+    bool resend = false,
+  ]) {
     _card = card;
-    _error = SignupError(card: card, code: code, message: message);
+    _error = SignupError(
+      card: card,
+      code: code,
+      message: message,
+      resend: resend,
+    );
     _notify();
   }
 
   void _routeCodeRequestError(Exception error) {
     final status = error is ApiException ? error.statusCode : null;
     final errorCode = error is ApiException ? error.errorCode : null;
+    final isResend = _card == SignupCard.code;
     if (status == 429) {
-      _fail(_card, SignupErrorCode.rateLimited);
+      _fail(_card, SignupErrorCode.rateLimited, null, isResend);
     } else if (errorCode == 'InvalidEmail') {
       _fail(SignupCard.email, SignupErrorCode.invalidEmail);
     } else if (errorCode == 'InvalidCaptcha') {
       // A failed resend keeps card 3: the code already sent still works.
       _fail(
-        _card == SignupCard.code ? SignupCard.code : SignupCard.email,
+        isResend ? SignupCard.code : SignupCard.email,
         SignupErrorCode.captcha,
+        null,
+        isResend,
       );
     } else {
       _reportServerError(error, 'request_code');
-      _fail(_card, SignupErrorCode.generic);
+      _fail(_card, SignupErrorCode.generic, null, isResend);
     }
   }
 
@@ -511,3 +588,30 @@ class SignupController extends ChangeNotifier {
     _notify();
   }
 }
+
+/// The characters a username may not hold, each listed once in typing order.
+/// A username is one handle label: letters, digits and hyphens. Case is
+/// folded before the check, as `SignupController.handle` lowercases it.
+String disallowedHandleCharacters(String username) {
+  final found = <String>[];
+  final valid = RegExp('[a-z0-9-]');
+  for (final rune in username.trim().toLowerCase().runes) {
+    final character = String.fromCharCode(rune);
+    if (!valid.hasMatch(character) && !found.contains(character)) {
+      found.add(character);
+    }
+  }
+  return found
+      .map((character) => character == ' ' ? 'spaces' : '“$character”')
+      .join(', ');
+}
+
+// The HTML standard's rule for a valid email address (what type="email"
+// checks), plus a dot in the domain, since a sign-up address must be on the
+// public internet. The server still has the final say.
+final _emailPattern = RegExp(
+  r"^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)+$",
+);
+
+/// Whether [value] looks like a valid email address on the public internet.
+bool looksLikeEmail(String value) => _emailPattern.hasMatch(value.trim());

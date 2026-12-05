@@ -129,9 +129,7 @@ void _toEmailCard(_Harness h, FakeAsync async) {
 /// On card 3 holding ticket-1 for alice@example.test.
 void _toCodeCard(_Harness h, FakeAsync async) {
   _toEmailCard(h, async);
-  h.controller
-    ..setEmail('alice@example.test')
-    ..setAcceptedTerms(true);
+  h.controller.setEmail('alice@example.test');
   unawaited(h.controller.requestCode('tok-1'));
   async.flushMicrotasks();
 }
@@ -407,8 +405,7 @@ void main() {
   });
 
   group('B4 code request', () {
-    test('B4 sends nothing until the terms are accepted, then a codeSent '
-        'reply shows card 3 for that email', () {
+    test('B4 a codeSent reply shows card 3 for that email', () {
       fakeAsync((async) {
         final h = _Harness();
         _toEmailCard(h, async);
@@ -416,23 +413,14 @@ void main() {
 
         unawaited(h.controller.requestCode('tok-1'));
         async.flushMicrotasks();
-        final withoutTerms = [
-          h.controller.card,
-          [...h.api.callsTo('requestCode')],
-        ];
-        h.controller.setAcceptedTerms(true);
-        unawaited(h.controller.requestCode('tok-1'));
-        async.flushMicrotasks();
 
         expect(
           [
-            withoutTerms,
             h.controller.card,
             h.controller.codeSentTo,
             h.api.callsTo('requestCode'),
           ],
           [
-            [SignupCard.email, <Object?>[]],
             SignupCard.code,
             'alice@example.test',
             [
@@ -450,9 +438,7 @@ void main() {
         final reply = Completer<SignupTicket>();
         h.api.onRequestCode = () => reply.future;
         _toEmailCard(h, async);
-        h.controller
-          ..setEmail('alice@example.test')
-          ..setAcceptedTerms(true);
+        h.controller.setEmail('alice@example.test');
 
         unawaited(h.controller.requestCode('tok-1'));
         async.flushMicrotasks();
@@ -1175,9 +1161,7 @@ void main() {
         final reply = Completer<SignupTicket>();
         h.api.onRequestCode = () => reply.future;
         _toEmailCard(h, async);
-        h.controller
-          ..setEmail('alice@example.test')
-          ..setAcceptedTerms(true);
+        h.controller.setEmail('alice@example.test');
 
         unawaited(h.controller.requestCode('tok-1'));
         async.flushMicrotasks();
@@ -1198,9 +1182,7 @@ void main() {
       fakeAsync((async) {
         final h = _Harness();
         _toEmailCard(h, async);
-        h.controller
-          ..setEmail('  alice@example.test ')
-          ..setAcceptedTerms(true);
+        h.controller.setEmail('  alice@example.test ');
         unawaited(h.controller.requestCode('tok-1'));
         async.flushMicrotasks();
         h.controller.setEmailCode(' 123456 ');
@@ -1430,9 +1412,7 @@ void main() {
         final reply = Completer<SignupTicket>();
         h.api.onRequestCode = () => reply.future;
         _toEmailCard(h, async);
-        h.controller
-          ..setEmail('alice@example.test')
-          ..setAcceptedTerms(true);
+        h.controller.setEmail('alice@example.test');
         unawaited(h.controller.requestCode('tok-1'));
         async.flushMicrotasks();
 
@@ -1464,6 +1444,140 @@ void main() {
         async.flushMicrotasks();
 
         expect(h.signIns, <String>[]);
+      });
+    });
+  });
+
+  group('frontend design alignment', () {
+    test('client-side handle checks reject disallowed characters and >18 '
+        'chars without calling the API', () {
+      fakeAsync((async) {
+        final h = _Harness();
+        h.controller.setPassword('correct-horse-9');
+
+        h.controller.setUsername('alice_smith!');
+        async.elapse(const Duration(milliseconds: 500));
+        expect(h.controller.availability, AvailabilityState.invalidCharacters);
+        expect(h.controller.disallowedCharacters, '“_”, “!”');
+        expect(h.controller.canContinueAccount, isFalse);
+        expect(h.api.callsTo('check'), isEmpty);
+
+        h.controller.setUsername('alice smith');
+        async.elapse(const Duration(milliseconds: 500));
+        expect(h.controller.availability, AvailabilityState.invalidCharacters);
+        expect(h.controller.disallowedCharacters, 'spaces');
+        expect(h.controller.canContinueAccount, isFalse);
+        expect(h.api.callsTo('check'), isEmpty);
+
+        h.controller.setUsername('a' * 19);
+        async.elapse(const Duration(milliseconds: 500));
+        expect(h.controller.availability, AvailabilityState.tooLong);
+        expect(h.controller.canContinueAccount, isFalse);
+        expect(h.api.callsTo('check'), isEmpty);
+      });
+    });
+
+    test('reserved handle message maps to AvailabilityState.reserved', () {
+      fakeAsync((async) {
+        final h = _Harness();
+        h.api.onCheck = (_) async => const HandleAvailabilityResult(
+          available: false,
+          reason: 'invalid',
+          message: 'That handle is reserved',
+        );
+        h.controller
+          ..setPassword('correct-horse-9')
+          ..setUsername('admin');
+        async.elapse(const Duration(milliseconds: 450));
+
+        expect(h.controller.availability, AvailabilityState.reserved);
+        expect(h.controller.canContinueAccount, isFalse);
+      });
+    });
+
+    test('looksLikeEmail validates public internet email addresses', () {
+      expect(looksLikeEmail('alice@example.com'), isTrue);
+      expect(looksLikeEmail('  alice+tag@sub.example.co.uk '), isTrue);
+      expect(looksLikeEmail('alice'), isFalse);
+      expect(looksLikeEmail('alice@localhost'), isFalse);
+      expect(looksLikeEmail('alice@'), isFalse);
+      expect(looksLikeEmail('@example.com'), isFalse);
+    });
+
+    test('codeSentAt and resendWaitSeconds track the 60s cooldown', () {
+      fakeAsync((async) {
+        final now = DateTime(2026, 12, 5, 12);
+        final api = _FakeSignupApi();
+        final controller = SignupController(
+          api: api,
+          signIn: (_) async {},
+          handleSuffix: '.coves.social',
+          now: () => now,
+        );
+        addTearDown(controller.dispose);
+
+        controller
+          ..setUsername('alice')
+          ..setPassword('correct-horse-9');
+        async.elapse(const Duration(milliseconds: 450));
+        unawaited(controller.submitAccount());
+        async.flushMicrotasks();
+        controller.setEmail('alice@example.test');
+        unawaited(controller.requestCode('tok-1'));
+        async.flushMicrotasks();
+
+        expect(controller.codeSentAt, now);
+        expect(controller.resendWaitSeconds(now), 60);
+        expect(
+          controller.resendWaitSeconds(now.add(const Duration(seconds: 25))),
+          35,
+        );
+        expect(
+          controller.resendWaitSeconds(now.add(const Duration(seconds: 60))),
+          0,
+        );
+      });
+    });
+
+    test('resend failure on card 3 sets error.resend = true, while card 2 '
+        'error clears on backToAccount', () {
+      fakeAsync((async) {
+        final h = _Harness();
+        _toEmailCard(h, async);
+        h.controller.setEmail('alice@example.test');
+        h.api.onRequestCode = () => Future.error(
+          ApiException(
+            'bad captcha',
+            statusCode: 403,
+            errorCode: 'InvalidCaptcha',
+          ),
+        );
+
+        unawaited(h.controller.requestCode('tok-bad'));
+        async.flushMicrotasks();
+        expect(h.controller.error?.card, SignupCard.email);
+        expect(h.controller.error?.resend, isFalse);
+
+        expect(h.controller.backToAccount(), isTrue);
+        expect(h.controller.error, isNull);
+
+        unawaited(h.controller.submitAccount());
+        async.flushMicrotasks();
+        h.api.onRequestCode = () async => _ticket1;
+        unawaited(h.controller.requestCode('tok-1'));
+        async.flushMicrotasks();
+
+        h.api.onRequestCode = () => Future.error(
+          ApiException(
+            'bad captcha',
+            statusCode: 403,
+            errorCode: 'InvalidCaptcha',
+          ),
+        );
+        unawaited(h.controller.requestCode('tok-bad-2'));
+        async.flushMicrotasks();
+        expect(h.controller.error?.card, SignupCard.code);
+        expect(h.controller.error?.resend, isTrue);
       });
     });
   });

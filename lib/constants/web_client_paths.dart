@@ -9,4 +9,7 @@ abstract final class WebClientPaths {
 
   /// The Community Guidelines.
   static const communityGuidelines = '/community-guidelines';
+
+  /// The Privacy Policy.
+  static const privacy = '/privacy';
 }

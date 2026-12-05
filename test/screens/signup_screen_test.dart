@@ -183,8 +183,11 @@ class _SignupHarness {
         ),
         GoRoute(
           path: '/signup',
-          builder: (context, state) =>
-              SignupScreen(turnstile: turnstile, api: api),
+          builder: (context, state) => SignupScreen(
+            turnstile: turnstile,
+            api: api,
+            now: () => currentTime,
+          ),
         ),
         GoRoute(
           path: '/feed',
@@ -205,6 +208,7 @@ class _SignupHarness {
   late final GoRouter router;
   final auth = _RecordingAuthProvider();
   final turnstile = _FakeTurnstile();
+  DateTime currentTime = DateTime(2026, 12, 5, 12);
   final results = <SignupResult?>[];
   final requests = <List<Object?>>[];
 
@@ -341,7 +345,6 @@ Future<void> _toEmailCard(WidgetTester tester) async {
 
 Future<void> _fillEmailCard(WidgetTester tester) async {
   await _enter(tester, 'signup-email', _email);
-  await _tap(tester, _key('signup-terms'));
   await _solve(tester);
 }
 
@@ -358,7 +361,6 @@ Future<void> _toCodeCard(WidgetTester tester, _SignupHarness harness) async {
 Future<void> _toUnavailableEmailCard(WidgetTester tester) async {
   await _toEmailCard(tester);
   await _enter(tester, 'signup-email', _email);
-  await _tap(tester, _key('signup-terms'));
   await _tap(tester, find.text('Fail'));
   expect(_key('signup-captcha-unavailable'), findsOneWidget);
 }
@@ -394,13 +396,10 @@ void main() {
     await harness.open(tester);
 
     await _fillAccount(tester);
-    expect(
-      find.descendant(
-        of: _key('signup-handle-preview'),
-        matching: find.textContaining(_handle),
-      ),
-      findsOneWidget,
-    );
+    expect(find.text('Handle'), findsOneWidget);
+    expect(find.text('Username'), findsNothing);
+    expect(_key('signup-handle-suffix'), findsOneWidget);
+    expect(_key('signup-availability-mark-available'), findsOneWidget);
     await _tap(tester, _key('signup-account-continue'));
     expect(find.text('Step 2 of 3'), findsOneWidget);
 
@@ -477,7 +476,7 @@ void main() {
     );
   });
 
-  testWidgets('B9 email Continue needs an email, the terms box and a '
+  testWidgets('B9 email Continue needs a valid-looking email and a '
       'Turnstile token', (tester) async {
     _usePhoneViewport(tester);
     final harness = _SignupHarness()..disposeOnTearDown();
@@ -485,7 +484,6 @@ void main() {
     await _toEmailCard(tester);
 
     await _enter(tester, 'signup-email', _email);
-    await _tap(tester, _key('signup-terms'));
     _expectEnabled(
       tester,
       'signup-email-continue',
@@ -497,16 +495,15 @@ void main() {
       tester,
       'signup-email-continue',
       true,
-      reason: 'email, terms and token',
+      reason: 'valid email and token',
     );
-    await _tap(tester, _key('signup-terms'));
+    await _enter(tester, 'signup-email', 'not-an-email');
     _expectEnabled(
       tester,
       'signup-email-continue',
       false,
-      reason: 'terms box unticked',
+      reason: 'invalid email format',
     );
-    await _tap(tester, _key('signup-terms'));
     await _enter(tester, 'signup-email', '');
     _expectEnabled(
       tester,
@@ -517,19 +514,13 @@ void main() {
     expect(harness.bodiesTo(_requestCodePath), isEmpty);
   });
 
-  testWidgets('B9+ Create account waits for 6 code characters and Resend for '
-      'its own Turnstile token', (tester) async {
+  testWidgets('B9+ Create account waits for 6 code characters and Resend '
+      'waits for its Turnstile token and the 60s cooldown', (tester) async {
     _usePhoneViewport(tester);
     final harness = _SignupHarness()..disposeOnTearDown();
     await harness.open(tester);
     await _toCodeCard(tester, harness);
 
-    _expectEnabled(
-      tester,
-      'signup-resend',
-      false,
-      reason: 'the card-3 Turnstile has not given a token',
-    );
     await _enter(tester, 'signup-code', '12345');
     _expectEnabled(
       tester,
@@ -544,13 +535,32 @@ void main() {
       true,
       reason: '6-character code',
     );
+
+    await _tap(tester, _key('signup-resend-help'));
+    _expectEnabled(
+      tester,
+      'signup-resend',
+      false,
+      reason: 'the card-3 Turnstile has not given a token and cooldown active',
+    );
     await _solve(tester);
     _expectEnabled(
       tester,
       'signup-resend',
-      true,
-      reason: 'the card-3 Turnstile gave a token',
+      false,
+      reason: '60-second cooldown is still running',
     );
+    expect(find.text('Resend in 1:00'), findsOneWidget);
+    harness.currentTime = harness.currentTime.add(const Duration(seconds: 61));
+    await tester.pump(const Duration(seconds: 1));
+    await pumpFrames(tester);
+    _expectEnabled(
+      tester,
+      'signup-resend',
+      true,
+      reason: 'cooldown finished and card-3 Turnstile gave a token',
+    );
+    expect(find.text('Resend code'), findsOneWidget);
   });
 
   testWidgets('B9+ field configuration: username without autocorrect or '
@@ -563,6 +573,10 @@ void main() {
     final username = _textFieldOf(tester, 'signup-username');
     expect(username.autocorrect, isFalse);
     expect(username.textCapitalization, TextCapitalization.none);
+    expect(_textFieldOf(tester, 'signup-password').obscureText, isTrue);
+    await _tap(tester, _key('signup-password-toggle'));
+    expect(_textFieldOf(tester, 'signup-password').obscureText, isFalse);
+    await _tap(tester, _key('signup-password-toggle'));
     expect(_textFieldOf(tester, 'signup-password').obscureText, isTrue);
 
     await _toCodeCard(tester, harness);
@@ -697,7 +711,7 @@ void main() {
     );
   });
 
-  testWidgets('B12 the terms and guidelines links open the web pages in the '
+  testWidgets('B12 the guidelines and privacy links open the web pages in the '
       'in-app browser view', (tester) async {
     _usePhoneViewport(tester);
     final launcher = MockUrlLauncherPlatform();
@@ -706,17 +720,16 @@ void main() {
     addTearDown(() => UrlLauncherPlatform.instance = previousLauncher);
     final harness = _SignupHarness()..disposeOnTearDown();
     await harness.open(tester);
-    await _toEmailCard(tester);
 
     final modes = <PreferredLaunchMode?>[];
-    await _tap(tester, _key('signup-terms-link'));
-    modes.add(launcher.lastLaunchMode);
     await _tap(tester, _key('signup-guidelines-link'));
+    modes.add(launcher.lastLaunchMode);
+    await _tap(tester, _key('signup-privacy-link'));
     modes.add(launcher.lastLaunchMode);
 
     expect(launcher.launchedUrls, [
-      'https://coves.social/terms',
       'https://coves.social/community-guidelines',
+      'https://coves.social/privacy',
     ]);
     expect(modes, [
       PreferredLaunchMode.inAppBrowserView,
@@ -739,33 +752,21 @@ void main() {
     expect(harness.results, isEmpty);
   });
 
-  testWidgets('F4 the terms checkbox is named by the agreement sentence and '
-      'the two links stay separate', (tester) async {
+  testWidgets('F4 the agreement line on card 1 keeps the two links separate', (
+    tester,
+  ) async {
     _usePhoneViewport(tester);
     final harness = _SignupHarness()..disposeOnTearDown();
     await harness.open(tester);
-    await _toEmailCard(tester);
 
-    const agreement =
-        'I am 18 or older and I agree to the Terms of Service and Community '
-        'Guidelines';
-    expect(find.bySemanticsLabel(agreement), findsOneWidget);
-    expect(
-      tester.getSemantics(find.bySemanticsLabel(agreement)),
-      isSemantics(
-        label: agreement,
-        hasCheckedState: true,
-        isChecked: false,
-        hasTapAction: true,
-      ),
-    );
-    expect(
-      tester.getSemantics(find.bySemanticsLabel('Terms of Service')),
-      isSemantics(label: 'Terms of Service', isLink: true),
-    );
+    expect(_key('signup-agreement'), findsOneWidget);
     expect(
       tester.getSemantics(find.bySemanticsLabel('Community Guidelines')),
       isSemantics(label: 'Community Guidelines', isLink: true),
+    );
+    expect(
+      tester.getSemantics(find.bySemanticsLabel('Privacy Policy')),
+      isSemantics(label: 'Privacy Policy', isLink: true),
     );
   });
 
@@ -781,7 +782,7 @@ void main() {
   });
 
   testWidgets('F10 while a request is in flight the screen cannot be left: '
-      'footer Log in is disabled and system back does nothing', (tester) async {
+      'system back does nothing', (tester) async {
     _usePhoneViewport(tester);
     final harness = _SignupHarness()
       ..disposeOnTearDown()
@@ -798,12 +799,6 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
 
-    _expectEnabled(
-      tester,
-      'signup-log-in',
-      false,
-      reason: 'createAccount is in flight',
-    );
     await tester.binding.handlePopRoute();
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 600));
@@ -973,7 +968,6 @@ void main() {
     await harness.open(tester);
     await _toEmailCard(tester);
     await _enter(tester, 'signup-email', _email);
-    await _tap(tester, _key('signup-terms'));
     await _tap(tester, find.text('Fail'));
     expect(_key('signup-captcha-browser'), findsOneWidget);
 
@@ -1001,7 +995,6 @@ void main() {
     await harness.open(tester);
     await _toEmailCard(tester);
     await _enter(tester, 'signup-email', _email);
-    await _tap(tester, _key('signup-terms'));
     await _tap(tester, find.text('Fail'));
 
     await _tap(tester, _key('signup-captcha-browser'));
@@ -1025,7 +1018,6 @@ void main() {
     await harness.open(tester);
     await _toEmailCard(tester);
     await _enter(tester, 'signup-email', _email);
-    await _tap(tester, _key('signup-terms'));
     await _tap(tester, find.text('Fail'));
 
     await _tap(tester, _key('signup-captcha-browser'));
@@ -1060,6 +1052,7 @@ void main() {
     harness.turnstile.browserSolve = () async => 'browser-token';
     await harness.open(tester);
     await _toCodeCard(tester, harness);
+    await _tap(tester, _key('signup-resend-help'));
     await _tap(tester, find.text('Fail'));
     expect(_key('signup-captcha-browser'), findsOneWidget);
     await _enter(tester, 'signup-code', _code);
@@ -1086,6 +1079,7 @@ void main() {
     final pending = harness.turnstile.holdBrowserSolve();
     await harness.open(tester);
     await _toCodeCard(tester, harness);
+    await _tap(tester, _key('signup-resend-help'));
     await _tap(tester, find.text('Fail'));
     await _enter(tester, 'signup-code', _code);
     _expectEnabled(
@@ -1186,5 +1180,42 @@ void main() {
     expect(_key('signup-captcha-unavailable'), findsOneWidget);
     expect(_key('signup-captcha-retry'), findsOneWidget);
     expect(_key('signup-captcha-browser'), findsOneWidget);
+  });
+
+  testWidgets('frontend design: step labels, card titles, email blur check, '
+      'and Back button on card 2', (tester) async {
+    _usePhoneViewport(tester);
+    final harness = _SignupHarness()..disposeOnTearDown();
+    await harness.open(tester);
+
+    expect(find.text('Step 1 of 3'), findsOneWidget);
+    expect(find.text('Choose a username and password'), findsOneWidget);
+    expect(_key('signup-log-in'), findsOneWidget);
+    expect(_key('signup-agreement'), findsOneWidget);
+
+    await _toEmailCard(tester);
+    expect(find.text('Step 2 of 3'), findsOneWidget);
+    expect(find.text('Add your email'), findsOneWidget);
+    expect(_key('signup-log-in'), findsNothing);
+    expect(_key('signup-agreement'), findsNothing);
+
+    await _enter(tester, 'signup-email', 'not-an-email');
+    expect(_key('signup-email-invalid'), findsNothing);
+    FocusManager.instance.primaryFocus?.unfocus();
+    await pumpFrames(tester);
+    expect(_key('signup-email-invalid'), findsOneWidget);
+
+    await _tap(tester, _key('signup-email-back'));
+    expect(find.text('Step 1 of 3'), findsOneWidget);
+    expect(find.text('Choose a username and password'), findsOneWidget);
+
+    await _tap(tester, _key('signup-account-continue'));
+    await _enter(tester, 'signup-email', _email);
+    harness.answerCodeRequest();
+    await _solve(tester);
+    await _tap(tester, _key('signup-email-continue'));
+    expect(find.text('Step 3 of 3'), findsOneWidget);
+    expect(find.text('Check your inbox'), findsOneWidget);
+    expect(_key('signup-change-email'), findsOneWidget);
   });
 }

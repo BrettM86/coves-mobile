@@ -9,6 +9,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../config/environment_config.dart';
 import '../../constants/app_colors.dart';
+import '../../constants/signup_constants.dart';
 import '../../constants/web_client_paths.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/signup_controller.dart';
@@ -34,6 +35,7 @@ class SignupScreen extends StatefulWidget {
     this.turnstile = const WebViewTurnstileChallenge(),
     this.api,
     this.logInReplacesScreen = false,
+    this.now,
   });
 
   final TurnstileChallenge turnstile;
@@ -45,6 +47,9 @@ class SignupScreen extends StatefulWidget {
 
   /// The sign-up client; null builds (and disposes) one of its own.
   final SignupApiService? api;
+
+  /// Clock source for the Resend cooldown; defaults to [DateTime.now].
+  final DateTime Function()? now;
 
   @override
   State<SignupScreen> createState() => _SignupScreenState();
@@ -86,6 +91,7 @@ class _SignupScreenState extends State<SignupScreen> {
   final _password = TextEditingController();
   final _email = TextEditingController();
   final _code = TextEditingController();
+  final _emailFocus = FocusNode();
 
   /// A solved Turnstile token not yet sent; each one is used once.
   String? _token;
@@ -96,8 +102,25 @@ class _SignupScreenState extends State<SignupScreen> {
   /// Whether the active card's Turnstile reported it cannot load.
   bool _captchaUnavailable = false;
 
+  /// Whether the password field on card 1 is obscured.
+  bool _obscurePassword = true;
+
   /// Whether a Verify in browser solve is open; one runs at a time.
   bool _solvingInBrowser = false;
+
+  /// Waits until the email field loses focus once so invalid-format copy does
+  /// not flash while the address is still being typed.
+  bool _emailTouched = false;
+
+  /// Whether the "Didn't get a code?" disclosure on card 3 is open.
+  bool _resendOpen = false;
+
+  /// Whether the resend Turnstile has been mounted on the current card 3 visit.
+  bool _resendMounted = false;
+
+  /// Ticks once a second while the Resend cooldown is running.
+  Timer? _resendTimer;
+  DateTime? _lastCodeSentAt;
 
   late SignupCard _card;
 
@@ -118,12 +141,18 @@ class _SignupScreenState extends State<SignupScreen> {
       api: _api,
       signIn: authProvider.signIn,
       handleSuffix: EnvironmentConfig.current.handleSuffix,
+      now: widget.now,
     )..addListener(_onControllerChanged);
     _card = _controller.card;
+    _emailFocus.addListener(_onEmailFocusChange);
   }
 
   @override
   void dispose() {
+    _resendTimer?.cancel();
+    _emailFocus
+      ..removeListener(_onEmailFocusChange)
+      ..dispose();
     _controller
       ..removeListener(_onControllerChanged)
       ..dispose();
@@ -137,6 +166,44 @@ class _SignupScreenState extends State<SignupScreen> {
     super.dispose();
   }
 
+  void _onEmailFocusChange() {
+    if (!_emailFocus.hasFocus && !_emailTouched) {
+      setState(() {
+        _emailTouched = true;
+      });
+    }
+  }
+
+  void _syncResendTimer() {
+    final sentAt = _controller.codeSentAt;
+    if (sentAt == null) {
+      _resendTimer?.cancel();
+      _resendTimer = null;
+      _lastCodeSentAt = null;
+      return;
+    }
+    if (sentAt == _lastCodeSentAt && _resendTimer != null) {
+      return;
+    }
+    _lastCodeSentAt = sentAt;
+    _resendTimer?.cancel();
+    final now = widget.now ?? DateTime.now;
+    if (_controller.resendWaitSeconds(now()) == 0) {
+      return;
+    }
+    _resendTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+      if (_controller.resendWaitSeconds(now()) == 0) {
+        timer.cancel();
+        _resendTimer = null;
+      }
+      setState(() {});
+    });
+  }
+
   void _onControllerChanged() {
     final card = _controller.card;
     if (card != _card) {
@@ -146,6 +213,8 @@ class _SignupScreenState extends State<SignupScreen> {
       // is not carried to the next.
       _token = null;
       _captchaUnavailable = false;
+      _resendOpen = false;
+      _resendMounted = false;
     }
     // The controller clears the code when a resend starts and on Change
     // email.
@@ -162,6 +231,7 @@ class _SignupScreenState extends State<SignupScreen> {
       _leaving = true;
       unawaited(_leaveSignedIn());
     }
+    _syncResendTimer();
     setState(() {});
   }
 
@@ -270,11 +340,16 @@ class _SignupScreenState extends State<SignupScreen> {
     if (token == null) {
       return;
     }
+    final card = _card;
     setState(() {
       _token = null;
-      _turnstileGeneration++;
     });
     await _controller.requestCode(token);
+    if (mounted && _card == card && !_controller.finished) {
+      setState(() {
+        _turnstileGeneration++;
+      });
+    }
   }
 
   Future<void> _openWebPage(String path) async {
@@ -304,6 +379,11 @@ class _SignupScreenState extends State<SignupScreen> {
         controller.card == SignupCard.email &&
         !controller.busy &&
         !controller.finished;
+    final cardTitle = switch (controller.card) {
+      SignupCard.account => 'Choose a username and password',
+      SignupCard.email => 'Add your email',
+      SignupCard.code => 'Check your inbox',
+    };
     return PopScope(
       // Leaving mid-request would dispose the controller and drop the reply,
       // possibly a created account. While a browser solve is open, back does
@@ -334,29 +414,33 @@ class _SignupScreenState extends State<SignupScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Semantics(
-                    header: true,
-                    child: const Text(
-                      'Create account',
-                      style: TextStyle(
-                        color: AppColors.textPrimary,
-                        fontSize: 26,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 4),
                   Text(
                     'Step ${controller.card.index + 1} of 3',
                     style: const TextStyle(
                       color: AppColors.textSecondary,
-                      fontSize: 14,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w500,
                     ),
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 6),
+                  Semantics(
+                    header: true,
+                    child: Text(
+                      cardTitle,
+                      style: const TextStyle(
+                        color: AppColors.textPrimary,
+                        fontSize: 24,
+                        fontWeight: FontWeight.w600,
+                        letterSpacing: -0.5,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
                   _buildCards(),
-                  const SizedBox(height: 24),
-                  _buildFooter(),
+                  if (_card == SignupCard.account) ...[
+                    const SizedBox(height: 24),
+                    _buildFooter(),
+                  ],
                 ],
               ),
             ),
@@ -380,25 +464,20 @@ class _SignupScreenState extends State<SignupScreen> {
     // A Stack clips only overflow it measured at layout, not cards moved
     // by AnimatedSlide's paint offset, so the neighbours would show in the
     // page's side padding without this clip.
-    // The top padding keeps a focused field's floating label, which sits
-    // above the field, inside the clip.
     return ClipRect(
-      child: Padding(
-        padding: const EdgeInsets.only(top: 12),
-        child: Stack(
-          children: [
-            // The active card first, so a card sliding away paints over it.
-            for (final card in [
-              _card,
-              ...SignupCard.values.where((card) => card != _card),
-            ])
-              _cardSlot(card, slide, switch (card) {
-                SignupCard.account => _buildAccountCard(),
-                SignupCard.email => _buildEmailCard(),
-                SignupCard.code => _buildCodeCard(),
-              }),
-          ],
-        ),
+      child: Stack(
+        children: [
+          // The active card first, so a card sliding away paints over it.
+          for (final card in [
+            _card,
+            ...SignupCard.values.where((card) => card != _card),
+          ])
+            _cardSlot(card, slide, switch (card) {
+              SignupCard.account => _buildAccountCard(),
+              SignupCard.email => _buildEmailCard(),
+              SignupCard.code => _buildCodeCard(),
+            }),
+        ],
       ),
     );
   }
@@ -429,6 +508,13 @@ class _SignupScreenState extends State<SignupScreen> {
 
   Widget _buildAccountCard() {
     final controller = _controller;
+    final availabilityText = _availabilityText();
+    final passwordHintColor = controller.password.isEmpty
+        ? AppColors.textSecondary
+        : controller.password.length < SignupConstants.passwordMinLength
+        ? AppColors.error
+        : AppColors.success;
+
     // Only a created account is saved: leaving without one drops the
     // entries instead of offering to save them.
     return AutofillGroup(
@@ -437,53 +523,76 @@ class _SignupScreenState extends State<SignupScreen> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           ..._alertFor(SignupCard.account),
-          TextField(
-            key: const ValueKey('signup-username'),
+          _LineField(
+            fieldKey: const ValueKey('signup-username'),
+            label: 'Handle',
+            icon: Icons.alternate_email,
             controller: _username,
             onChanged: controller.setUsername,
             autocorrect: false,
             enableSuggestions: false,
             autofillHints: const [AutofillHints.newUsername],
             textInputAction: TextInputAction.next,
-            style: _fieldTextStyle,
-            decoration: _fieldDecoration('Username'),
-          ),
-          const SizedBox(height: 8),
-          Padding(
-            key: const ValueKey('signup-handle-preview'),
-            padding: const EdgeInsets.symmetric(horizontal: 4),
-            child: Text(
-              'Your handle: ${controller.handle}',
-              style: const TextStyle(color: AppColors.textSecondary),
-            ),
-          ),
-          const SizedBox(height: 4),
-          Padding(
-            key: const ValueKey('signup-availability'),
-            padding: const EdgeInsets.symmetric(horizontal: 4),
-            child: Semantics(
+            suffixText: controller.handleSuffix,
+            end: _availabilityMark(),
+            below: Semantics(
+              key: const ValueKey('signup-availability'),
               liveRegion: true,
-              child: Text(
-                _availabilityText(),
-                style: TextStyle(color: _availabilityColor()),
-              ),
+              label: switch (controller.availability) {
+                AvailabilityState.checking => 'Checking availability…',
+                AvailabilityState.available => 'Available',
+                _ => availabilityText,
+              },
+              child: availabilityText.isEmpty
+                  ? const SizedBox.shrink()
+                  : Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Text(
+                        availabilityText,
+                        style: TextStyle(
+                          color: _availabilityColor(),
+                          fontSize: 14,
+                        ),
+                      ),
+                    ),
             ),
           ),
-          const SizedBox(height: 16),
-          TextField(
-            key: const ValueKey('signup-password'),
+          const SizedBox(height: 20),
+          _LineField(
+            fieldKey: const ValueKey('signup-password'),
+            label: 'Password',
+            icon: Icons.lock_outline,
             controller: _password,
             onChanged: controller.setPassword,
-            obscureText: true,
+            obscureText: _obscurePassword,
             autocorrect: false,
             enableSuggestions: false,
             autofillHints: const [AutofillHints.newPassword],
             textInputAction: TextInputAction.done,
             onSubmitted: (_) => unawaited(controller.submitAccount()),
-            style: _fieldTextStyle,
-            decoration: _fieldDecoration(
-              'Password',
-              helperText: 'At least 8 characters',
+            end: IconButton(
+              key: const ValueKey('signup-password-toggle'),
+              onPressed: () =>
+                  setState(() => _obscurePassword = !_obscurePassword),
+              tooltip: _obscurePassword ? 'Show password' : 'Hide password',
+              icon: Icon(
+                _obscurePassword
+                    ? Icons.visibility_outlined
+                    : Icons.visibility_off_outlined,
+                size: 20,
+                color: AppColors.textSecondary,
+              ),
+              visualDensity: VisualDensity.compact,
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+            ),
+            below: Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(
+                'At least 8 characters',
+                key: const ValueKey('signup-password-hint'),
+                style: TextStyle(color: passwordHintColor, fontSize: 14),
+              ),
             ),
           ),
           const SizedBox(height: 24),
@@ -503,55 +612,104 @@ class _SignupScreenState extends State<SignupScreen> {
     );
   }
 
+  Widget? _availabilityMark() => switch (_controller.availability) {
+    AvailabilityState.available => const Icon(
+      Icons.check,
+      key: ValueKey('signup-availability-mark-available'),
+      color: AppColors.success,
+      size: 20,
+    ),
+    AvailabilityState.taken ||
+    AvailabilityState.reserved ||
+    AvailabilityState.invalid ||
+    AvailabilityState.invalidCharacters ||
+    AvailabilityState.tooLong => const Icon(
+      Icons.close,
+      key: ValueKey('signup-availability-mark-unavailable'),
+      color: AppColors.error,
+      size: 20,
+    ),
+    _ => null,
+  };
+
   String _availabilityText() {
     final controller = _controller;
     return switch (controller.availability) {
-      AvailabilityState.idle => '',
-      AvailabilityState.checking => 'Checking availability…',
-      AvailabilityState.available => 'Available',
-      AvailabilityState.taken => 'Already taken',
+      AvailabilityState.invalidCharacters =>
+        'Usernames can’t contain ${controller.disallowedCharacters}. Use '
+            'letters, numbers and hyphens.',
+      AvailabilityState.tooLong =>
+        'Usernames can be at most ${SignupConstants.usernameMaxLength} '
+            'characters.',
       AvailabilityState.invalid =>
         controller.availabilityMessage ??
             _errorMessage(SignupErrorCode.handleInvalid),
+      AvailabilityState.reserved => '${controller.handle} is reserved',
+      AvailabilityState.taken => '${controller.handle} is not available',
       AvailabilityState.unknown =>
         'Couldn’t check availability. You can still continue.',
+      AvailabilityState.idle ||
+      AvailabilityState.checking ||
+      AvailabilityState.available => '',
     };
   }
 
   Color _availabilityColor() => switch (_controller.availability) {
-    AvailabilityState.available => AppColors.success,
-    AvailabilityState.taken || AvailabilityState.invalid => AppColors.error,
+    AvailabilityState.taken ||
+    AvailabilityState.reserved ||
+    AvailabilityState.invalid ||
+    AvailabilityState.invalidCharacters ||
+    AvailabilityState.tooLong => AppColors.error,
     _ => AppColors.textSecondary,
   };
 
   Widget _buildEmailCard() {
     final controller = _controller;
+    final emailInvalid =
+        _emailTouched &&
+        controller.email.trim().isNotEmpty &&
+        !looksLikeEmail(controller.email);
     final canContinue =
         _token != null &&
-        controller.acceptedTerms &&
-        controller.email.trim().isNotEmpty &&
+        looksLikeEmail(controller.email) &&
         !controller.finished &&
-        !controller.busy;
+        !controller.busy &&
+        !_solvingInBrowser;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         ..._alertFor(SignupCard.email),
-        TextField(
-          key: const ValueKey('signup-email'),
+        _LineField(
+          fieldKey: const ValueKey('signup-email'),
+          label: 'Email',
+          icon: Icons.mail_outline,
           controller: _email,
+          focusNode: _emailFocus,
           onChanged: controller.setEmail,
           keyboardType: TextInputType.emailAddress,
           autocorrect: false,
           autofillHints: const [AutofillHints.email],
-          style: _fieldTextStyle,
-          decoration: _fieldDecoration(
-            'Email',
-            helperText: 'We’ll send a code to confirm it.',
+          below: Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: emailInvalid
+                ? Semantics(
+                    liveRegion: true,
+                    child: const Text(
+                      'Enter a valid email address, like name@example.com.',
+                      key: ValueKey('signup-email-invalid'),
+                      style: TextStyle(color: AppColors.error, fontSize: 14),
+                    ),
+                  )
+                : const Text(
+                    'We’ll send a code to confirm it.',
+                    style: TextStyle(
+                      color: AppColors.textSecondary,
+                      fontSize: 14,
+                    ),
+                  ),
           ),
         ),
-        const SizedBox(height: 16),
-        _buildTermsRow(),
-        const SizedBox(height: 16),
+        const SizedBox(height: 20),
         if (_card == SignupCard.email) _buildTurnstile(SignupCard.email),
         const SizedBox(height: 24),
         FilledButton(
@@ -560,55 +718,19 @@ class _SignupScreenState extends State<SignupScreen> {
           style: _buttonStyle,
           child: const Text('Continue'),
         ),
-      ],
-    );
-  }
-
-  Widget _buildTermsRow() {
-    final controller = _controller;
-    const textStyle = TextStyle(color: AppColors.textSecondary, fontSize: 14);
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        // The checkbox carries the whole sentence for screen readers; the
-        // visible sentence's plain text is excluded so it is not read twice,
-        // and the two links stay separate.
-        Checkbox(
-          key: const ValueKey('signup-terms'),
-          value: controller.acceptedTerms,
-          semanticLabel:
-              'I am 18 or older and I agree to the Terms of Service and '
-              'Community Guidelines',
-          onChanged: (value) => controller.setAcceptedTerms(value ?? false),
-        ),
-        const SizedBox(width: 4),
-        Expanded(
-          child: Padding(
-            padding: const EdgeInsets.only(top: 12),
-            child: Wrap(
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                const ExcludeSemantics(
-                  child: Text(
-                    'I am 18 or older and I agree to the ',
-                    style: textStyle,
-                  ),
-                ),
-                _link(
-                  key: 'signup-terms-link',
-                  label: 'Terms of Service',
-                  path: WebClientPaths.terms,
-                ),
-                const ExcludeSemantics(child: Text(' and ', style: textStyle)),
-                _link(
-                  key: 'signup-guidelines-link',
-                  label: 'Community Guidelines',
-                  path: WebClientPaths.communityGuidelines,
-                ),
-                const ExcludeSemantics(child: Text('.', style: textStyle)),
-              ],
-            ),
+        const SizedBox(height: 8),
+        TextButton(
+          key: const ValueKey('signup-email-back'),
+          onPressed:
+              !controller.busy && !controller.finished && !_solvingInBrowser
+              ? controller.backToAccount
+              : null,
+          style: TextButton.styleFrom(
+            minimumSize: const Size.fromHeight(48),
+            shape: const StadiumBorder(),
+            foregroundColor: AppColors.textSecondary,
           ),
+          child: const Text('Back'),
         ),
       ],
     );
@@ -618,6 +740,7 @@ class _SignupScreenState extends State<SignupScreen> {
     required String key,
     required String label,
     required String path,
+    double fontSize = 14,
   }) {
     return Semantics(
       link: true,
@@ -626,9 +749,9 @@ class _SignupScreenState extends State<SignupScreen> {
         onTap: () => unawaited(_openWebPage(path)),
         child: Text(
           label,
-          style: const TextStyle(
+          style: TextStyle(
             color: AppColors.textLink,
-            fontSize: 14,
+            fontSize: fontSize,
             fontWeight: FontWeight.w600,
             decoration: TextDecoration.underline,
             decorationColor: AppColors.textLink,
@@ -644,29 +767,50 @@ class _SignupScreenState extends State<SignupScreen> {
         controller.canSubmitCode &&
         !_solvingInBrowser &&
         controller.emailCode.trim().length == _codeLength;
+    final now = (widget.now ?? DateTime.now)();
+    final resendWait = controller.resendWaitSeconds(now);
+    final resendMinutes = resendWait ~/ 60;
+    final resendSeconds = (resendWait % 60).toString().padLeft(2, '0');
+    final resendLabel = resendWait > 0
+        ? 'Resend in $resendMinutes:$resendSeconds'
+        : 'Resend code';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Semantics(
-          header: true,
-          child: const Text(
-            'Check your email',
-            style: TextStyle(
-              color: AppColors.textPrimary,
-              fontSize: 18,
-              fontWeight: FontWeight.w600,
+        Text(
+          'Enter the 6-digit code sent to ${controller.codeSentTo ?? ''}.',
+          style: const TextStyle(color: AppColors.textSecondary, fontSize: 14),
+        ),
+        const SizedBox(height: 4),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: Semantics(
+            button: true,
+            child: InkWell(
+              key: const ValueKey('signup-change-email'),
+              onTap:
+                  !controller.busy && !controller.finished && !_solvingInBrowser
+                  ? controller.changeEmail
+                  : null,
+              child: const Text(
+                'Change email',
+                style: TextStyle(
+                  color: AppColors.textLink,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w500,
+                  decoration: TextDecoration.underline,
+                  decorationColor: AppColors.textLink,
+                ),
+              ),
             ),
           ),
         ),
-        const SizedBox(height: 4),
-        Text(
-          'Enter the 6-digit code sent to ${controller.codeSentTo ?? ''}.',
-          style: const TextStyle(color: AppColors.textSecondary),
-        ),
         const SizedBox(height: 16),
         ..._alertFor(SignupCard.code),
-        TextField(
-          key: const ValueKey('signup-code'),
+        _LineField(
+          fieldKey: const ValueKey('signup-code'),
+          label: 'Code',
+          icon: Icons.key_outlined,
           controller: _code,
           onChanged: controller.setEmailCode,
           keyboardType: TextInputType.number,
@@ -674,10 +818,11 @@ class _SignupScreenState extends State<SignupScreen> {
           maxLength: _codeLength,
           autofillHints: const [AutofillHints.oneTimeCode],
           textInputAction: TextInputAction.done,
-          style: _fieldTextStyle,
-          decoration: _fieldDecoration('Code').copyWith(counterText: ''),
+          onSubmitted: canSubmit
+              ? (_) => unawaited(controller.submitCode())
+              : null,
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 20),
         FilledButton(
           key: const ValueKey('signup-code-submit'),
           onPressed: canSubmit
@@ -687,40 +832,71 @@ class _SignupScreenState extends State<SignupScreen> {
           child: const Text('Create account'),
         ),
         const SizedBox(height: 24),
-        const Divider(color: AppColors.border),
+        const Divider(color: AppColors.border, height: 1),
         const SizedBox(height: 16),
-        const Text(
-          'Complete the check below to send a new code.',
-          style: TextStyle(color: AppColors.textSecondary),
+        InkWell(
+          key: const ValueKey('signup-resend-help'),
+          onTap: () {
+            setState(() {
+              _resendOpen = !_resendOpen;
+              if (_resendOpen) {
+                _resendMounted = true;
+              } else if (_captchaUnavailable) {
+                // Reopening retries a widget that failed to load.
+                _resendMounted = false;
+                _captchaUnavailable = false;
+                _token = null;
+              }
+            });
+          },
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: Row(
+              children: [
+                Icon(
+                  _resendOpen ? Icons.expand_more : Icons.chevron_right,
+                  color: AppColors.textPrimary,
+                  size: 18,
+                ),
+                const SizedBox(width: 6),
+                const Text(
+                  'Didn’t get a code?',
+                  style: TextStyle(
+                    color: AppColors.textPrimary,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
-        const SizedBox(height: 12),
-        if (_card == SignupCard.code) _buildTurnstile(SignupCard.code),
-        const SizedBox(height: 12),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            OutlinedButton(
+        if (_card == SignupCard.code && _resendMounted && _resendOpen) ...[
+          const SizedBox(height: 12),
+          ..._alertFor(SignupCard.code, resend: true),
+          const Text(
+            'Complete the check below to send a new code.',
+            style: TextStyle(color: AppColors.textSecondary, fontSize: 14),
+          ),
+          const SizedBox(height: 12),
+          _buildTurnstile(SignupCard.code),
+          const SizedBox(height: 12),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: OutlinedButton(
               key: const ValueKey('signup-resend'),
               onPressed:
                   _token != null &&
+                      resendWait == 0 &&
                       !controller.busy &&
                       !controller.finished &&
                       !_solvingInBrowser
                   ? () => unawaited(_sendCode())
                   : null,
-              child: const Text('Resend code'),
+              child: Text(resendLabel),
             ),
-            OutlinedButton(
-              key: const ValueKey('signup-change-email'),
-              onPressed:
-                  !controller.busy && !controller.finished && !_solvingInBrowser
-                  ? controller.changeEmail
-                  : null,
-              child: const Text('Change email'),
-            ),
-          ],
-        ),
+          ),
+        ],
       ],
     );
   }
@@ -789,9 +965,9 @@ class _SignupScreenState extends State<SignupScreen> {
   }
 
   /// The error alert when the controller's error belongs to [card].
-  List<Widget> _alertFor(SignupCard card) {
+  List<Widget> _alertFor(SignupCard card, {bool resend = false}) {
     final error = _controller.error;
-    if (error == null || error.card != card) {
+    if (error == null || error.card != card || error.resend != resend) {
       return const [];
     }
     final message = error.message;
@@ -840,39 +1016,266 @@ class _SignupScreenState extends State<SignupScreen> {
   }
 
   Widget _buildFooter() {
-    return Wrap(
-      alignment: WrapAlignment.center,
-      crossAxisAlignment: WrapCrossAlignment.center,
+    const agreementStyle = TextStyle(
+      color: AppColors.textSecondary,
+      fontSize: 12,
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Text(
-          'Already have an account?',
-          style: TextStyle(color: AppColors.textSecondary),
+        Wrap(
+          alignment: WrapAlignment.center,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            const Text(
+              'Already have an account?',
+              style: TextStyle(color: AppColors.textSecondary),
+            ),
+            TextButton(
+              key: const ValueKey('signup-log-in'),
+              onPressed: _controller.busy || _solvingInBrowser ? null : _logIn,
+              child: const Text('Log in'),
+            ),
+          ],
         ),
-        TextButton(
-          key: const ValueKey('signup-log-in'),
-          onPressed: _controller.busy || _solvingInBrowser ? null : _logIn,
-          child: const Text('Log in'),
+        const SizedBox(height: 12),
+        Text.rich(
+          TextSpan(
+            style: agreementStyle.copyWith(height: 1.4),
+            children: [
+              const TextSpan(
+                text:
+                    'By creating an account you confirm you are 18 or older '
+                    'and agree to the ',
+              ),
+              WidgetSpan(
+                alignment: PlaceholderAlignment.baseline,
+                baseline: TextBaseline.alphabetic,
+                child: _link(
+                  key: 'signup-guidelines-link',
+                  label: 'Community Guidelines',
+                  path: WebClientPaths.communityGuidelines,
+                  fontSize: 12,
+                ),
+              ),
+              const TextSpan(text: ' and '),
+              WidgetSpan(
+                alignment: PlaceholderAlignment.baseline,
+                baseline: TextBaseline.alphabetic,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _link(
+                      key: 'signup-privacy-link',
+                      label: 'Privacy Policy',
+                      path: WebClientPaths.privacy,
+                      fontSize: 12,
+                    ),
+                    const Text('.', style: agreementStyle),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          key: const ValueKey('signup-agreement'),
+          textAlign: TextAlign.center,
         ),
       ],
     );
   }
 }
 
-const _fieldTextStyle = TextStyle(color: AppColors.textPrimary, fontSize: 16);
+/// An underline input with a leading icon, matching the web `LineField`.
+class _LineField extends StatefulWidget {
+  const _LineField({
+    required this.fieldKey,
+    required this.label,
+    required this.icon,
+    required this.controller,
+    this.focusNode,
+    this.onChanged,
+    this.onSubmitted,
+    this.obscureText = false,
+    this.autocorrect = true,
+    this.enableSuggestions = true,
+    this.keyboardType,
+    this.inputFormatters,
+    this.maxLength,
+    this.autofillHints,
+    this.textInputAction,
+    this.suffixText,
+    this.end,
+    this.below,
+  });
 
-InputDecoration _fieldDecoration(String label, {String? helperText}) {
-  return InputDecoration(
-    labelText: label,
-    helperText: helperText,
-    helperStyle: const TextStyle(color: AppColors.textSecondary),
-    filled: true,
-    fillColor: AppColors.backgroundSecondary,
-    border: OutlineInputBorder(
-      borderRadius: BorderRadius.circular(12),
-      borderSide: BorderSide.none,
-    ),
-  );
+  final Key fieldKey;
+  final String label;
+  final IconData icon;
+  final TextEditingController controller;
+  final FocusNode? focusNode;
+  final ValueChanged<String>? onChanged;
+  final ValueChanged<String>? onSubmitted;
+  final bool obscureText;
+  final bool autocorrect;
+  final bool enableSuggestions;
+  final TextInputType? keyboardType;
+  final List<TextInputFormatter>? inputFormatters;
+  final int? maxLength;
+  final Iterable<String>? autofillHints;
+  final TextInputAction? textInputAction;
+  final String? suffixText;
+  final Widget? end;
+  final Widget? below;
+
+  @override
+  State<_LineField> createState() => _LineFieldState();
 }
+
+class _LineFieldState extends State<_LineField> {
+  FocusNode? _ownedFocusNode;
+  bool _focused = false;
+
+  FocusNode get _focusNode => widget.focusNode ?? _ownedFocusNode!;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.focusNode == null) {
+      _ownedFocusNode = FocusNode();
+    }
+    _focusNode.addListener(_onFocusChange);
+    _focused = _focusNode.hasFocus;
+  }
+
+  @override
+  void didUpdateWidget(_LineField oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.focusNode != oldWidget.focusNode) {
+      (oldWidget.focusNode ?? _ownedFocusNode)?.removeListener(_onFocusChange);
+      if (widget.focusNode != null) {
+        _ownedFocusNode?.dispose();
+        _ownedFocusNode = null;
+      } else {
+        _ownedFocusNode ??= FocusNode();
+      }
+      _focusNode.addListener(_onFocusChange);
+      _focused = _focusNode.hasFocus;
+    }
+  }
+
+  @override
+  void dispose() {
+    _focusNode.removeListener(_onFocusChange);
+    _ownedFocusNode?.dispose();
+    super.dispose();
+  }
+
+  void _onFocusChange() {
+    setState(() {
+      _focused = _focusNode.hasFocus;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final lineColor = _focused ? AppColors.coral : AppColors.textMeta;
+    final iconColor = _focused ? AppColors.coral : AppColors.textSecondary;
+
+    final field = TextField(
+      key: widget.fieldKey,
+      controller: widget.controller,
+      focusNode: _focusNode,
+      onChanged: widget.onChanged,
+      onSubmitted: widget.onSubmitted,
+      obscureText: widget.obscureText,
+      autocorrect: widget.autocorrect,
+      enableSuggestions: widget.enableSuggestions,
+      keyboardType: widget.keyboardType,
+      inputFormatters: widget.inputFormatters,
+      maxLength: widget.maxLength,
+      autofillHints: widget.autofillHints,
+      textInputAction: widget.textInputAction,
+      style: _fieldTextStyle,
+      decoration: const InputDecoration(
+        border: InputBorder.none,
+        isCollapsed: true,
+        contentPadding: EdgeInsets.symmetric(vertical: 12),
+        counterText: '',
+      ),
+    );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          widget.label,
+          style: const TextStyle(
+            color: AppColors.textSecondary,
+            fontSize: 14,
+            fontWeight: FontWeight.w500,
+          ),
+        ),
+        const SizedBox(height: 4),
+        Container(
+          constraints: const BoxConstraints(minHeight: 48),
+          decoration: BoxDecoration(
+            border: Border(
+              bottom: BorderSide(color: lineColor, width: _focused ? 2 : 1),
+            ),
+          ),
+          child: Row(
+            children: [
+              Icon(widget.icon, size: 20, color: iconColor),
+              const SizedBox(width: 8),
+              if (widget.suffixText != null)
+                Expanded(
+                  child: Row(
+                    children: [
+                      Flexible(
+                        child: IntrinsicWidth(
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(minWidth: 4),
+                            child: field,
+                          ),
+                        ),
+                      ),
+                      GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        excludeFromSemantics: true,
+                        onTap: () => _focusNode.requestFocus(),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          child: Text(
+                            widget.suffixText!,
+                            key: const ValueKey('signup-handle-suffix'),
+                            style: const TextStyle(
+                              color: AppColors.textMeta,
+                              fontSize: 16,
+                            ),
+                            overflow: TextOverflow.fade,
+                            softWrap: false,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                )
+              else
+                Expanded(child: field),
+              if (widget.end != null) ...[
+                const SizedBox(width: 8),
+                widget.end!,
+              ],
+            ],
+          ),
+        ),
+        if (widget.below != null) widget.below!,
+      ],
+    );
+  }
+}
+
+const _fieldTextStyle = TextStyle(color: AppColors.textPrimary, fontSize: 16);
 
 final ButtonStyle _buttonStyle = FilledButton.styleFrom(
   minimumSize: const Size.fromHeight(48),

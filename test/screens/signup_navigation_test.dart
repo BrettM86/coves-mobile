@@ -186,7 +186,6 @@ Future<void> _finishSignup(
   await _enter(tester, 'signup-password', 'correct-horse-9');
   await _tap(tester, _key('signup-account-continue'));
   await _enter(tester, 'signup-email', 'alice@example.test');
-  await _tap(tester, _key('signup-terms'));
   final pages = [
     for (final controller in webView.controllers)
       if (controller.channels.containsKey('Turnstile')) controller,
@@ -312,22 +311,14 @@ void main() {
   });
 
   testWidgets('F3 given sign-up opened from the landing screen, when the '
-      'account is created but the sign-in is cancelled, then the footer Log '
-      'in opens the login screen', (tester) async {
+      'footer Log in is tapped, then the app opens the login screen',
+      (tester) async {
     _usePhoneViewport(tester);
     final harness = _SignupNavigationHarness()..disposeOnTearDown();
     await tester.pumpWidget(harness.app());
     await tester.pumpAndSettle();
     expect(find.byType(LandingScreen), findsOneWidget);
     await _openSignup(tester);
-    await _finishSignup(
-      tester,
-      harness,
-      webView,
-      signInError: const SignInCancelledException(),
-    );
-    expect(harness.auth.did, isNull);
-    expect(_key('signup-alert'), findsOneWidget);
 
     await _tap(tester, _key('signup-log-in'));
     await tester.pumpAndSettle();
@@ -352,22 +343,23 @@ void main() {
     for (final exit in [
       'system back',
       'footer Log in',
-      'footer Log in after a cancelled sign-in',
+      'system back after a cancelled sign-in',
     ]) {
       await _openSignup(tester);
       if (exit == 'system back') {
         await tester.binding.handlePopRoute();
         await _pumpTransition(tester);
-      } else {
-        if (exit == 'footer Log in after a cancelled sign-in') {
-          await _finishSignup(
-            tester,
-            harness,
-            webView,
-            signInError: const SignInCancelledException(),
-          );
-        }
+      } else if (exit == 'footer Log in') {
         await _tap(tester, _key('signup-log-in'));
+      } else {
+        await _finishSignup(
+          tester,
+          harness,
+          webView,
+          signInError: const SignInCancelledException(),
+        );
+        await tester.binding.handlePopRoute();
+        await _pumpTransition(tester);
       }
       await tester.pumpAndSettle();
       _expectNoErrors(tester, 'after $exit');
@@ -382,7 +374,7 @@ void main() {
     expect(observed, [
       ('system back', true, true),
       ('footer Log in', true, true),
-      ('footer Log in after a cancelled sign-in', true, true),
+      ('system back after a cancelled sign-in', true, true),
     ]);
     expect(find.byType(SignupScreen), findsOneWidget);
   });
