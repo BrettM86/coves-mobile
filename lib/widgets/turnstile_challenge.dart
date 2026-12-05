@@ -9,6 +9,19 @@ abstract interface class TurnstileChallenge {
   });
 }
 
+/// The default [TurnstileChallenge]: the backend's Turnstile page in a
+/// WebView.
+class WebViewTurnstileChallenge implements TurnstileChallenge {
+  const WebViewTurnstileChallenge();
+
+  @override
+  Widget build({
+    Key? key,
+    required ValueChanged<String> onToken,
+    required VoidCallback onError,
+  }) => SizedBox.shrink(key: key);
+}
+
 /// The Turnstile page on the backend at [apiUrl].
 Uri turnstilePageUri(String apiUrl) => throw UnimplementedError();
 
