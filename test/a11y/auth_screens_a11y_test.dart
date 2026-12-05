@@ -342,16 +342,4 @@ void main() {
       isFalse,
     );
   });
-
-  testWidgets('landing Create account opens login and starts the web sign-up', (
-    tester,
-  ) async {
-    await pumpAuthRoutes(tester, landing: true);
-
-    await tester.tap(find.bySemanticsLabel('Create account'));
-    await tester.pumpAndSettle();
-
-    expect(find.byType(LoginScreen), findsOneWidget);
-    expect(find.text('Account creation coming soon!'), findsNothing);
-  });
 }

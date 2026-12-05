@@ -72,7 +72,7 @@ void main() {
         observed.add([
           [
             for (final request in requests)
-              (request.method, request.path, request.queryParameters),
+              [request.method, request.path, request.queryParameters],
           ],
           (result.available, result.reason, result.message),
         ]);
@@ -81,19 +81,31 @@ void main() {
       expect(observed, [
         [
           [
-            ('GET', _checkPath, {'handle': 'alice.coves.social'}),
+            [
+              'GET',
+              _checkPath,
+              {'handle': 'alice.coves.social'},
+            ],
           ],
           (true, null, null),
         ],
         [
           [
-            ('GET', _checkPath, {'handle': 'alice.coves.social'}),
+            [
+              'GET',
+              _checkPath,
+              {'handle': 'alice.coves.social'},
+            ],
           ],
           (false, 'taken', null),
         ],
         [
           [
-            ('GET', _checkPath, {'handle': 'alice.coves.social'}),
+            [
+              'GET',
+              _checkPath,
+              {'handle': 'alice.coves.social'},
+            ],
           ],
           (false, 'invalid', 'Handles must start with a letter.'),
         ],
@@ -125,7 +137,7 @@ void main() {
         observed.add([
           [
             for (final request in requests)
-              (request.method, request.path, _bodyOf(request)),
+              [request.method, request.path, _bodyOf(request)],
           ],
           (result.value, result.verification),
         ]);
@@ -134,21 +146,21 @@ void main() {
       expect(observed, [
         [
           [
-            (
+            [
               'POST',
               _requestCodePath,
               {'email': 'alice@example.test', 'turnstileToken': 'tok-1'},
-            ),
+            ],
           ],
           ('ticket-sent', SignupVerification.codeSent),
         ],
         [
           [
-            (
+            [
               'POST',
               _requestCodePath,
               {'email': 'alice@example.test', 'turnstileToken': 'tok-1'},
-            ),
+            ],
           ],
           ('ticket-skipped', SignupVerification.skipped),
         ],
@@ -185,10 +197,10 @@ void main() {
       expect(
         [
           for (final request in requests)
-            (request.method, request.path, _bodyOf(request)),
+            [request.method, request.path, _bodyOf(request)],
         ],
         [
-          (
+          [
             'POST',
             _createPath,
             {
@@ -199,8 +211,8 @@ void main() {
               'signupTicket': 'ticket-1',
               'emailCode': '123456',
             },
-          ),
-          (
+          ],
+          [
             'POST',
             _createPath,
             {
@@ -210,7 +222,7 @@ void main() {
               'acceptedTermsVersion': '2026-11-14',
               'signupTicket': 'ticket-2',
             },
-          ),
+          ],
         ],
       );
       expect(

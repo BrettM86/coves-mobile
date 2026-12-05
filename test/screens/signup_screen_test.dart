@@ -126,13 +126,14 @@ class _SignupHarness {
     dio.interceptors.add(
       InterceptorsWrapper(
         onRequest: (options, handler) {
-          requests.add((
+          requests.add([
             options.method,
             options.path,
-            options.method == 'GET'
-                ? options.queryParameters
-                : _bodyOf(options),
-          ));
+            if (options.method == 'GET')
+              options.queryParameters
+            else
+              _bodyOf(options),
+          ]);
           handler.next(options);
         },
       ),
@@ -179,7 +180,7 @@ class _SignupHarness {
   final auth = _RecordingAuthProvider();
   final turnstile = _FakeTurnstile();
   final results = <SignupResult?>[];
-  final requests = <(String, String, Object?)>[];
+  final requests = <List<Object?>>[];
 
   void answerAvailable(String username) {
     adapter.onGet(
@@ -210,7 +211,7 @@ class _SignupHarness {
 
   /// Requests to [path], in order.
   List<Object?> bodiesTo(String path) => [
-    for (final (_, requestPath, body) in requests)
+    for (final [_, requestPath, body] in requests)
       if (requestPath == path) body,
   ];
 
@@ -363,9 +364,17 @@ void main() {
     await _tap(tester, _key('signup-code-submit'));
 
     expect(harness.requests, [
-      ('GET', _checkPath, {'handle': _handle}),
-      ('POST', _requestCodePath, {'email': _email, 'turnstileToken': 'tok-1'}),
-      (
+      [
+        'GET',
+        _checkPath,
+        {'handle': _handle},
+      ],
+      [
+        'POST',
+        _requestCodePath,
+        {'email': _email, 'turnstileToken': 'tok-1'},
+      ],
+      [
         'POST',
         _createPath,
         {
@@ -376,7 +385,7 @@ void main() {
           'signupTicket': 'TICKET-1',
           'emailCode': _code,
         },
-      ),
+      ],
     ]);
     expect(harness.auth.signIns, [_handle]);
     expect(harness.results, [SignupResult.signedIn]);
