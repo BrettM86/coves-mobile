@@ -371,7 +371,10 @@ class _SignupScreenState extends State<SignupScreen> {
 
   Widget _buildAccountCard() {
     final controller = _controller;
+    // Only a created account is saved: leaving without one drops the
+    // entries instead of offering to save them.
     return AutofillGroup(
+      onDisposeAction: AutofillContextAction.cancel,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
