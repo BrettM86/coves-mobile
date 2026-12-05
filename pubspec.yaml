@@ -64,6 +64,7 @@ dependencies:
   path_provider: ^2.1.6
   crypto: ^3.0.7
   visibility_detector: ^0.4.0+2
+  webview_flutter: ^4.14.1
 
 dev_dependencies:
   flutter_test:
@@ -95,6 +96,7 @@ dev_dependencies:
   # Launcher icons
   flutter_launcher_icons: ^0.14.1
   fake_async: ^1.3.3
+  webview_flutter_platform_interface: ^2.15.1
 
 # Launcher icon configuration
 flutter_launcher_icons:
