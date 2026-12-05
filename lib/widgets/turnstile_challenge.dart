@@ -9,7 +9,6 @@ import 'package:webview_flutter/webview_flutter.dart';
 import '../config/environment_config.dart';
 import '../config/oauth_config.dart';
 import '../constants/signup_constants.dart';
-import '../services/coves_auth_service.dart';
 
 /// The page's message on the `Turnstile` channel when the token expired.
 const _expiredMessage = 'expired';
@@ -60,7 +59,7 @@ class WebViewTurnstileChallenge implements TurnstileChallenge {
           state: state,
         ).toString(),
         callbackUrlScheme: OAuthConfig.callbackScheme,
-        options: CovesAuthService.browserSessionOptions,
+        options: OAuthConfig.browserSessionOptions,
       );
     } on PlatformException catch (error) {
       if (error.code == 'CANCELED') {
@@ -111,13 +110,31 @@ Uri turnstileRedirectUri(String apiUrl, {required String state}) =>
     );
 
 /// The token in [callbackUrl] when its state is exactly [state] and the
-/// token is non-empty; null otherwise.
+/// token is non-empty; null otherwise, including for an empty [state] and
+/// a callback whose query cannot be decoded.
 String? turnstileTokenFromCallback(
   String callbackUrl, {
   required String state,
 }) {
-  final parameters = Uri.tryParse(callbackUrl)?.queryParameters;
-  if (parameters == null || parameters['state'] != state) {
+  if (state.isEmpty) {
+    return null;
+  }
+  final Map<String, String> parameters;
+  try {
+    final uri = Uri.tryParse(callbackUrl);
+    if (uri == null) {
+      return null;
+    }
+    // Uri.queryParameters throws a FormatException or an ArgumentError (an
+    // Error) on malformed percent-encoding; a callback is untrusted input.
+    parameters = uri.queryParameters;
+  } on FormatException {
+    return null;
+    // ignore: avoid_catching_errors
+  } on ArgumentError {
+    return null;
+  }
+  if (parameters['state'] != state) {
     return null;
   }
   final token = parameters['turnstileToken'];

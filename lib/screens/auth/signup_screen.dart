@@ -213,11 +213,14 @@ class _SignupScreenState extends State<SignupScreen> {
 
   /// Runs the challenge in the browser when the WebView can't load it. A
   /// token is held like a WebView token; a closed browser changes nothing.
+  /// The result applies only while the same card and Turnstile generation
+  /// are current; otherwise it is dropped, failure included, silently.
   Future<void> _verifyInBrowser() async {
-    if (_solvingInBrowser) {
+    if (_solvingInBrowser || _controller.busy || _controller.finished) {
       return;
     }
     final card = _card;
+    final generation = _turnstileGeneration;
     setState(() {
       _solvingInBrowser = true;
     });
@@ -234,14 +237,16 @@ class _SignupScreenState extends State<SignupScreen> {
     if (!mounted) {
       return;
     }
+    final current = card == _card && generation == _turnstileGeneration;
     setState(() {
       _solvingInBrowser = false;
-      // A token solved for a card that is no longer shown is not used.
-      if (token != null && card == _card) {
+      // A token solved for a card or check that is no longer shown is not
+      // used.
+      if (token != null && current) {
         _token = token;
       }
     });
-    if (failed) {
+    if (failed && current) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
@@ -301,10 +306,11 @@ class _SignupScreenState extends State<SignupScreen> {
         !controller.finished;
     return PopScope(
       // Leaving mid-request would dispose the controller and drop the reply,
-      // possibly a created account.
-      canPop: !backReturnsToAccount && !controller.busy,
+      // possibly a created account. While a browser solve is open, back does
+      // nothing, so the solve's card stays current.
+      canPop: !backReturnsToAccount && !controller.busy && !_solvingInBrowser,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) {
+        if (!didPop && !_solvingInBrowser) {
           controller.backToAccount();
         }
       },
@@ -636,6 +642,7 @@ class _SignupScreenState extends State<SignupScreen> {
     final controller = _controller;
     final canSubmit =
         controller.canSubmitCode &&
+        !_solvingInBrowser &&
         controller.emailCode.trim().length == _codeLength;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -696,14 +703,18 @@ class _SignupScreenState extends State<SignupScreen> {
             OutlinedButton(
               key: const ValueKey('signup-resend'),
               onPressed:
-                  _token != null && !controller.busy && !controller.finished
+                  _token != null &&
+                      !controller.busy &&
+                      !controller.finished &&
+                      !_solvingInBrowser
                   ? () => unawaited(_sendCode())
                   : null,
               child: const Text('Resend code'),
             ),
             OutlinedButton(
               key: const ValueKey('signup-change-email'),
-              onPressed: !controller.busy && !controller.finished
+              onPressed:
+                  !controller.busy && !controller.finished && !_solvingInBrowser
                   ? controller.changeEmail
                   : null,
               child: const Text('Change email'),
@@ -714,9 +725,22 @@ class _SignupScreenState extends State<SignupScreen> {
     );
   }
 
-  /// The Turnstile for [card], or the couldn't-load message with Retry.
+  /// The Turnstile for [card], or the couldn't-load message with Retry and
+  /// Verify in browser, or, while a browser token is held there, the
+  /// verified note.
   Widget _buildTurnstile(SignupCard card) {
+    if (_captchaUnavailable && _token != null) {
+      return Container(
+        key: const ValueKey('signup-captcha-verified'),
+        padding: const EdgeInsets.all(12),
+        child: const Text(
+          'Verified in browser.',
+          style: TextStyle(color: AppColors.success),
+        ),
+      );
+    }
     if (_captchaUnavailable) {
+      final controller = _controller;
       return Container(
         key: const ValueKey('signup-captcha-unavailable'),
         padding: const EdgeInsets.all(12),
@@ -735,12 +759,17 @@ class _SignupScreenState extends State<SignupScreen> {
               children: [
                 TextButton(
                   key: const ValueKey('signup-captcha-retry'),
-                  onPressed: _retryTurnstile,
+                  onPressed: _solvingInBrowser ? null : _retryTurnstile,
                   child: const Text('Retry'),
                 ),
                 TextButton(
                   key: const ValueKey('signup-captcha-browser'),
-                  onPressed: _solvingInBrowser ? null : _verifyInBrowser,
+                  onPressed:
+                      _solvingInBrowser ||
+                          controller.busy ||
+                          controller.finished
+                      ? null
+                      : _verifyInBrowser,
                   child: const Text('Verify in browser'),
                 ),
               ],
@@ -821,7 +850,7 @@ class _SignupScreenState extends State<SignupScreen> {
         ),
         TextButton(
           key: const ValueKey('signup-log-in'),
-          onPressed: _controller.busy ? null : _logIn,
+          onPressed: _controller.busy || _solvingInBrowser ? null : _logIn,
           child: const Text('Log in'),
         ),
       ],

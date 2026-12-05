@@ -1,3 +1,5 @@
+import 'package:flutter_web_auth_2/flutter_web_auth_2.dart';
+
 /// OAuth Configuration for Coves Backend OAuth
 ///
 /// This configuration supports the backend's mobile OAuth flow.
@@ -27,4 +29,12 @@ class OAuthConfig {
 
   // Client name for display during authorization
   static const String clientName = 'Coves';
+
+  /// Options for every browser session: sign-in and the sign-up Turnstile
+  /// browser fallback. flutter_web_auth_2 applies the timeout (seconds) on
+  /// web and desktop alone.
+  static const browserSessionOptions = FlutterWebAuth2Options(
+    preferEphemeral: true, // Don't persist browser session
+    timeout: 300,
+  );
 }
