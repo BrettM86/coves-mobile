@@ -199,21 +199,26 @@ void main() {
       await enterCode(tester, '123456');
       await tapKey(tester, 'email-verification-confirm');
       verify(host.api.confirmEmailVerification('123456')).called(1);
-      expect(firstSignInProfileStep, findsOneWidget);
+      expect(byKeyName('first-sign-in-welcome-step'), findsOneWidget);
       expect(host.firstSignIn.showVerifyEmailBanner, isFalse);
     } finally {
       await host.dispose(tester);
     }
   });
 
-  testWidgets('Do this later on the email step moves to the profile step, '
-      'whose display name starts empty', (tester) async {
+  testWidgets('Do this later on the email step moves to the welcome step, '
+      'and Customize profile opens the profile editor with an empty display '
+      'name', (tester) async {
     try {
       await host.mount(tester, withEmailStep);
 
       await tapKey(tester, 'first-sign-in-email-skip');
+      expect(byKeyName('first-sign-in-welcome-step'), findsOneWidget);
 
+      await tapKey(tester, 'first-sign-in-customize');
       expect(firstSignInProfileStep, findsOneWidget);
+
+      await tapKey(tester, 'profile-card-display-name');
       expect(fieldText(tester, byKeyName('first-sign-in-display-name')), '');
     } finally {
       await host.dispose(tester);
@@ -251,6 +256,8 @@ void main() {
     );
     try {
       await host.mount(tester, withoutEmailStep);
+      await tapKey(tester, 'first-sign-in-customize');
+      await tapKey(tester, 'profile-card-display-name');
 
       await tester.enterText(byKeyName('first-sign-in-display-name'), 'Mari');
       await tester.pump();
@@ -295,7 +302,7 @@ void main() {
     try {
       await host.mount(tester, withoutEmailStep);
 
-      await tapKey(tester, 'first-sign-in-skip');
+      await tapKey(tester, 'first-sign-in-later');
       unawaited(
         tester
             .state<NavigatorState>(find.byType(Navigator))
@@ -349,10 +356,13 @@ void main() {
     ) async {
       try {
         await host.mount(tester, withoutEmailStep);
+        expect(byKeyName('first-sign-in-welcome-step'), findsOneWidget);
+        await tapKey(tester, 'first-sign-in-customize');
         expect(firstSignInProfileStep, findsOneWidget);
 
         final name = row.name;
         if (name != null) {
+          await tapKey(tester, 'profile-card-display-name');
           await tester.enterText(byKeyName('first-sign-in-display-name'), name);
           await tester.pump();
         }
@@ -393,6 +403,7 @@ void main() {
 
     try {
       await host.mount(tester, withoutEmailStep);
+      await tapKey(tester, 'first-sign-in-customize');
 
       await tapKey(tester, 'first-sign-in-avatar');
       await tester.tap(find.byIcon(Icons.photo_library));
@@ -460,4 +471,28 @@ void main() {
       }
     });
   }
+
+  testWidgets('profile step: tapping bio slot edits bio and saves it; '
+      'Choose an avatar opens the preset picker', (tester) async {
+    try {
+      await host.mount(tester, withoutEmailStep);
+      await tapKey(tester, 'first-sign-in-customize');
+
+      await tapKey(tester, 'first-sign-in-choose-avatar');
+      expect(byKeyName('avatar-preset-picker'), findsOneWidget);
+      await tapKey(tester, 'avatar-preset-cancel');
+      expect(byKeyName('avatar-preset-picker'), findsNothing);
+
+      await tapKey(tester, 'profile-card-bio');
+      await tester.enterText(byKeyName('first-sign-in-bio'), 'Hello Coves');
+      await tester.pump();
+      expect(find.text('Discard changes'), findsOneWidget);
+
+      await tapKey(tester, 'first-sign-in-save');
+      verify(host.api.updateProfile(bio: 'Hello Coves')).called(1);
+      host.expectFinished();
+    } finally {
+      await host.dispose(tester);
+    }
+  });
 }

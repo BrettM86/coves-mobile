@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 
 import '../../constants/app_colors.dart';
 import '../../constants/app_typography.dart';
+import '../../models/bluesky_profile_import.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/bluesky_profile_import_offer_provider.dart';
 import '../../providers/first_sign_in_provider.dart';
@@ -61,12 +62,12 @@ class _MainShellScreenState extends State<MainShellScreen> {
     super.initState();
     _importOfferProvider = context.read<BlueskyProfileImportOfferProvider>();
     _firstSignInProvider = context.read<FirstSignInProvider>();
-    _importOfferProvider.addListener(_onImportOfferChanged);
-    _firstSignInProvider
-      ..addListener(_onFirstSignInChanged)
-      ..addListener(_onImportOfferChanged);
-    _onFirstSignInChanged();
+    _importOfferProvider
+      ..addListener(_onImportOfferChanged)
+      ..addListener(_onFirstSignInChanged);
+    _firstSignInProvider.addListener(_onFirstSignInChanged);
     _onImportOfferChanged();
+    _onFirstSignInChanged();
   }
 
   @override
@@ -75,23 +76,27 @@ class _MainShellScreenState extends State<MainShellScreen> {
     // Depending on ModalRoute rebuilds this state when a covering route pops,
     // so an offer held back while the shell was covered is presented then.
     ModalRoute.of(context);
-    _onFirstSignInChanged();
     _onImportOfferChanged();
+    _onFirstSignInChanged();
   }
 
   bool get _isShellRouteCurrent => ModalRoute.of(context)?.isCurrent ?? true;
 
   @override
   void dispose() {
-    _importOfferProvider.removeListener(_onImportOfferChanged);
-    _firstSignInProvider
-      ..removeListener(_onFirstSignInChanged)
-      ..removeListener(_onImportOfferChanged);
+    _importOfferProvider
+      ..removeListener(_onImportOfferChanged)
+      ..removeListener(_onFirstSignInChanged);
+    _firstSignInProvider.removeListener(_onFirstSignInChanged);
     super.dispose();
   }
 
+  /// The first-sign-in welcome flow waits until the Bluesky import offer check
+  /// has settled, matching the web client (import offer first, then welcome).
   void _onFirstSignInChanged() {
-    if (_firstSignInProvider.pendingFlow == null || _isFirstSignInScheduled) {
+    if (_firstSignInProvider.pendingFlow == null ||
+        !_importOfferProvider.settled ||
+        _isFirstSignInScheduled) {
       return;
     }
     _isFirstSignInScheduled = true;
@@ -103,27 +108,27 @@ class _MainShellScreenState extends State<MainShellScreen> {
   void _showFirstSignIn() {
     _isFirstSignInScheduled = false;
     final flow = _firstSignInProvider.pendingFlow;
-    if (flow == null || !mounted || !_isShellRouteCurrent) {
+    if (flow == null ||
+        !mounted ||
+        !_isShellRouteCurrent ||
+        !_importOfferProvider.settled) {
       return;
     }
     _firstSignInProvider.markShown();
     unawaited(
-      Navigator.of(context, rootNavigator: true).push(
-        MaterialPageRoute<void>(
-          fullscreenDialog: true,
-          builder: (_) => FirstSignInScreen(
-            flow: flow,
-            onProfileSaved: _importOfferProvider.recheck,
-          ),
+      showDialog<void>(
+        context: context,
+        barrierColor: Colors.black.withValues(alpha: 0.65),
+        builder: (_) => FirstSignInScreen(
+          flow: flow,
+          imported: _importOfferProvider.importedPreview,
         ),
       ),
     );
   }
 
-  /// The import offer waits until the first-sign-in check has settled.
   void _onImportOfferChanged() {
     if (_importOfferProvider.pendingChoices == null ||
-        !_firstSignInProvider.settled ||
         _isImportOfferScheduled) {
       return;
     }
@@ -136,10 +141,7 @@ class _MainShellScreenState extends State<MainShellScreen> {
   Future<void> _showImportOffer() async {
     _isImportOfferScheduled = false;
     final choices = _importOfferProvider.pendingChoices;
-    if (choices == null ||
-        !mounted ||
-        !_isShellRouteCurrent ||
-        !_firstSignInProvider.settled) {
+    if (choices == null || !mounted || !_isShellRouteCurrent) {
       return;
     }
     _importOfferProvider.markShown();
@@ -151,6 +153,35 @@ class _MainShellScreenState extends State<MainShellScreen> {
       onDecline: _importOfferProvider.decline,
       handle: context.read<AuthProvider>().handle,
     );
+    ImportedBlueskyProfilePreview? preview;
+    if (imported != null && imported.isNotEmpty) {
+      String? displayName;
+      String? bio;
+      String? avatarUrl;
+      String? bannerUrl;
+      for (final choice in choices) {
+        if (!imported.contains(choice.view.field)) {
+          continue;
+        }
+        switch (choice.view.field) {
+          case BlueskyProfileField.displayName:
+            displayName = choice.view.bluesky;
+          case BlueskyProfileField.description:
+            bio = choice.view.bluesky;
+          case BlueskyProfileField.avatar:
+            avatarUrl = choice.view.blueskyImageUrl;
+          case BlueskyProfileField.banner:
+            bannerUrl = choice.view.blueskyImageUrl;
+        }
+      }
+      preview = ImportedBlueskyProfilePreview(
+        displayName: displayName,
+        bio: bio,
+        avatarUrl: avatarUrl,
+        bannerUrl: bannerUrl,
+      );
+    }
+    _importOfferProvider.markSettled(imported: preview);
     if (imported == null || !mounted) {
       return;
     }
