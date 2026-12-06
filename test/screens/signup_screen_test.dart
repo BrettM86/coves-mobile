@@ -483,6 +483,19 @@ void main() {
     );
     await tester.pump();
     expect(username.text, 'alicex.coves.social');
+
+    // Replacing the whole handle keeps every typed character, even ones
+    // that match the end of the suffix.
+    for (final replacement in ['michael', 'social']) {
+      tester.testTextInput.updateEditingValue(
+        TextEditingValue(
+          text: replacement,
+          selection: TextSelection.collapsed(offset: replacement.length),
+        ),
+      );
+      await tester.pump();
+      expect(username.text, '$replacement.coves.social');
+    }
   });
 
   testWidgets('every sign-up field is announced by its visible label', (
@@ -490,21 +503,24 @@ void main() {
   ) async {
     _usePhoneViewport(tester);
     final semantics = tester.ensureSemantics();
-    final harness = _SignupHarness()
-      ..disposeOnTearDown()
-      ..answerCreate(200, {'did': 'did:plc:alice', 'handle': _handle});
-    await harness.open(tester);
+    try {
+      final harness = _SignupHarness()
+        ..disposeOnTearDown()
+        ..answerCreate(200, {'did': 'did:plc:alice', 'handle': _handle});
+      await harness.open(tester);
 
-    for (final (key, label) in [
-      ('signup-username', 'Handle'),
-      ('signup-password', 'Password'),
-    ]) {
-      _expectNamedField(tester, _key(key), label);
+      for (final (key, label) in [
+        ('signup-username', 'Handle'),
+        ('signup-password', 'Password'),
+      ]) {
+        _expectNamedField(tester, _key(key), label);
+      }
+
+      await _toEmailCard(tester);
+      _expectNamedField(tester, _key('signup-email'), 'Email');
+    } finally {
+      semantics.dispose();
     }
-
-    await _toEmailCard(tester);
-    _expectNamedField(tester, _key('signup-email'), 'Email');
-    semantics.dispose();
   });
 
   testWidgets('B9 account Continue waits for a username and an 8-character '

@@ -1279,6 +1279,23 @@ String _stripHandleSuffix(String value, String suffix) {
   return value;
 }
 
+/// Whether [text] is [suffix] with one contiguous run of characters removed.
+bool _isSuffixWithOneRunDeleted(String text, String suffix) {
+  if (text.length >= suffix.length) {
+    return false;
+  }
+  var head = 0;
+  while (head < text.length && text[head] == suffix[head]) {
+    head++;
+  }
+  var tail = 0;
+  while (tail < text.length - head &&
+      text[text.length - 1 - tail] == suffix[suffix.length - 1 - tail]) {
+    tail++;
+  }
+  return head + tail == text.length;
+}
+
 /// Keeps the handle domain suffix appended to non-empty input so OS password
 /// managers read the full handle (`alice.coves.social`) as `newUsername`, while
 /// clamping cursor/selection to the editable local part.
@@ -1304,32 +1321,22 @@ class _HandleSuffixFormatter extends TextInputFormatter {
     if (newText.toLowerCase().endsWith(suffix.toLowerCase())) {
       local = newText.substring(0, newText.length - suffix.length);
     } else if (oldText.toLowerCase().endsWith(suffix.toLowerCase())) {
-      // Apply only the part of the edit that falls in the local part: a
-      // deletion inside the suffix is dropped, and text the keyboard put
-      // after the suffix joins the end of the local part.
+      // The new text no longer ends with the suffix. If it still starts
+      // with the local part, the edit landed in the suffix: a deletion of
+      // one run of suffix characters is dropped, and text the keyboard put
+      // after the suffix joins the end of the local part. Anything else
+      // replaced the local part (a paste or autofill), so the new text is
+      // the local part.
       final oldLocal = oldText.substring(0, oldText.length - suffix.length);
-      var prefix = 0;
-      while (prefix < oldText.length &&
-          prefix < newText.length &&
-          oldText[prefix] == newText[prefix]) {
-        prefix++;
-      }
-      var tail = 0;
-      while (tail < oldText.length - prefix &&
-          tail < newText.length - prefix &&
-          oldText[oldText.length - 1 - tail] ==
-              newText[newText.length - 1 - tail]) {
-        tail++;
-      }
-      final inserted = newText.substring(prefix, newText.length - tail);
-      if (prefix >= oldLocal.length) {
-        local = '$oldLocal$inserted';
+      final rest = newText.startsWith(oldLocal)
+          ? newText.substring(oldLocal.length)
+          : null;
+      if (rest != null && rest.startsWith(suffix)) {
+        local = '$oldLocal${rest.substring(suffix.length)}';
+      } else if (rest != null && _isSuffixWithOneRunDeleted(rest, suffix)) {
+        local = oldLocal;
       } else {
-        final removedEnd = oldText.length - tail;
-        final kept = removedEnd < oldLocal.length
-            ? oldLocal.substring(removedEnd)
-            : '';
-        local = '${oldLocal.substring(0, prefix)}$inserted$kept';
+        local = newText;
       }
     } else {
       local = newText;
