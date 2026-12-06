@@ -35,6 +35,7 @@ import 'package:provider/provider.dart';
 
 import '../test_helpers/bluesky_import_test_helpers.dart';
 import '../test_helpers/fake_providers.dart';
+import '../test_helpers/first_sign_in_test_helpers.dart';
 import '../test_helpers/post_options_menu_rows.dart';
 import '../test_helpers/pump_helpers.dart';
 import '../test_helpers/sign_in_flow_fakes.dart';
@@ -555,6 +556,8 @@ Future<MenuHarness> _pumpSignedOut(
           auth: harness.auth,
           apiService: harness.api,
         ),
+        // The shell reads it in initState.
+        firstSignInRegistration(auth: harness.auth, apiService: harness.api),
       ],
       child: MaterialApp.router(theme: AppTheme.dark, routerConfig: router),
     ),

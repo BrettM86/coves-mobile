@@ -1581,4 +1581,25 @@ void main() {
       });
     });
   });
+
+  test('R1 a resend answered skipped whose create fails leaves card 3 for '
+      'card 2, where Continue can make a fresh request', () {
+    fakeAsync((async) {
+      final h = _Harness();
+      _toCodeCard(h, async);
+      expect(h.controller.card, SignupCard.code);
+
+      h.api.onRequestCode = () async => const SignupTicket(
+        value: 'ticket-skipped',
+        verification: SignupVerification.skipped,
+      );
+      h.api.onCreate = () async =>
+          throw ApiException('Too Many Requests', statusCode: 429);
+      unawaited(h.controller.requestCode('tok-2'));
+      async.flushMicrotasks();
+
+      expect(h.controller.card, SignupCard.email);
+      expect(h.controller.error?.code, SignupErrorCode.rateLimited);
+    });
+  });
 }

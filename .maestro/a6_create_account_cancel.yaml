@@ -29,7 +29,7 @@ tags:
 - extendedWaitUntil:
     visible: "Step 1 of 3"
     timeout: 15000
-- assertVisible: "Create account"
+- assertVisible: "Choose a username and password"
 - takeScreenshot: build/maestro/a6_create_account_signup
 - back
 - extendedWaitUntil:

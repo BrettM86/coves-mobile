@@ -28,9 +28,10 @@ enum _FirstSignInStep { email, welcome, profile }
 /// The first-sign-in flow: verify email (when [flow] includes it), a welcome
 /// card showing the new account's profile, and an interactive profile
 /// customization step (avatar preset or upload, banner, display name, bio).
-/// Save, Skip/Do this later, close and system back all finish the flow and pop
-/// the screen; a route removed any other way finishes the flow when it is
-/// disposed, or after an in-flight profile save settles.
+/// Save, Do this later (welcome and profile steps), Discard changes, close and
+/// system back finish the flow and pop the screen; the email step's Do this
+/// later moves on to the welcome card. A route removed any other way finishes
+/// the flow when it is disposed, or after an in-flight profile save settles.
 class FirstSignInScreen extends StatefulWidget {
   const FirstSignInScreen({
     required this.flow,
@@ -75,6 +76,7 @@ class _FirstSignInScreenState extends State<FirstSignInScreen> {
   bool _saving = false;
   bool _finishing = false;
   String? _saveError;
+  String? _imageError;
 
   @override
   void initState() {
@@ -120,7 +122,11 @@ class _FirstSignInScreenState extends State<FirstSignInScreen> {
 
   void _onEmailVerified() {
     _firstSignIn.markEmailVerified(widget.flow.did);
-    _showWelcomeStep();
+    // A confirmation can land after Do this later moved on; only advance
+    // from the email step itself.
+    if (_step == _FirstSignInStep.email) {
+      _showWelcomeStep();
+    }
   }
 
   void _showWelcomeStep() {
@@ -255,6 +261,7 @@ class _FirstSignInScreenState extends State<FirstSignInScreen> {
         _avatarTint = result.tint;
         _avatarBytes = result.bytes;
         _avatarMimeType = 'image/png';
+        _imageError = null;
       });
     }
   }
@@ -270,12 +277,13 @@ class _FirstSignInScreenState extends State<FirstSignInScreen> {
         setState(() {
           _avatarBytes = picked.bytes;
           _avatarMimeType = picked.mimeType;
+          _imageError = null;
         });
       }
     } on ImageValidationException catch (e) {
-      _showSnackBar(e.message);
-    } on Exception catch (e) {
-      _showSnackBar('Failed to process image: $e');
+      _showImageError(e.message);
+    } on Exception {
+      _showImageError("Couldn't use that image. Try another.");
     }
   }
 
@@ -294,22 +302,22 @@ class _FirstSignInScreenState extends State<FirstSignInScreen> {
         setState(() {
           _bannerBytes = picked.bytes;
           _bannerMimeType = picked.mimeType;
+          _imageError = null;
         });
       }
     } on ImageValidationException catch (e) {
-      _showSnackBar(e.message);
-    } on Exception catch (e) {
-      _showSnackBar('Failed to process image: $e');
+      _showImageError(e.message);
+    } on Exception {
+      _showImageError("Couldn't use that image. Try another.");
     }
   }
 
-  void _showSnackBar(String message) {
-    if (!mounted) {
-      return;
+  /// Shows an image-picking error inside the dialog: a SnackBar would land
+  /// in the shell's Scaffold, behind the dialog and its barrier.
+  void _showImageError(String message) {
+    if (mounted) {
+      setState(() => _imageError = message);
     }
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message), backgroundColor: Colors.red.shade700),
-    );
   }
 
   @override
@@ -391,24 +399,14 @@ class _FirstSignInScreenState extends State<FirstSignInScreen> {
   }
 
   Widget _buildEmailStep(EmailVerificationController emailController) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const Text(
-          'Verify your email so you can recover your account if you lose '
-          'your password.',
-          style: TextStyle(color: AppColors.textSecondary, fontSize: 14),
-        ),
-        const SizedBox(height: 16),
-        EmailVerificationCodeStep(
-          controller: emailController,
-          footer: TextButton(
-            key: const Key('first-sign-in-email-skip'),
-            onPressed: _showWelcomeStep,
-            child: const Text('Do this later'),
-          ),
-        ),
-      ],
+    // EmailVerificationCodeStep shows why to verify itself.
+    return EmailVerificationCodeStep(
+      controller: emailController,
+      footer: TextButton(
+        key: const Key('first-sign-in-email-skip'),
+        onPressed: _showWelcomeStep,
+        child: const Text('Do this later'),
+      ),
     );
   }
 
@@ -447,10 +445,7 @@ class _FirstSignInScreenState extends State<FirstSignInScreen> {
                   minimumSize: const Size.fromHeight(48),
                   shape: const StadiumBorder(),
                 ),
-                child: const Text(
-                  'Do this later',
-                  textAlign: TextAlign.center,
-                ),
+                child: const Text('Do this later', textAlign: TextAlign.center),
               ),
             ),
             const SizedBox(width: 10),
@@ -462,10 +457,7 @@ class _FirstSignInScreenState extends State<FirstSignInScreen> {
                   minimumSize: const Size.fromHeight(48),
                   shape: const StadiumBorder(),
                 ),
-                child: const Text(
-                  'Customize',
-                  textAlign: TextAlign.center,
-                ),
+                child: const Text('Customize', textAlign: TextAlign.center),
               ),
             ),
           ],
@@ -479,6 +471,7 @@ class _FirstSignInScreenState extends State<FirstSignInScreen> {
     final cached = context.read<ProfileCache>().get(widget.flow.did);
     final imported = widget.imported;
     final saveError = _saveError;
+    final imageError = _imageError;
     final typedName = _displayNameController.text.trim();
     final typedBio = _bioController.text.trim();
     return Column(
@@ -510,6 +503,14 @@ class _FirstSignInScreenState extends State<FirstSignInScreen> {
         ),
         const SizedBox(height: 20),
         _buildActiveEditor(),
+        if (imageError != null) ...[
+          const SizedBox(height: 12),
+          Text(
+            imageError,
+            key: const Key('first-sign-in-image-error'),
+            style: const TextStyle(color: AppColors.error, fontSize: 14),
+          ),
+        ],
         if (saveError != null) ...[
           const SizedBox(height: 12),
           Text(
@@ -626,36 +627,43 @@ class _FirstSignInScreenState extends State<FirstSignInScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          label,
-          style: const TextStyle(
-            color: AppColors.textSecondary,
-            fontSize: 14,
-            fontWeight: FontWeight.w500,
+        ExcludeSemantics(
+          child: Text(
+            label,
+            style: const TextStyle(
+              color: AppColors.textSecondary,
+              fontSize: 14,
+              fontWeight: FontWeight.w500,
+            ),
           ),
         ),
         const SizedBox(height: 4),
-        TextField(
-          key: fieldKey,
-          controller: controller,
-          focusNode: focusNode,
-          enabled: !_busy,
-          maxLength: maxLength,
-          minLines: multiline ? 3 : 1,
-          maxLines: multiline ? 4 : 1,
-          onChanged: (_) => setState(() {}),
-          style: const TextStyle(color: AppColors.textPrimary, fontSize: 16),
-          decoration: InputDecoration(
-            hintText: 'Optional',
-            hintStyle: const TextStyle(color: AppColors.textMeta),
-            prefixIcon: Icon(icon, size: 20, color: AppColors.textSecondary),
-            enabledBorder: const UnderlineInputBorder(
-              borderSide: BorderSide(color: AppColors.textMeta),
+        // The visible label above is a separate Text, so name the field
+        // itself for screen readers.
+        Semantics(
+          label: label,
+          child: TextField(
+            key: fieldKey,
+            controller: controller,
+            focusNode: focusNode,
+            enabled: !_busy,
+            maxLength: maxLength,
+            minLines: multiline ? 3 : 1,
+            maxLines: multiline ? 4 : 1,
+            onChanged: (_) => setState(() {}),
+            style: const TextStyle(color: AppColors.textPrimary, fontSize: 16),
+            decoration: InputDecoration(
+              hintText: 'Optional',
+              hintStyle: const TextStyle(color: AppColors.textMeta),
+              prefixIcon: Icon(icon, size: 20, color: AppColors.textSecondary),
+              enabledBorder: const UnderlineInputBorder(
+                borderSide: BorderSide(color: AppColors.textMeta),
+              ),
+              focusedBorder: const UnderlineInputBorder(
+                borderSide: BorderSide(color: AppColors.coral, width: 2),
+              ),
+              counterStyle: const TextStyle(color: AppColors.textSecondary),
             ),
-            focusedBorder: const UnderlineInputBorder(
-              borderSide: BorderSide(color: AppColors.coral, width: 2),
-            ),
-            counterStyle: const TextStyle(color: AppColors.textSecondary),
           ),
         ),
       ],

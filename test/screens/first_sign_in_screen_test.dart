@@ -22,6 +22,7 @@ import 'package:coves_flutter/services/api_exceptions.dart';
 import 'package:coves_flutter/services/coves_api_service.dart';
 import 'package:coves_flutter/services/profile_cache.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image_cropper_platform_interface/image_cropper_platform_interface.dart';
 import 'package:image_picker_platform_interface/image_picker_platform_interface.dart';
@@ -225,6 +226,83 @@ void main() {
     }
   });
 
+  testWidgets('the display name and bio fields are announced by their '
+      'labels, not only by the Optional hint', (tester) async {
+    final semantics = tester.ensureSemantics();
+    try {
+      await host.mount(tester, withEmailStep);
+      await tapKey(tester, 'first-sign-in-email-skip');
+      await tapKey(tester, 'first-sign-in-customize');
+
+      await tapKey(tester, 'profile-card-display-name');
+      final nameNode = tester.getSemantics(
+        find.descendant(
+          of: byKeyName('first-sign-in-display-name'),
+          matching: find.byType(EditableText),
+        ),
+      );
+      expect(nameNode, isSemantics(isTextField: true));
+      expect(nameNode.label.split('\n').first, 'Display name');
+
+      await tapKey(tester, 'profile-card-bio');
+      final bioNode = tester.getSemantics(
+        find.descendant(
+          of: byKeyName('first-sign-in-bio'),
+          matching: find.byType(EditableText),
+        ),
+      );
+      expect(bioNode, isSemantics(isTextField: true));
+      expect(bioNode.label.split('\n').first, 'Bio');
+    } finally {
+      await host.dispose(tester);
+      semantics.dispose();
+    }
+  });
+
+  testWidgets('a confirmation that lands after Do this later and Customize '
+      'records the email as verified but leaves the profile editor open', (
+    tester,
+  ) async {
+    final confirm = Completer<void>();
+    when(host.api.getVerifiedMethods()).thenAnswer((_) async => <String>[]);
+    when(host.api.confirmEmailVerification('123456'))
+        .thenAnswer((_) => confirm.future);
+    try {
+      await host.mount(tester, withEmailStep);
+      await tapKey(tester, 'email-verification-send');
+      await enterCode(tester, '123456');
+      await tapKey(tester, 'email-verification-confirm');
+
+      await tapKey(tester, 'first-sign-in-email-skip');
+      await tapKey(tester, 'first-sign-in-customize');
+      expect(firstSignInProfileStep, findsOneWidget);
+
+      confirm.complete();
+      await tester.pump();
+      await tester.pump();
+
+      expect(firstSignInProfileStep, findsOneWidget);
+      expect(host.firstSignIn.showVerifyEmailBanner, isFalse);
+    } finally {
+      await host.dispose(tester);
+    }
+  });
+
+  testWidgets('the email step shows why to verify once', (tester) async {
+    try {
+      await host.mount(tester, withEmailStep);
+      expect(
+        find.text(
+          'Verify your email so you can recover your account if you lose '
+          'your password.',
+        ),
+        findsOneWidget,
+      );
+    } finally {
+      await host.dispose(tester);
+    }
+  });
+
   testWidgets('Send a new code sends another verification email', (
     tester,
   ) async {
@@ -420,6 +498,59 @@ void main() {
         ),
       ).called(1);
       host.expectFinished();
+    } finally {
+      await host.dispose(tester);
+    }
+  });
+
+  testWidgets('profile step: an image that cannot be read shows its error '
+      'inside the dialog, not behind it', (tester) async {
+    final directory = Directory.systemTemp.createTempSync('first_sign_in');
+    addTearDown(() => directory.deleteSync(recursive: true));
+    final pickedPath = '${directory.path}/picked.png';
+    final croppedPath = '${directory.path}/cropped.jpg';
+    File(pickedPath).writeAsBytesSync(tinyPng4x3);
+    // The cropped file is never written, so reading it fails.
+
+    final originalPicker = ImagePickerPlatform.instance;
+    final originalCropper = ImageCropperPlatform.instance;
+    addTearDown(() {
+      ImagePickerPlatform.instance = originalPicker;
+      ImageCropperPlatform.instance = originalCropper;
+    });
+    ImagePickerPlatform.instance = FakePostImagePicker()
+      ..nextSingle = XFile(pickedPath);
+    ImageCropperPlatform.instance = FakeImageCropper(croppedPath);
+    // The card's network avatar stays loading: real-async windows would
+    // otherwise reach the cache manager's missing path_provider plugin.
+    const pathProvider = MethodChannel('plugins.flutter.io/path_provider');
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      pathProvider,
+      (call) => Completer<Object?>().future,
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        pathProvider,
+        null,
+      ),
+    );
+
+    try {
+      await host.mount(tester, withoutEmailStep);
+      await tapKey(tester, 'first-sign-in-customize');
+      await tapKey(tester, 'first-sign-in-avatar');
+      await tester.tap(find.byIcon(Icons.photo_library));
+      await settleRealIo(tester);
+
+      expect(
+        find.descendant(
+          of: firstSignInScreen,
+          matching: byKeyName('first-sign-in-image-error'),
+        ),
+        findsOneWidget,
+      );
+      expect(find.byType(SnackBar), findsNothing);
+      host.expectNoProfileUpdate();
     } finally {
       await host.dispose(tester);
     }

@@ -118,6 +118,9 @@ class _MainShellScreenState extends State<MainShellScreen> {
     unawaited(
       showDialog<void>(
         context: context,
+        // A stray tap outside would end the flow for good and drop any
+        // edits; close, Do this later and system back still finish it.
+        barrierDismissible: false,
         barrierColor: Colors.black.withValues(alpha: 0.65),
         builder: (_) => FirstSignInScreen(
           flow: flow,
@@ -144,7 +147,7 @@ class _MainShellScreenState extends State<MainShellScreen> {
     if (choices == null || !mounted || !_isShellRouteCurrent) {
       return;
     }
-    _importOfferProvider.markShown();
+    final shownFor = _importOfferProvider.markShown();
     final messenger = ScaffoldMessenger.of(context);
     final imported = await showBlueskyProfileImportDialog(
       context,
@@ -181,7 +184,7 @@ class _MainShellScreenState extends State<MainShellScreen> {
         bannerUrl: bannerUrl,
       );
     }
-    _importOfferProvider.markSettled(imported: preview);
+    _importOfferProvider.markSettled(shownFor: shownFor, imported: preview);
     if (imported == null || !mounted) {
       return;
     }

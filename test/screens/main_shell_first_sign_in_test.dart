@@ -47,12 +47,10 @@ void main() {
     final harness = NotificationsShellHarness(count: 0);
     when(harness.api.getFirstSignIn()).thenAnswer((_) async => true);
     when(harness.api.dismissFirstSignIn()).thenAnswer((_) async {});
-    when(
-      harness.api.getBlueskyProfileImport(),
-    ).thenAnswer((_) async => displayNameOffer);
-    when(
-      harness.api.importBlueskyProfile(any),
-    ).thenAnswer((_) async => [BlueskyProfileField.displayName]);
+    when(harness.api.getBlueskyProfileImport())
+        .thenAnswer((_) async => displayNameOffer);
+    when(harness.api.importBlueskyProfile(any))
+        .thenAnswer((_) async => [BlueskyProfileField.displayName]);
     try {
       useShellViewport(tester, const Size(540, 960));
       await harness.mount(tester);
@@ -99,9 +97,8 @@ void main() {
         ),
         (
           label: 'the import check fails with a 500',
-          release: (check) => check.completeError(
-            ServerException('boom', statusCode: 500),
-          ),
+          release: (check) =>
+              check.completeError(ServerException('boom', statusCode: 500)),
           importShown: false,
         ),
         (
@@ -118,12 +115,9 @@ void main() {
       final check = Completer<BlueskyProfileImport>();
       when(harness.api.getFirstSignIn()).thenAnswer((_) async => true);
       when(harness.api.dismissFirstSignIn()).thenAnswer((_) async {});
-      when(
-        harness.api.getBlueskyProfileImport(),
-      ).thenAnswer((_) => check.future);
-      when(
-        harness.api.dismissBlueskyProfileImport(),
-      ).thenAnswer((_) async {});
+      when(harness.api.getBlueskyProfileImport())
+          .thenAnswer((_) => check.future);
+      when(harness.api.dismissBlueskyProfileImport()).thenAnswer((_) async {});
       try {
         useShellViewport(tester, const Size(540, 960));
         await harness.mount(tester);
@@ -155,4 +149,31 @@ void main() {
       }
     });
   }
+
+  testWidgets('a tap outside the welcome dialog leaves it open and does not '
+      'end the first-sign-in flow', (tester) async {
+    final harness = NotificationsShellHarness(count: 0);
+    when(harness.api.getFirstSignIn()).thenAnswer((_) async => true);
+    when(harness.api.dismissFirstSignIn()).thenAnswer((_) async {});
+    when(harness.api.getBlueskyProfileImport()).thenAnswer(
+      (_) async => const BlueskyProfileImport(
+        status: BlueskyProfileImportStatus.nothingToImport,
+        fields: [],
+      ),
+    );
+    try {
+      useShellViewport(tester, const Size(540, 960));
+      await harness.mount(tester);
+      await pumpFrames(tester);
+      expect(firstSignInScreen, findsOneWidget);
+
+      await tester.tapAt(const Offset(4, 4));
+      await pumpFrames(tester);
+
+      expect(firstSignInScreen, findsOneWidget);
+      verifyNever(harness.api.dismissFirstSignIn());
+    } finally {
+      await harness.dispose(tester);
+    }
+  });
 }

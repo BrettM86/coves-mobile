@@ -310,7 +310,7 @@ Future<Widget> bootstrapCovesApp() async {
         ),
       ),
       // App-wide so the first-sign-in flow is checked once per signed-in
-      // session; the Bluesky import offer waits for it to settle.
+      // session; the flow waits for the Bluesky import offer to settle.
       ChangeNotifierProvider(
         create: (_) => FirstSignInProvider(
           apiService: apiService,

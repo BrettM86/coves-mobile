@@ -462,15 +462,15 @@ class _SignupScreenState extends State<SignupScreen> {
     final slide = MediaQuery.disableAnimationsOf(context)
         ? Duration.zero
         : const Duration(milliseconds: 300);
-    // A Stack clips only overflow it measured at layout, not cards moved
-    // by AnimatedSlide's paint offset, so the neighbours would show in the
-    // page's side padding without this clip.
     // Only a created account is saved: leaving without one drops the
     // entries instead of offering to save them. Wrapping all three cards
     // keeps the autofill session alive when focus moves to Card 2 / Card 3
     // before finishAutofillContext() runs at account creation.
     return AutofillGroup(
       onDisposeAction: AutofillContextAction.cancel,
+      // A Stack clips only overflow it measured at layout, not cards moved
+      // by AnimatedSlide's paint offset, so the neighbours would show in the
+      // page's side padding without this clip.
       child: ClipRect(
         child: Stack(
           children: [
@@ -847,11 +847,15 @@ class _SignupScreenState extends State<SignupScreen> {
               _resendOpen = !_resendOpen;
               if (_resendOpen) {
                 _resendMounted = true;
-              } else if (_captchaUnavailable) {
-                // Reopening retries a widget that failed to load.
+              } else {
+                // Collapsing unmounts the check, which can then no longer
+                // report its token expiring: drop the token, and move to a
+                // new generation so a browser solve still in flight for the
+                // old check is ignored. Reopening loads a fresh check.
                 _resendMounted = false;
                 _captchaUnavailable = false;
                 _token = null;
+                _turnstileGeneration++;
               }
             });
           },
@@ -1009,7 +1013,9 @@ class _SignupScreenState extends State<SignupScreen> {
                 const SizedBox(height: 4),
                 TextButton(
                   key: const ValueKey('signup-alert-log-in'),
-                  onPressed: _controller.busy ? null : logInAction,
+                  onPressed: _controller.busy || _solvingInBrowser
+                      ? null
+                      : logInAction,
                   child: const Text('Log in'),
                 ),
               ],
@@ -1285,19 +1291,37 @@ class _HandleSuffixFormatter extends TextInputFormatter {
     if (newText.isEmpty) {
       return TextEditingValue.empty;
     }
+    final oldText = oldValue.text;
     final String local;
     if (newText.toLowerCase().endsWith(suffix.toLowerCase())) {
       local = newText.substring(0, newText.length - suffix.length);
-    } else if (oldValue.text.toLowerCase().endsWith(suffix.toLowerCase())) {
-      final oldLocal = oldValue.text.substring(
-        0,
-        oldValue.text.length - suffix.length,
-      );
-      if (newText.startsWith(oldLocal) && oldValue.text.startsWith(newText)) {
-        // Ignore deletions that landed inside the suffix itself.
-        local = oldLocal;
+    } else if (oldText.toLowerCase().endsWith(suffix.toLowerCase())) {
+      // Apply only the part of the edit that falls in the local part: a
+      // deletion inside the suffix is dropped, and text the keyboard put
+      // after the suffix joins the end of the local part.
+      final oldLocal = oldText.substring(0, oldText.length - suffix.length);
+      var prefix = 0;
+      while (prefix < oldText.length &&
+          prefix < newText.length &&
+          oldText[prefix] == newText[prefix]) {
+        prefix++;
+      }
+      var tail = 0;
+      while (tail < oldText.length - prefix &&
+          tail < newText.length - prefix &&
+          oldText[oldText.length - 1 - tail] ==
+              newText[newText.length - 1 - tail]) {
+        tail++;
+      }
+      final inserted = newText.substring(prefix, newText.length - tail);
+      if (prefix >= oldLocal.length) {
+        local = '$oldLocal$inserted';
       } else {
-        local = newText;
+        final removedEnd = oldText.length - tail;
+        final kept = removedEnd < oldLocal.length
+            ? oldLocal.substring(removedEnd)
+            : '';
+        local = '${oldLocal.substring(0, prefix)}$inserted$kept';
       }
     } else {
       local = newText;

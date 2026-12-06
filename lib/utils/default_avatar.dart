@@ -35,7 +35,10 @@ class DefaultAvatar {
   Color get tint => defaultAvatarTints[tintIndex];
 
   /// The picture's URL on the AppView.
-  String get url =>
+  String get url => urlForSlug(slug);
+
+  /// The AppView URL of the default-avatar picture named [slug].
+  static String urlForSlug(String slug) =>
       '${EnvironmentConfig.current.apiUrl}/img/default-avatars/v1/$slug.webp';
 
   /// The full SHA-256 digest of the UTF-8 bytes of [did].

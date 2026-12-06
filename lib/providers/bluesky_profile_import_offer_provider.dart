@@ -112,12 +112,22 @@ class BlueskyProfileImportOfferProvider with ChangeNotifier {
   }
 
   /// Clears the offer without dismissing it, so it is shown only once.
-  void markShown() => _setPendingChoices(null);
+  /// Returns the session the offer was shown for; pass it to [markSettled].
+  Object? markShown() {
+    _setPendingChoices(null);
+    return _sessionKey;
+  }
 
   /// Marks the import offer as settled (dialog closed), optionally recording
   /// [imported] preview fields so the welcome card can display them.
-  void markSettled({ImportedBlueskyProfilePreview? imported}) {
-    if (_isDisposed) {
+  ///
+  /// [shownFor] is the value [markShown] returned. A dialog that closes after
+  /// the session changed belongs to the old session, so it settles nothing.
+  void markSettled({
+    required Object? shownFor,
+    ImportedBlueskyProfilePreview? imported,
+  }) {
+    if (_isDisposed || shownFor != _sessionKey) {
       return;
     }
     if (imported != null) {

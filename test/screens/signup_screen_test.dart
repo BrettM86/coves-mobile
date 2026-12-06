@@ -455,6 +455,36 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('an edit that lands inside the handle suffix never doubles '
+      'the suffix', (tester) async {
+    _usePhoneViewport(tester);
+    final harness = _SignupHarness()..disposeOnTearDown();
+    await harness.open(tester);
+    await _enter(tester, 'signup-username', 'alice');
+    final username = _textFieldOf(tester, 'signup-username').controller!;
+    expect(username.text, 'alice.coves.social');
+
+    // Forward-delete at the end of the local part removes the suffix's dot.
+    tester.testTextInput.updateEditingValue(
+      const TextEditingValue(
+        text: 'alicecoves.social',
+        selection: TextSelection.collapsed(offset: 5),
+      ),
+    );
+    await tester.pump();
+    expect(username.text, 'alice.coves.social');
+
+    // A character the keyboard put after the suffix joins the local part.
+    tester.testTextInput.updateEditingValue(
+      const TextEditingValue(
+        text: 'alice.coves.socialx',
+        selection: TextSelection.collapsed(offset: 19),
+      ),
+    );
+    await tester.pump();
+    expect(username.text, 'alicex.coves.social');
+  });
+
   testWidgets('every sign-up field is announced by its visible label', (
     tester,
   ) async {
@@ -593,6 +623,32 @@ void main() {
       reason: 'cooldown finished and card-3 Turnstile gave a token',
     );
     expect(find.text('Resend code'), findsOneWidget);
+  });
+
+  testWidgets('collapsing Didn\'t get a code? drops the solved token, so '
+      'reopening needs a fresh check before Resend enables', (tester) async {
+    _usePhoneViewport(tester);
+    final harness = _SignupHarness()..disposeOnTearDown();
+    await harness.open(tester);
+    await _toCodeCard(tester, harness);
+    harness.currentTime = harness.currentTime.add(const Duration(seconds: 61));
+
+    await _tap(tester, _key('signup-resend-help'));
+    await _solve(tester);
+    await tester.pump(const Duration(seconds: 1));
+    await pumpFrames(tester);
+    _expectEnabled(tester, 'signup-resend', true, reason: 'solved');
+
+    await _tap(tester, _key('signup-resend-help'));
+    await _tap(tester, _key('signup-resend-help'));
+    _expectEnabled(
+      tester,
+      'signup-resend',
+      false,
+      reason:
+          'the collapsed check could not report expiry, so its token '
+          'is gone',
+    );
   });
 
   testWidgets('B9+ field configuration: username without autocorrect or '

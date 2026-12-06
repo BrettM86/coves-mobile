@@ -22,7 +22,8 @@ class FirstSignInFlowRequest {
 /// and the verify-email banner.
 ///
 /// [settled] turns true once the check answered "don't show", failed, or the
-/// shown flow finished; later offers wait for it.
+/// shown flow finished. The flow itself waits for the Bluesky import offer
+/// (BlueskyProfileImportOfferProvider.settled), not the other way round.
 class FirstSignInProvider with ChangeNotifier {
   FirstSignInProvider({
     required this._apiService,

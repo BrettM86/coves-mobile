@@ -54,18 +54,20 @@ class SignupError {
   final SignupErrorCode code;
   final String? message;
 
-  /// True when the error came from a resend attempt on card 3.
+  /// True when a failed resend stays on card 3, where the error shows inside
+  /// the "Didn't get a code?" section.
   final bool resend;
 }
 
 /// The native sign-up flow, mirroring the web client's `SignupFlow`.
 ///
-/// Three cards: account (handle and password), email with terms and
-/// Turnstile, then the emailed code. The account is created only once a
-/// ticket is held; a refusal of the handle or password keeps the ticket so
-/// fixing card 1 resubmits without a new code. A ticket that can never
-/// succeed again (expired, invalid, spent or refused email) is dropped. Once
-/// the account exists the flow is finished and every submit does nothing.
+/// Three cards: account (handle and password), email and Turnstile, then the
+/// emailed code. The account is created only once a ticket is held; a
+/// refusal of the handle or password keeps the ticket so fixing card 1
+/// resubmits without a new code. A ticket that can never succeed again
+/// (expired, invalid, spent or refused email) is dropped, and so is any
+/// ticket when Back leaves card 2. Once the account exists the flow is
+/// finished and every submit does nothing.
 /// After a successful create the app's native sign-in runs for the handle
 /// the server returned; after AccountSetupIncomplete it runs when the user
 /// taps Log in ([retrySignIn]).
@@ -306,6 +308,10 @@ class SignupController extends ChangeNotifier {
       }
       _error = null;
       if (ticket.verification == SignupVerification.skipped) {
+        // No code was sent, so card 3 has nothing to submit. A resend that
+        // lands here moves to card 2, where a retryable create failure leaves
+        // Continue able to make a fresh request.
+        _card = SignupCard.email;
         await _createAccount();
         return;
       }

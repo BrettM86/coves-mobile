@@ -6,9 +6,9 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 
-import '../config/environment_config.dart';
 import '../constants/app_colors.dart';
 import '../constants/default_avatars.dart';
+import '../utils/default_avatar.dart';
 
 /// Result returned when the user confirms a preset avatar in
 /// [AvatarPresetPicker].
@@ -34,9 +34,6 @@ const List<String> _tintNames = <String>[
   'Rose',
   'Mist',
 ];
-
-String _presetUrl(String slug) =>
-    '${EnvironmentConfig.current.apiUrl}/img/default-avatars/v1/$slug.webp';
 
 String _formatSlug(String slug) {
   final spaced = slug.replaceAll('-', ' ');
@@ -112,15 +109,14 @@ class _AvatarPresetPickerState extends State<AvatarPresetPicker> {
       final rawBytes = widget.loadImageBytes != null
           ? await widget.loadImageBytes!(_slug)
           : await (await DefaultCacheManager().getSingleFile(
-              _presetUrl(_slug),
+              DefaultAvatar.urlForSlug(_slug),
             )).readAsBytes();
       final pngBytes = await _compositeAvatar(rawBytes, _tint);
       if (!mounted) {
         return;
       }
-      Navigator.of(
-        context,
-      ).pop(AvatarPresetResult(bytes: pngBytes, slug: _slug, tint: _tint));
+      Navigator.of(context)
+          .pop(AvatarPresetResult(bytes: pngBytes, slug: _slug, tint: _tint));
     } on Object catch (error) {
       if (kDebugMode) {
         debugPrint('Preset avatar could not be prepared: $error');
@@ -141,8 +137,13 @@ class _AvatarPresetPickerState extends State<AvatarPresetPicker> {
       targetWidth: dimension,
       targetHeight: dimension,
     );
-    final frame = await codec.getNextFrame();
-    final image = frame.image;
+    final ui.Image image;
+    try {
+      image = (await codec.getNextFrame()).image;
+    } on Object {
+      codec.dispose();
+      rethrow;
+    }
     try {
       final recorder = ui.PictureRecorder();
       final canvas = Canvas(recorder);
@@ -155,7 +156,13 @@ class _AvatarPresetPickerState extends State<AvatarPresetPicker> {
         fit: BoxFit.cover,
       );
       final picture = recorder.endRecording();
-      final rendered = await picture.toImage(dimension, dimension);
+      final ui.Image rendered;
+      try {
+        rendered = await picture.toImage(dimension, dimension);
+      } on Object {
+        picture.dispose();
+        rethrow;
+      }
       try {
         final byteData = await rendered.toByteData(
           format: ui.ImageByteFormat.png,
@@ -428,7 +435,7 @@ class _AvatarPresetPickerState extends State<AvatarPresetPicker> {
         height: size,
         color: tint,
         child: CachedNetworkImage(
-          imageUrl: _presetUrl(slug),
+          imageUrl: DefaultAvatar.urlForSlug(slug),
           fit: BoxFit.cover,
           fadeInDuration: Duration.zero,
           fadeOutDuration: Duration.zero,

@@ -136,6 +136,34 @@ void main() {
     expect(offers.pendingChoices, isNull);
   });
 
+  test('a dialog closed after an account switch does not settle the new '
+      'session or hand it the old account\'s imported fields', () async {
+    final bobFetch = Completer<BlueskyProfileImport>();
+    final answers = [Future.value(_offer), bobFetch.future];
+    when(apiService.getBlueskyProfileImport())
+        .thenAnswer((_) => answers.removeAt(0));
+
+    final offers = createProvider();
+    await pumpEventQueue();
+    final shownFor = offers.markShown();
+
+    sessionKey = 'bob-session-1';
+    auth.setSignedInDid(_bobDid);
+    await pumpEventQueue();
+    offers.markSettled(
+      shownFor: shownFor,
+      imported: const ImportedBlueskyProfilePreview(displayName: 'Alice'),
+    );
+
+    expect(offers.settled, isFalse);
+    expect(offers.importedPreview, isNull);
+
+    bobFetch.complete(_nothingToImport);
+    await pumpEventQueue();
+    expect(offers.settled, isTrue);
+    expect(offers.importedPreview, isNull);
+  });
+
   test('a fetch error leaves no pending choices', () async {
     when(apiService.getBlueskyProfileImport())
         .thenAnswer((_) async => throw ApiException('fetch failed'));
