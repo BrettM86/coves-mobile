@@ -15,12 +15,15 @@ const passwordSavePromptAppearWithin = Duration(milliseconds: 1500);
 /// browser, opens. The prompt takes focus while it shows, so the app goes
 /// inactive. This waits [appearWithin] for that to happen; if it does, it
 /// waits until the app is resumed again (the prompt was answered or
-/// dismissed), otherwise it completes when [appearWithin] runs out.
+/// dismissed), otherwise it completes when [appearWithin] runs out. An app
+/// that is not resumed when this starts is treated the same way, so the
+/// sign-in browser never opens while the app is in the background.
 Future<void> savePasswordAndWait({
   Duration appearWithin = passwordSavePromptAppearWithin,
 }) {
   final completer = Completer<void>();
-  var promptShown = false;
+  final state = WidgetsBinding.instance.lifecycleState;
+  var promptShown = state != null && state != AppLifecycleState.resumed;
   Timer? timer;
   AppLifecycleListener? listener;
 
@@ -45,7 +48,9 @@ Future<void> savePasswordAndWait({
       }
     },
   );
-  timer = Timer(appearWithin, finish);
+  if (!promptShown) {
+    timer = Timer(appearWithin, finish);
+  }
   TextInput.finishAutofillContext();
   return completer.future;
 }

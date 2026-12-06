@@ -149,6 +149,9 @@ class _SignupScreenState extends State<SignupScreen> {
       signIn: (handle) async {
         // The sign-in browser would cover and drop the save prompt.
         await _savePassword();
+        if (!mounted) {
+          return;
+        }
         await authProvider.signIn(handle);
       },
       handleSuffix: EnvironmentConfig.current.handleSuffix,
