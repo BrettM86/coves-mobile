@@ -53,6 +53,12 @@
             android:screenOrientation="portrait"
             android:theme="@style/UCropTheme"/>
 
+        <!-- Links the app to the sites in asset_statements for password
+             managers that share saved passwords between them. -->
+        <meta-data
+            android:name="asset_statements"
+            android:resource="@string/asset_statements" />
+
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data

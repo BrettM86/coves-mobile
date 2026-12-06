@@ -5,6 +5,8 @@
 	<key>com.apple.developer.associated-domains</key>
 	<array>
 		<string>applinks:coves.social</string>
+		<string>webcredentials:coves.social</string>
+		<string>webcredentials:pds.coves.me</string>
 	</array>
 </dict>
 </plist>

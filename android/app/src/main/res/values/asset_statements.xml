@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The sites whose assetlinks.json grant this app get_login_creds, so a
+         password saved here is offered on their sign-in pages. pds.coves.me
+         hosts the sign-in page the app opens. -->
+    <string name="asset_statements" translatable="false">
+    [{\"include\": \"https://coves.social/.well-known/assetlinks.json\"},
+     {\"include\": \"https://pds.coves.me/.well-known/assetlinks.json\"}]
+    </string>
+</resources>

@@ -14,6 +14,7 @@ import '../../constants/web_client_paths.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/signup_controller.dart';
 import '../../services/signup_api_service.dart';
+import '../../utils/password_save_prompt.dart';
 import '../../widgets/turnstile_challenge.dart';
 
 /// How the sign-up screen was left.
@@ -36,6 +37,7 @@ class SignupScreen extends StatefulWidget {
     this.api,
     this.logInReplacesScreen = false,
     this.now,
+    this.savePassword = savePasswordAndWait,
   });
 
   final TurnstileChallenge turnstile;
@@ -50,6 +52,11 @@ class SignupScreen extends StatefulWidget {
 
   /// Clock source for the Resend cooldown; defaults to [DateTime.now].
   final DateTime Function()? now;
+
+  /// Offers the new credentials to the password manager and completes once
+  /// its save prompt is out of the way, so the sign-in browser does not
+  /// cover and drop it.
+  final Future<void> Function() savePassword;
 
   @override
   State<SignupScreen> createState() => _SignupScreenState();
@@ -128,8 +135,8 @@ class _SignupScreenState extends State<SignupScreen> {
   SignupCard? _previousCard;
   bool _leaving = false;
 
-  /// Whether the password manager was told the account fields were used.
-  bool _autofillFinished = false;
+  /// The password manager's save offer, started once the account exists.
+  Future<void>? _passwordSaved;
 
   @override
   void initState() {
@@ -139,7 +146,11 @@ class _SignupScreenState extends State<SignupScreen> {
     final authProvider = Provider.of<AuthProvider>(context, listen: false);
     _controller = SignupController(
       api: _api,
-      signIn: authProvider.signIn,
+      signIn: (handle) async {
+        // The sign-in browser would cover and drop the save prompt.
+        await _savePassword();
+        await authProvider.signIn(handle);
+      },
       handleSuffix: EnvironmentConfig.current.handleSuffix,
       now: widget.now,
     )..addListener(_onControllerChanged);
@@ -224,9 +235,8 @@ class _SignupScreenState extends State<SignupScreen> {
     }
     // The account exists: let the password manager offer to save the
     // username and password.
-    if (_controller.finished && !_autofillFinished) {
-      _autofillFinished = true;
-      TextInput.finishAutofillContext();
+    if (_controller.finished) {
+      unawaited(_savePassword());
     }
     if (_controller.signedIn && !_leaving) {
       _leaving = true;
@@ -235,6 +245,8 @@ class _SignupScreenState extends State<SignupScreen> {
     _syncResendTimer();
     setState(() {});
   }
+
+  Future<void> _savePassword() => _passwordSaved ??= widget.savePassword();
 
   /// Closes the screen once the new account is signed in. The sign-in
   /// refreshes the router; wait for the Navigator to rebuild from that
