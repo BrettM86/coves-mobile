@@ -15,6 +15,7 @@ import 'package:coves_flutter/services/coves_api_service.dart';
 import 'package:coves_flutter/services/coves_auth_service.dart';
 import 'package:coves_flutter/services/post_change_broadcast.dart';
 import 'package:coves_flutter/services/profile_cache.dart';
+import 'package:coves_flutter/utils/password_save_prompt.dart';
 import 'package:coves_flutter/widgets/loading_error_states.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -196,6 +197,9 @@ Future<void> _finishSignup(
   }
   await tester.pump();
   await _tap(tester, _key('signup-email-continue'));
+  // No password manager answers in tests: the screen waits out the time
+  // its save prompt gets to appear before it opens the sign-in.
+  await tester.pump(passwordSavePromptAppearWithin);
 
   expect(
     harness.auth.isAwaitingOAuth,
@@ -311,8 +315,9 @@ void main() {
   });
 
   testWidgets('F3 given sign-up opened from the landing screen, when the '
-      'footer Log in is tapped, then the app opens the login screen',
-      (tester) async {
+      'footer Log in is tapped, then the app opens the login screen', (
+    tester,
+  ) async {
     _usePhoneViewport(tester);
     final harness = _SignupNavigationHarness()..disposeOnTearDown();
     await tester.pumpWidget(harness.app());

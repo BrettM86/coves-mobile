@@ -694,6 +694,9 @@ class _LoginScreenState extends State<LoginScreen> with RouteAware {
             ),
             keyboardType: TextInputType.emailAddress,
             autocorrect: false,
+            // Lets a password manager fill the handle saved at sign-up. The
+            // password itself is typed on the PDS sign-in page.
+            autofillHints: const [AutofillHints.username],
             textInputAction: TextInputAction.done,
             onFieldSubmitted: (_) => _handleSignIn(),
             validator: (value) {

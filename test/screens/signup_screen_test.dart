@@ -187,6 +187,10 @@ class _SignupHarness {
             turnstile: turnstile,
             api: api,
             now: () => currentTime,
+            savePassword: () {
+              savePasswordCalls++;
+              return savePasswordDone?.future ?? Future<void>.value();
+            },
           ),
         ),
         GoRoute(
@@ -211,6 +215,12 @@ class _SignupHarness {
   DateTime currentTime = DateTime(2026, 12, 5, 12);
   final results = <SignupResult?>[];
   final requests = <List<Object?>>[];
+
+  /// How often the screen offered the credentials to the password manager.
+  int savePasswordCalls = 0;
+
+  /// Holds that offer open until completed; null finishes it at once.
+  Completer<void>? savePasswordDone;
 
   void answerAvailable(String username) {
     adapter.onGet(
@@ -765,6 +775,32 @@ void main() {
     expect(harness.auth.signIns, isEmpty);
   });
 
+  testWidgets('B8b the sign-in browser waits until the password manager\'s '
+      'save offer is done, so it does not cover and drop it', (tester) async {
+    _usePhoneViewport(tester);
+    final harness = _SignupHarness()
+      ..disposeOnTearDown()
+      ..answerCreate(200, {'did': 'did:plc:alice', 'handle': _handle})
+      ..savePasswordDone = Completer<void>();
+    await harness.open(tester);
+    await _toCodeCard(tester, harness);
+    await _enter(tester, 'signup-code', _code);
+    expect(harness.savePasswordCalls, 0, reason: 'no account exists yet');
+
+    await _tap(tester, _key('signup-code-submit'));
+
+    expect(harness.savePasswordCalls, 1);
+    expect(harness.auth.signIns, isEmpty);
+    expect(find.byType(SignupScreen), findsOneWidget);
+
+    harness.savePasswordDone!.complete();
+    await pumpFrames(tester);
+
+    expect(harness.auth.signIns, [_handle]);
+    expect(harness.savePasswordCalls, 1);
+    expect(harness.results, [SignupResult.signedIn]);
+  });
+
   testWidgets('B10 a failed sign-in after the account exists shows the '
       'setup-incomplete alert, and its Log in retries the sign-in for the '
       'same handle', (tester) async {
@@ -788,6 +824,7 @@ void main() {
     await _tap(tester, _key('signup-alert-log-in'));
 
     expect(harness.auth.signIns, [_handle, _handle]);
+    expect(harness.savePasswordCalls, 1);
     expect(harness.bodiesTo(_createPath), hasLength(1));
     expect(harness.results, [SignupResult.signedIn]);
     expect(find.byType(SignupScreen), findsNothing);
