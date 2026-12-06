@@ -302,6 +302,16 @@ Future<void> _tap(WidgetTester tester, Finder finder) async {
   await pumpFrames(tester);
 }
 
+/// Expects the text-field semantics node inside [field] to be named by
+/// [label]; a hint may follow on later lines.
+void _expectNamedField(WidgetTester tester, Finder field, String label) {
+  final node = tester.getSemantics(
+    find.descendant(of: field, matching: find.byType(EditableText)),
+  );
+  expect(node, isSemantics(isTextField: true), reason: label);
+  expect(node.label.split('\n').first, label);
+}
+
 Future<void> _enter(WidgetTester tester, String key, String text) async {
   await tester.ensureVisible(_key(key));
   await tester.enterText(_key(key), text);
@@ -443,6 +453,28 @@ void main() {
     expect(harness.results, [SignupResult.signedIn]);
     expect(find.byType(SignupScreen), findsNothing);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('every sign-up field is announced by its visible label', (
+    tester,
+  ) async {
+    _usePhoneViewport(tester);
+    final semantics = tester.ensureSemantics();
+    final harness = _SignupHarness()
+      ..disposeOnTearDown()
+      ..answerCreate(200, {'did': 'did:plc:alice', 'handle': _handle});
+    await harness.open(tester);
+
+    for (final (key, label) in [
+      ('signup-username', 'Handle'),
+      ('signup-password', 'Password'),
+    ]) {
+      _expectNamedField(tester, _key(key), label);
+    }
+
+    await _toEmailCard(tester);
+    _expectNamedField(tester, _key('signup-email'), 'Email');
+    semantics.dispose();
   });
 
   testWidgets('B9 account Continue waits for a username and an 8-character '

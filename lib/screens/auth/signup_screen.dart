@@ -1215,12 +1215,14 @@ class _LineFieldState extends State<_LineField> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          widget.label,
-          style: const TextStyle(
-            color: AppColors.textSecondary,
-            fontSize: 14,
-            fontWeight: FontWeight.w500,
+        ExcludeSemantics(
+          child: Text(
+            widget.label,
+            style: const TextStyle(
+              color: AppColors.textSecondary,
+              fontSize: 14,
+              fontWeight: FontWeight.w500,
+            ),
           ),
         ),
         const SizedBox(height: 4),
@@ -1235,7 +1237,11 @@ class _LineFieldState extends State<_LineField> {
             children: [
               Icon(widget.icon, size: 20, color: iconColor),
               const SizedBox(width: 8),
-              Expanded(child: field),
+              // The visible label above is a separate Text, so name the
+              // field itself for screen readers.
+              Expanded(
+                child: Semantics(label: widget.label, child: field),
+              ),
               if (widget.end != null) ...[
                 const SizedBox(width: 8),
                 widget.end!,
