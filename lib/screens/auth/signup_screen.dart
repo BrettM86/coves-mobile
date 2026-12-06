@@ -462,30 +462,23 @@ class _SignupScreenState extends State<SignupScreen> {
     final slide = MediaQuery.disableAnimationsOf(context)
         ? Duration.zero
         : const Duration(milliseconds: 300);
-    // Only a created account is saved: leaving without one drops the
-    // entries instead of offering to save them. Wrapping all three cards
-    // keeps the autofill session alive when focus moves to Card 2 / Card 3
-    // before finishAutofillContext() runs at account creation.
-    return AutofillGroup(
-      onDisposeAction: AutofillContextAction.cancel,
-      // A Stack clips only overflow it measured at layout, not cards moved
-      // by AnimatedSlide's paint offset, so the neighbours would show in the
-      // page's side padding without this clip.
-      child: ClipRect(
-        child: Stack(
-          children: [
-            // The active card first, so a card sliding away paints over it.
-            for (final card in [
-              _card,
-              ...SignupCard.values.where((card) => card != _card),
-            ])
-              _cardSlot(card, slide, switch (card) {
-                SignupCard.account => _buildAccountCard(),
-                SignupCard.email => _buildEmailCard(),
-                SignupCard.code => _buildCodeCard(),
-              }),
-          ],
-        ),
+    // A Stack clips only overflow it measured at layout, not cards moved
+    // by AnimatedSlide's paint offset, so the neighbours would show in the
+    // page's side padding without this clip.
+    return ClipRect(
+      child: Stack(
+        children: [
+          // The active card first, so a card sliding away paints over it.
+          for (final card in [
+            _card,
+            ...SignupCard.values.where((card) => card != _card),
+          ])
+            _cardSlot(card, slide, switch (card) {
+              SignupCard.account => _buildAccountCard(),
+              SignupCard.email => _buildEmailCard(),
+              SignupCard.code => _buildCodeCard(),
+            }),
+        ],
       ),
     );
   }
@@ -523,98 +516,113 @@ class _SignupScreenState extends State<SignupScreen> {
         ? AppColors.error
         : AppColors.success;
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        ..._alertFor(SignupCard.account),
-        _LineField(
-          fieldKey: const ValueKey('signup-username'),
-          label: 'Handle',
-          icon: Icons.alternate_email,
-          controller: _username,
-          onChanged: (value) => controller.setUsername(
-            _stripHandleSuffix(value, controller.handleSuffix),
-          ),
-          inputFormatters: [_HandleSuffixFormatter(controller.handleSuffix)],
-          autocorrect: false,
-          enableSuggestions: false,
-          autofillHints: const [AutofillHints.newUsername],
-          textInputAction: TextInputAction.next,
-          hintText: controller.handleSuffix,
-          end: _availabilityMark(),
-          below: Semantics(
-            key: const ValueKey('signup-availability'),
-            liveRegion: true,
-            label: switch (controller.availability) {
-              AvailabilityState.checking => 'Checking availability…',
-              AvailabilityState.available => 'Available',
-              _ => availabilityText,
-            },
-            child: availabilityText.isEmpty
-                ? const SizedBox.shrink()
-                : Padding(
-                    padding: const EdgeInsets.only(top: 4),
-                    child: Text(
-                      availabilityText,
-                      style: TextStyle(
-                        color: _availabilityColor(),
-                        fontSize: 14,
+    // Only a created account is saved: leaving without one drops the
+    // entries instead of offering to save them. Keeping the group scoped to
+    // Card 1 avoids mixing offscreen email/OTP fields into the credential
+    // form so Android password managers (e.g. Proton Pass) classify Step 1
+    // cleanly and fire a fresh autofill request for Email on Step 2.
+    return AutofillGroup(
+      onDisposeAction: AutofillContextAction.cancel,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ..._alertFor(SignupCard.account),
+          _LineField(
+            fieldKey: const ValueKey('signup-username'),
+            label: 'Handle',
+            icon: Icons.alternate_email,
+            controller: _username,
+            onChanged: (value) => controller.setUsername(
+              _stripHandleSuffix(value, controller.handleSuffix),
+            ),
+            inputFormatters: [_HandleSuffixFormatter(controller.handleSuffix)],
+            autocorrect: false,
+            enableSuggestions: false,
+            autofillHints: const [
+              AutofillHints.newUsername,
+              AutofillHints.username,
+            ],
+            textInputAction: TextInputAction.next,
+            hintText: controller.handleSuffix,
+            end: _availabilityMark(),
+            below: Semantics(
+              key: const ValueKey('signup-availability'),
+              liveRegion: true,
+              label: switch (controller.availability) {
+                AvailabilityState.checking => 'Checking availability…',
+                AvailabilityState.available => 'Available',
+                _ => availabilityText,
+              },
+              child: availabilityText.isEmpty
+                  ? const SizedBox.shrink()
+                  : Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Text(
+                        availabilityText,
+                        style: TextStyle(
+                          color: _availabilityColor(),
+                          fontSize: 14,
+                        ),
                       ),
                     ),
-                  ),
-          ),
-        ),
-        const SizedBox(height: 20),
-        _LineField(
-          fieldKey: const ValueKey('signup-password'),
-          label: 'Password',
-          icon: Icons.lock_outline,
-          controller: _password,
-          onChanged: controller.setPassword,
-          obscureText: _obscurePassword,
-          autocorrect: false,
-          enableSuggestions: false,
-          autofillHints: const [AutofillHints.newPassword],
-          textInputAction: TextInputAction.done,
-          onSubmitted: (_) => unawaited(controller.submitAccount()),
-          end: IconButton(
-            key: const ValueKey('signup-password-toggle'),
-            onPressed: () =>
-                setState(() => _obscurePassword = !_obscurePassword),
-            tooltip: _obscurePassword ? 'Show password' : 'Hide password',
-            icon: Icon(
-              _obscurePassword
-                  ? Icons.visibility_outlined
-                  : Icons.visibility_off_outlined,
-              size: 20,
-              color: AppColors.textSecondary,
-            ),
-            visualDensity: VisualDensity.compact,
-            padding: EdgeInsets.zero,
-            constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-          ),
-          below: Padding(
-            padding: const EdgeInsets.only(top: 4),
-            child: Text(
-              'At least 8 characters',
-              key: const ValueKey('signup-password-hint'),
-              style: TextStyle(color: passwordHintColor, fontSize: 14),
             ),
           ),
-        ),
-        const SizedBox(height: 24),
-        FilledButton(
-          key: const ValueKey('signup-account-continue'),
-          onPressed:
-              controller.canContinueAccount &&
-                  !controller.busy &&
-                  !controller.finished
-              ? () => unawaited(controller.submitAccount())
-              : null,
-          style: _buttonStyle,
-          child: const Text('Continue'),
-        ),
-      ],
+          const SizedBox(height: 20),
+          _LineField(
+            fieldKey: const ValueKey('signup-password'),
+            label: 'Password',
+            icon: Icons.lock_outline,
+            controller: _password,
+            onChanged: controller.setPassword,
+            obscureText: _obscurePassword,
+            keyboardType: TextInputType.visiblePassword,
+            autocorrect: false,
+            enableSuggestions: false,
+            autofillHints: const [
+              AutofillHints.newPassword,
+              AutofillHints.password,
+            ],
+            textInputAction: TextInputAction.done,
+            onSubmitted: (_) => unawaited(controller.submitAccount()),
+            end: IconButton(
+              key: const ValueKey('signup-password-toggle'),
+              onPressed: () =>
+                  setState(() => _obscurePassword = !_obscurePassword),
+              tooltip: _obscurePassword ? 'Show password' : 'Hide password',
+              icon: Icon(
+                _obscurePassword
+                    ? Icons.visibility_outlined
+                    : Icons.visibility_off_outlined,
+                size: 20,
+                color: AppColors.textSecondary,
+              ),
+              visualDensity: VisualDensity.compact,
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+            ),
+            below: Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(
+                'At least 8 characters',
+                key: const ValueKey('signup-password-hint'),
+                style: TextStyle(color: passwordHintColor, fontSize: 14),
+              ),
+            ),
+          ),
+          const SizedBox(height: 24),
+          FilledButton(
+            key: const ValueKey('signup-account-continue'),
+            onPressed:
+                controller.canContinueAccount &&
+                    !controller.busy &&
+                    !controller.finished
+                ? () => unawaited(controller.submitAccount())
+                : null,
+            style: _buttonStyle,
+            child: const Text('Continue'),
+          ),
+        ],
+      ),
     );
   }
 

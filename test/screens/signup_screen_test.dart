@@ -661,7 +661,10 @@ void main() {
     final username = _textFieldOf(tester, 'signup-username');
     expect(username.autocorrect, isFalse);
     expect(username.textCapitalization, TextCapitalization.none);
-    expect(username.autofillHints, contains(AutofillHints.newUsername));
+    expect(
+      username.autofillHints,
+      containsAll([AutofillHints.newUsername, AutofillHints.username]),
+    );
     expect(username.decoration?.hintText, '.coves.social');
 
     // Entering a local username stores the full handle in the field for
@@ -678,10 +681,15 @@ void main() {
     await _enter(tester, 'signup-username', '');
     expect(username.controller!.text, isEmpty);
 
-    // All three cards live inside one AutofillGroup so focusing email on
-    // card 2 does not reset the autofill session before account creation.
+    // Card 1 credentials live in their own AutofillGroup so offscreen email
+    // and OTP fields do not pollute Step 1's autofill classification, and
+    // Step 2 triggers its own autofill request for email.
     final accountGroup = find.ancestor(
       of: _key('signup-username'),
+      matching: find.byType(AutofillGroup),
+    );
+    final passwordGroup = find.ancestor(
+      of: _key('signup-password'),
       matching: find.byType(AutofillGroup),
     );
     final emailGroup = find.ancestor(
@@ -691,10 +699,17 @@ void main() {
     expect(accountGroup, findsOneWidget);
     expect(
       tester.widget<AutofillGroup>(accountGroup),
-      same(tester.widget<AutofillGroup>(emailGroup)),
+      same(tester.widget<AutofillGroup>(passwordGroup)),
     );
+    expect(emailGroup, findsNothing);
 
-    expect(_textFieldOf(tester, 'signup-password').obscureText, isTrue);
+    final password = _textFieldOf(tester, 'signup-password');
+    expect(password.obscureText, isTrue);
+    expect(password.keyboardType, TextInputType.visiblePassword);
+    expect(
+      password.autofillHints,
+      containsAll([AutofillHints.newPassword, AutofillHints.password]),
+    );
     await _tap(tester, _key('signup-password-toggle'));
     expect(_textFieldOf(tester, 'signup-password').obscureText, isFalse);
     await _tap(tester, _key('signup-password-toggle'));
