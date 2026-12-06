@@ -398,7 +398,7 @@ void main() {
     await _fillAccount(tester);
     expect(find.text('Handle'), findsOneWidget);
     expect(find.text('Username'), findsNothing);
-    expect(_key('signup-handle-suffix'), findsOneWidget);
+    expect(_textFieldOf(tester, 'signup-username').controller!.text, _handle);
     expect(_key('signup-availability-mark-available'), findsOneWidget);
     await _tap(tester, _key('signup-account-continue'));
     expect(find.text('Step 2 of 3'), findsOneWidget);
@@ -573,6 +573,39 @@ void main() {
     final username = _textFieldOf(tester, 'signup-username');
     expect(username.autocorrect, isFalse);
     expect(username.textCapitalization, TextCapitalization.none);
+    expect(username.autofillHints, contains(AutofillHints.newUsername));
+    expect(username.decoration?.hintText, '.coves.social');
+
+    // Entering a local username stores the full handle in the field for
+    // password managers, keeps selection before the suffix, avoids doubling a
+    // pasted full handle, and clears back to empty when deleted.
+    await _enter(tester, 'signup-username', 'alice');
+    expect(username.controller!.text, 'alice.coves.social');
+    expect(username.controller!.selection.extentOffset, 5);
+
+    await _enter(tester, 'signup-username', 'alice.coves.social');
+    expect(username.controller!.text, 'alice.coves.social');
+    expect(username.controller!.selection.extentOffset, 5);
+
+    await _enter(tester, 'signup-username', '');
+    expect(username.controller!.text, isEmpty);
+
+    // All three cards live inside one AutofillGroup so focusing email on
+    // card 2 does not reset the autofill session before account creation.
+    final accountGroup = find.ancestor(
+      of: _key('signup-username'),
+      matching: find.byType(AutofillGroup),
+    );
+    final emailGroup = find.ancestor(
+      of: _key('signup-email'),
+      matching: find.byType(AutofillGroup),
+    );
+    expect(accountGroup, findsOneWidget);
+    expect(
+      tester.widget<AutofillGroup>(accountGroup),
+      same(tester.widget<AutofillGroup>(emailGroup)),
+    );
+
     expect(_textFieldOf(tester, 'signup-password').obscureText, isTrue);
     await _tap(tester, _key('signup-password-toggle'));
     expect(_textFieldOf(tester, 'signup-password').obscureText, isFalse);

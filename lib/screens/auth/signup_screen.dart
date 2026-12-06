@@ -87,7 +87,7 @@ class _SignupScreenState extends State<SignupScreen> {
   late final bool _ownsApi;
   late final SignupController _controller;
 
-  final _username = TextEditingController();
+  late final _HandleEditingController _username;
   final _password = TextEditingController();
   final _email = TextEditingController();
   final _code = TextEditingController();
@@ -143,6 +143,7 @@ class _SignupScreenState extends State<SignupScreen> {
       handleSuffix: EnvironmentConfig.current.handleSuffix,
       now: widget.now,
     )..addListener(_onControllerChanged);
+    _username = _HandleEditingController(suffix: _controller.handleSuffix);
     _card = _controller.card;
     _emailFocus.addListener(_onEmailFocusChange);
   }
@@ -464,20 +465,27 @@ class _SignupScreenState extends State<SignupScreen> {
     // A Stack clips only overflow it measured at layout, not cards moved
     // by AnimatedSlide's paint offset, so the neighbours would show in the
     // page's side padding without this clip.
-    return ClipRect(
-      child: Stack(
-        children: [
-          // The active card first, so a card sliding away paints over it.
-          for (final card in [
-            _card,
-            ...SignupCard.values.where((card) => card != _card),
-          ])
-            _cardSlot(card, slide, switch (card) {
-              SignupCard.account => _buildAccountCard(),
-              SignupCard.email => _buildEmailCard(),
-              SignupCard.code => _buildCodeCard(),
-            }),
-        ],
+    // Only a created account is saved: leaving without one drops the
+    // entries instead of offering to save them. Wrapping all three cards
+    // keeps the autofill session alive when focus moves to Card 2 / Card 3
+    // before finishAutofillContext() runs at account creation.
+    return AutofillGroup(
+      onDisposeAction: AutofillContextAction.cancel,
+      child: ClipRect(
+        child: Stack(
+          children: [
+            // The active card first, so a card sliding away paints over it.
+            for (final card in [
+              _card,
+              ...SignupCard.values.where((card) => card != _card),
+            ])
+              _cardSlot(card, slide, switch (card) {
+                SignupCard.account => _buildAccountCard(),
+                SignupCard.email => _buildEmailCard(),
+                SignupCard.code => _buildCodeCard(),
+              }),
+          ],
+        ),
       ),
     );
   }
@@ -515,100 +523,98 @@ class _SignupScreenState extends State<SignupScreen> {
         ? AppColors.error
         : AppColors.success;
 
-    // Only a created account is saved: leaving without one drops the
-    // entries instead of offering to save them.
-    return AutofillGroup(
-      onDisposeAction: AutofillContextAction.cancel,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          ..._alertFor(SignupCard.account),
-          _LineField(
-            fieldKey: const ValueKey('signup-username'),
-            label: 'Handle',
-            icon: Icons.alternate_email,
-            controller: _username,
-            onChanged: controller.setUsername,
-            autocorrect: false,
-            enableSuggestions: false,
-            autofillHints: const [AutofillHints.newUsername],
-            textInputAction: TextInputAction.next,
-            suffixText: controller.handleSuffix,
-            end: _availabilityMark(),
-            below: Semantics(
-              key: const ValueKey('signup-availability'),
-              liveRegion: true,
-              label: switch (controller.availability) {
-                AvailabilityState.checking => 'Checking availability…',
-                AvailabilityState.available => 'Available',
-                _ => availabilityText,
-              },
-              child: availabilityText.isEmpty
-                  ? const SizedBox.shrink()
-                  : Padding(
-                      padding: const EdgeInsets.only(top: 4),
-                      child: Text(
-                        availabilityText,
-                        style: TextStyle(
-                          color: _availabilityColor(),
-                          fontSize: 14,
-                        ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ..._alertFor(SignupCard.account),
+        _LineField(
+          fieldKey: const ValueKey('signup-username'),
+          label: 'Handle',
+          icon: Icons.alternate_email,
+          controller: _username,
+          onChanged: (value) => controller.setUsername(
+            _stripHandleSuffix(value, controller.handleSuffix),
+          ),
+          inputFormatters: [_HandleSuffixFormatter(controller.handleSuffix)],
+          autocorrect: false,
+          enableSuggestions: false,
+          autofillHints: const [AutofillHints.newUsername],
+          textInputAction: TextInputAction.next,
+          hintText: controller.handleSuffix,
+          end: _availabilityMark(),
+          below: Semantics(
+            key: const ValueKey('signup-availability'),
+            liveRegion: true,
+            label: switch (controller.availability) {
+              AvailabilityState.checking => 'Checking availability…',
+              AvailabilityState.available => 'Available',
+              _ => availabilityText,
+            },
+            child: availabilityText.isEmpty
+                ? const SizedBox.shrink()
+                : Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Text(
+                      availabilityText,
+                      style: TextStyle(
+                        color: _availabilityColor(),
+                        fontSize: 14,
                       ),
                     ),
+                  ),
+          ),
+        ),
+        const SizedBox(height: 20),
+        _LineField(
+          fieldKey: const ValueKey('signup-password'),
+          label: 'Password',
+          icon: Icons.lock_outline,
+          controller: _password,
+          onChanged: controller.setPassword,
+          obscureText: _obscurePassword,
+          autocorrect: false,
+          enableSuggestions: false,
+          autofillHints: const [AutofillHints.newPassword],
+          textInputAction: TextInputAction.done,
+          onSubmitted: (_) => unawaited(controller.submitAccount()),
+          end: IconButton(
+            key: const ValueKey('signup-password-toggle'),
+            onPressed: () =>
+                setState(() => _obscurePassword = !_obscurePassword),
+            tooltip: _obscurePassword ? 'Show password' : 'Hide password',
+            icon: Icon(
+              _obscurePassword
+                  ? Icons.visibility_outlined
+                  : Icons.visibility_off_outlined,
+              size: 20,
+              color: AppColors.textSecondary,
+            ),
+            visualDensity: VisualDensity.compact,
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+          ),
+          below: Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text(
+              'At least 8 characters',
+              key: const ValueKey('signup-password-hint'),
+              style: TextStyle(color: passwordHintColor, fontSize: 14),
             ),
           ),
-          const SizedBox(height: 20),
-          _LineField(
-            fieldKey: const ValueKey('signup-password'),
-            label: 'Password',
-            icon: Icons.lock_outline,
-            controller: _password,
-            onChanged: controller.setPassword,
-            obscureText: _obscurePassword,
-            autocorrect: false,
-            enableSuggestions: false,
-            autofillHints: const [AutofillHints.newPassword],
-            textInputAction: TextInputAction.done,
-            onSubmitted: (_) => unawaited(controller.submitAccount()),
-            end: IconButton(
-              key: const ValueKey('signup-password-toggle'),
-              onPressed: () =>
-                  setState(() => _obscurePassword = !_obscurePassword),
-              tooltip: _obscurePassword ? 'Show password' : 'Hide password',
-              icon: Icon(
-                _obscurePassword
-                    ? Icons.visibility_outlined
-                    : Icons.visibility_off_outlined,
-                size: 20,
-                color: AppColors.textSecondary,
-              ),
-              visualDensity: VisualDensity.compact,
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-            ),
-            below: Padding(
-              padding: const EdgeInsets.only(top: 4),
-              child: Text(
-                'At least 8 characters',
-                key: const ValueKey('signup-password-hint'),
-                style: TextStyle(color: passwordHintColor, fontSize: 14),
-              ),
-            ),
-          ),
-          const SizedBox(height: 24),
-          FilledButton(
-            key: const ValueKey('signup-account-continue'),
-            onPressed:
-                controller.canContinueAccount &&
-                    !controller.busy &&
-                    !controller.finished
-                ? () => unawaited(controller.submitAccount())
-                : null,
-            style: _buttonStyle,
-            child: const Text('Continue'),
-          ),
-        ],
-      ),
+        ),
+        const SizedBox(height: 24),
+        FilledButton(
+          key: const ValueKey('signup-account-continue'),
+          onPressed:
+              controller.canContinueAccount &&
+                  !controller.busy &&
+                  !controller.finished
+              ? () => unawaited(controller.submitAccount())
+              : null,
+          style: _buttonStyle,
+          child: const Text('Continue'),
+        ),
+      ],
     );
   }
 
@@ -1103,7 +1109,7 @@ class _LineField extends StatefulWidget {
     this.maxLength,
     this.autofillHints,
     this.textInputAction,
-    this.suffixText,
+    this.hintText,
     this.end,
     this.below,
   });
@@ -1123,7 +1129,7 @@ class _LineField extends StatefulWidget {
   final int? maxLength;
   final Iterable<String>? autofillHints;
   final TextInputAction? textInputAction;
-  final String? suffixText;
+  final String? hintText;
   final Widget? end;
   final Widget? below;
 
@@ -1196,11 +1202,13 @@ class _LineFieldState extends State<_LineField> {
       autofillHints: widget.autofillHints,
       textInputAction: widget.textInputAction,
       style: _fieldTextStyle,
-      decoration: const InputDecoration(
+      decoration: InputDecoration(
         border: InputBorder.none,
         isCollapsed: true,
-        contentPadding: EdgeInsets.symmetric(vertical: 12),
+        contentPadding: const EdgeInsets.symmetric(vertical: 12),
         counterText: '',
+        hintText: widget.hintText,
+        hintStyle: const TextStyle(color: AppColors.textMeta, fontSize: 16),
       ),
     );
 
@@ -1227,41 +1235,7 @@ class _LineFieldState extends State<_LineField> {
             children: [
               Icon(widget.icon, size: 20, color: iconColor),
               const SizedBox(width: 8),
-              if (widget.suffixText != null)
-                Expanded(
-                  child: Row(
-                    children: [
-                      Flexible(
-                        child: IntrinsicWidth(
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(minWidth: 4),
-                            child: field,
-                          ),
-                        ),
-                      ),
-                      GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        excludeFromSemantics: true,
-                        onTap: () => _focusNode.requestFocus(),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 12),
-                          child: Text(
-                            widget.suffixText!,
-                            key: const ValueKey('signup-handle-suffix'),
-                            style: const TextStyle(
-                              color: AppColors.textMeta,
-                              fontSize: 16,
-                            ),
-                            overflow: TextOverflow.fade,
-                            softWrap: false,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                )
-              else
-                Expanded(child: field),
+              Expanded(child: field),
               if (widget.end != null) ...[
                 const SizedBox(width: 8),
                 widget.end!,
@@ -1272,6 +1246,170 @@ class _LineFieldState extends State<_LineField> {
         if (widget.below != null) widget.below!,
       ],
     );
+  }
+}
+
+String _stripHandleSuffix(String value, String suffix) {
+  if (suffix.isEmpty) {
+    return value;
+  }
+  if (value.toLowerCase().endsWith(suffix.toLowerCase())) {
+    return value.substring(0, value.length - suffix.length);
+  }
+  return value;
+}
+
+/// Keeps the handle domain suffix appended to non-empty input so OS password
+/// managers read the full handle (`alice.coves.social`) as `newUsername`, while
+/// clamping cursor/selection to the editable local part.
+class _HandleSuffixFormatter extends TextInputFormatter {
+  const _HandleSuffixFormatter(this.suffix);
+
+  final String suffix;
+
+  @override
+  TextEditingValue formatEditUpdate(
+    TextEditingValue oldValue,
+    TextEditingValue newValue,
+  ) {
+    if (suffix.isEmpty) {
+      return newValue;
+    }
+    final newText = newValue.text;
+    if (newText.isEmpty) {
+      return TextEditingValue.empty;
+    }
+    final String local;
+    if (newText.toLowerCase().endsWith(suffix.toLowerCase())) {
+      local = newText.substring(0, newText.length - suffix.length);
+    } else if (oldValue.text.toLowerCase().endsWith(suffix.toLowerCase())) {
+      final oldLocal = oldValue.text.substring(
+        0,
+        oldValue.text.length - suffix.length,
+      );
+      if (newText.startsWith(oldLocal) && oldValue.text.startsWith(newText)) {
+        // Ignore deletions that landed inside the suffix itself.
+        local = oldLocal;
+      } else {
+        local = newText;
+      }
+    } else {
+      local = newText;
+    }
+
+    if (local.isEmpty) {
+      return TextEditingValue.empty;
+    }
+
+    final fullText = '$local$suffix';
+    final maxOffset = local.length;
+    final selection = newValue.selection;
+    final clampedSelection = selection.isValid
+        ? TextSelection(
+            baseOffset: selection.baseOffset.clamp(0, maxOffset),
+            extentOffset: selection.extentOffset.clamp(0, maxOffset),
+            affinity: selection.affinity,
+            isDirectional: selection.isDirectional,
+          )
+        : TextSelection.collapsed(offset: maxOffset);
+    final composing = newValue.composing;
+    final clampedComposing = composing.isValid
+        ? TextRange(
+            start: composing.start.clamp(0, maxOffset),
+            end: composing.end.clamp(0, maxOffset),
+          )
+        : TextRange.empty;
+
+    return TextEditingValue(
+      text: fullText,
+      selection: clampedSelection,
+      composing: clampedComposing,
+    );
+  }
+}
+
+/// Renders the trailing handle suffix in [AppColors.textMeta] and clamps
+/// cursor/selection before it so the user only edits the local username part.
+class _HandleEditingController extends TextEditingController {
+  _HandleEditingController({required this.suffix});
+
+  final String suffix;
+
+  @override
+  set value(TextEditingValue newValue) {
+    super.value = _clampSelection(newValue);
+  }
+
+  TextEditingValue _clampSelection(TextEditingValue value) {
+    if (suffix.isEmpty || !value.text.endsWith(suffix)) {
+      return value;
+    }
+    final maxOffset = value.text.length - suffix.length;
+    final selection = value.selection;
+    final clampedSelection = selection.isValid
+        ? TextSelection(
+            baseOffset: selection.baseOffset.clamp(0, maxOffset),
+            extentOffset: selection.extentOffset.clamp(0, maxOffset),
+            affinity: selection.affinity,
+            isDirectional: selection.isDirectional,
+          )
+        : selection;
+    final composing = value.composing;
+    final clampedComposing = composing.isValid
+        ? TextRange(
+            start: composing.start.clamp(0, maxOffset),
+            end: composing.end.clamp(0, maxOffset),
+          )
+        : composing;
+    return value.copyWith(
+      selection: clampedSelection,
+      composing: clampedComposing,
+    );
+  }
+
+  @override
+  TextSpan buildTextSpan({
+    required BuildContext context,
+    TextStyle? style,
+    required bool withComposing,
+  }) {
+    if (suffix.isEmpty || text.isEmpty || !text.endsWith(suffix)) {
+      return super.buildTextSpan(
+        context: context,
+        style: style,
+        withComposing: withComposing,
+      );
+    }
+    final localLength = text.length - suffix.length;
+    final localPart = text.substring(0, localLength);
+    final suffixStyle = (style ?? const TextStyle()).copyWith(
+      color: AppColors.textMeta,
+    );
+    final composing = value.composing;
+    final hasComposing =
+        withComposing &&
+        composing.isValid &&
+        !composing.isCollapsed &&
+        composing.end <= localLength;
+
+    final children = <InlineSpan>[];
+    if (hasComposing) {
+      final composingStyle = (style ?? const TextStyle()).copyWith(
+        decoration: TextDecoration.underline,
+      );
+      children.addAll([
+        TextSpan(text: localPart.substring(0, composing.start)),
+        TextSpan(
+          text: localPart.substring(composing.start, composing.end),
+          style: composingStyle,
+        ),
+        TextSpan(text: localPart.substring(composing.end)),
+      ]);
+    } else {
+      children.add(TextSpan(text: localPart));
+    }
+    children.add(TextSpan(text: suffix, style: suffixStyle));
+    return TextSpan(style: style, children: children);
   }
 }
 
