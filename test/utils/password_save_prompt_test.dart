@@ -85,4 +85,22 @@ void main() {
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await tester.pump();
   });
+
+  testWidgets('an app already in the background waits until it is resumed', (
+    tester,
+  ) async {
+    _recordTextInputCalls(tester);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    var completed = false;
+    unawaited(savePasswordAndWait().then((_) => completed = true));
+
+    await tester.pump(passwordSavePromptAppearWithin * 4);
+    expect(completed, isFalse);
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    expect(completed, isTrue);
+  });
 }
