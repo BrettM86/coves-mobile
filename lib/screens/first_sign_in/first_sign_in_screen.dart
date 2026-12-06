@@ -63,6 +63,11 @@ class _FirstSignInScreenState extends State<FirstSignInScreen> {
 
   final _displayNameController = TextEditingController();
   final _bioController = TextEditingController();
+
+  /// The name and bio the editors started from: the saved profile, else what
+  /// was imported from Bluesky. Set when the profile step first opens.
+  String? _startingDisplayName;
+  String? _startingBio;
   final _displayNameFocus = FocusNode();
   final _bioFocus = FocusNode();
 
@@ -114,9 +119,15 @@ class _FirstSignInScreenState extends State<FirstSignInScreen> {
 
   bool get _busy => _saving || _finishing;
 
+  bool get _displayNameChanged =>
+      _displayNameController.text.trim() != (_startingDisplayName ?? '').trim();
+
+  bool get _bioChanged =>
+      _bioController.text.trim() != (_startingBio ?? '').trim();
+
   bool get _hasEdits =>
-      _displayNameController.text.trim().isNotEmpty ||
-      _bioController.text.trim().isNotEmpty ||
+      _displayNameChanged ||
+      _bioChanged ||
       _avatarBytes != null ||
       _bannerBytes != null;
 
@@ -136,9 +147,18 @@ class _FirstSignInScreenState extends State<FirstSignInScreen> {
   }
 
   void _showProfileStep() {
-    if (mounted) {
-      setState(() => _step = _FirstSignInStep.profile);
+    if (!mounted) {
+      return;
     }
+    if (_startingDisplayName == null) {
+      final cached = context.read<ProfileCache>().get(widget.flow.did);
+      final imported = widget.imported;
+      _startingDisplayName = cached?.displayName ?? imported?.displayName ?? '';
+      _startingBio = cached?.bio ?? imported?.bio ?? '';
+      _displayNameController.text = _startingDisplayName!;
+      _bioController.text = _startingBio!;
+    }
+    setState(() => _step = _FirstSignInStep.profile);
   }
 
   void _pickSlot(ProfileCardField field) {
@@ -187,14 +207,18 @@ class _FirstSignInScreenState extends State<FirstSignInScreen> {
     if (_busy) {
       return;
     }
-    final displayName = _displayNameController.text.trim();
-    final bio = _bioController.text.trim();
+    // Only changed fields are sent; an emptied field is sent as empty so it
+    // clears the saved or imported value.
+    final displayName = _displayNameChanged
+        ? _displayNameController.text.trim()
+        : null;
+    final bio = _bioChanged ? _bioController.text.trim() : null;
     final avatarBytes = _avatarBytes;
     final avatarMimeType = _avatarMimeType;
     final bannerBytes = _bannerBytes;
     final bannerMimeType = _bannerMimeType;
-    if (displayName.isEmpty &&
-        bio.isEmpty &&
+    if (displayName == null &&
+        bio == null &&
         avatarBytes == null &&
         bannerBytes == null) {
       await _finish();
@@ -208,8 +232,8 @@ class _FirstSignInScreenState extends State<FirstSignInScreen> {
     });
     try {
       await _apiService.updateProfile(
-        displayName: displayName.isEmpty ? null : displayName,
-        bio: bio.isEmpty ? null : bio,
+        displayName: displayName,
+        bio: bio,
         avatarBytes: avatarBytes,
         avatarMimeType: avatarMimeType,
         bannerBytes: bannerBytes,
@@ -492,12 +516,12 @@ class _FirstSignInScreenState extends State<FirstSignInScreen> {
           avatarBytes: _avatarBytes,
           bannerUrl: cached?.banner ?? imported?.bannerUrl,
           bannerBytes: _bannerBytes,
+          // The editors start from the current values, so they are the
+          // preview; an emptied field shows as empty.
           displayName: typedName.isNotEmpty
               ? _displayNameController.text
-              : (cached?.displayName ?? imported?.displayName),
-          bio: typedBio.isNotEmpty
-              ? _bioController.text
-              : (cached?.bio ?? imported?.bio),
+              : null,
+          bio: typedBio.isNotEmpty ? _bioController.text : null,
           activeField: _activeField,
           onPick: _pickSlot,
         ),

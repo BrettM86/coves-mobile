@@ -16,6 +16,7 @@ import 'dart:io';
 import 'package:coves_flutter/constants/app_theme.dart';
 import 'package:coves_flutter/models/user_profile.dart';
 import 'package:coves_flutter/providers/auth_provider.dart';
+import 'package:coves_flutter/providers/bluesky_profile_import_offer_provider.dart';
 import 'package:coves_flutter/providers/first_sign_in_provider.dart';
 import 'package:coves_flutter/screens/first_sign_in/first_sign_in_screen.dart';
 import 'package:coves_flutter/services/api_exceptions.dart';
@@ -92,7 +93,11 @@ class FlowHost {
   );
   late final ProfileCache cache;
 
-  Future<void> mount(WidgetTester tester, FirstSignInFlowRequest flow) async {
+  Future<void> mount(
+    WidgetTester tester,
+    FirstSignInFlowRequest flow, {
+    ImportedBlueskyProfilePreview? imported,
+  }) async {
     tester.view.physicalSize = const Size(540, 960);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -115,7 +120,7 @@ class FlowHost {
       Navigator.of(tester.element(hostPage)).push(
         MaterialPageRoute<void>(
           fullscreenDialog: true,
-          builder: (_) => FirstSignInScreen(flow: flow),
+          builder: (_) => FirstSignInScreen(flow: flow, imported: imported),
         ),
       ),
     );
@@ -298,6 +303,69 @@ void main() {
         ),
         findsOneWidget,
       );
+    } finally {
+      await host.dispose(tester);
+    }
+  });
+
+  testWidgets('Customize starts the name and bio from the current profile: '
+      'the saved value over the imported one', (tester) async {
+    try {
+      host.cache.put(
+        UserProfile(
+          did: aliceDid,
+          handle: 'alice.test',
+          displayName: 'Saved name',
+        ),
+      );
+      await host.mount(
+        tester,
+        withoutEmailStep,
+        imported: const ImportedBlueskyProfilePreview(
+          displayName: 'Imported name',
+          bio: 'Imported bio',
+        ),
+      );
+      await tapKey(tester, 'first-sign-in-customize');
+
+      await tapKey(tester, 'profile-card-display-name');
+      expect(
+        fieldText(tester, byKeyName('first-sign-in-display-name')),
+        'Saved name',
+      );
+      await tapKey(tester, 'profile-card-bio');
+      expect(fieldText(tester, byKeyName('first-sign-in-bio')), 'Imported bio');
+      expect(find.text('Do this later'), findsOneWidget);
+
+      await tapKey(tester, 'first-sign-in-save');
+      host
+        ..expectNoProfileUpdate()
+        ..expectFinished();
+    } finally {
+      await host.dispose(tester);
+    }
+  });
+
+  testWidgets('clearing the current bio saves it as empty and leaves the '
+      'unchanged name alone', (tester) async {
+    try {
+      await host.mount(
+        tester,
+        withoutEmailStep,
+        imported: const ImportedBlueskyProfilePreview(
+          displayName: 'Imported name',
+          bio: 'Imported bio',
+        ),
+      );
+      await tapKey(tester, 'first-sign-in-customize');
+      await tapKey(tester, 'profile-card-bio');
+      await tester.enterText(byKeyName('first-sign-in-bio'), '');
+      await tester.pump();
+      expect(find.text('Imported bio'), findsNothing);
+
+      await tapKey(tester, 'first-sign-in-save');
+      verify(host.api.updateProfile(bio: '')).called(1);
+      host.expectFinished();
     } finally {
       await host.dispose(tester);
     }
