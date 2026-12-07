@@ -1,6 +1,7 @@
 import '../utils/moderation_copy.dart';
 import '../utils/notification_timestamp.dart';
 import '../utils/removal_copy.dart';
+import 'moderation.dart';
 import 'post.dart';
 
 enum NotificationReason {
@@ -65,6 +66,7 @@ class NotificationReference {
     this.excerpt,
     this.createdAt,
     this.labels,
+    this.moderation,
     this.thumbnail,
     this.thumbnailAlt,
     this.community,
@@ -98,6 +100,7 @@ class NotificationReference {
       labels: json['labels'] is Map<String, dynamic>
           ? json['labels'] as Map<String, dynamic>
           : null,
+      moderation: ModerationView.tryParse(json['moderation']),
       thumbnail: json['thumbnail'] is String
           ? json['thumbnail'] as String
           : null,
@@ -186,15 +189,22 @@ class NotificationReference {
   final String? excerpt;
   final String? createdAt;
   final Map<String, dynamic>? labels;
+
+  /// Active moderator and instance content labels; null when none.
+  final ModerationView? moderation;
   final String? thumbnail;
   final String? thumbnailAlt;
   final CommunityRef? community;
   final NotificationActor? author;
   final PostStats? stats;
 
-  /// Whether the author self-labelled this reference NSFW. Malformed labels
-  /// read as not sensitive, as they do on posts.
-  bool get isSensitive => parseSelfLabels(labels).contains('nsfw');
+  /// Whether the author self-labelled this reference NSFW or a moderator
+  /// applied an nsfw content label. Malformed labels read as not sensitive,
+  /// as they do on posts.
+  bool get isSensitive =>
+      parseSelfLabels(labels).contains('nsfw') ||
+      (moderation?.contentLabels.any((label) => label.value == 'nsfw') ??
+          false);
 
   String? get placeholderCopy => switch (status) {
     null => null,
