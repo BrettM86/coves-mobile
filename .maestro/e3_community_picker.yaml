@@ -34,8 +34,10 @@ appId: social.coves.dev
     timeout: 10000
 - takeScreenshot: build/maestro/e3_no_results
 - eraseText
+# The browse list is back. Which communities are on screen depends on the
+# dev data, so check the no-match text is gone rather than naming one.
 - extendedWaitUntil:
-    visible: "Science[\\s\\S]*"
+    notVisible: "No communities match your search"
     timeout: 10000
 # --- cancel: nothing selected afterwards ---
 - tapOn: "Close"

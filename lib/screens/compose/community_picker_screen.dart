@@ -1,12 +1,15 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:sentry_flutter/sentry_flutter.dart';
 
 import '../../constants/app_colors.dart';
 import '../../models/community.dart';
 import '../../services/api_exceptions.dart';
 import '../../services/coves_api_service.dart';
+import '../../utils/community_search_utils.dart';
 import '../../utils/display_utils.dart';
 import '../../utils/error_messages.dart';
 import '../../widgets/community_avatar.dart';
@@ -16,8 +19,11 @@ import '../../widgets/community_avatar.dart';
 /// Full-screen interface for selecting a community when creating a post.
 ///
 /// Features:
-/// - Search bar with 300ms debounce for client-side filtering
-/// - Scroll pagination - loads more communities when near bottom
+/// - Search bar with 300ms debounce that searches every community on the
+///   server; if that request fails it filters the loaded communities instead
+///   and offers Try again
+/// - Scroll pagination - loads more communities when near bottom (not while
+///   a search is showing)
 /// - Loading, error, and empty states
 /// - Returns selected community on tap via Navigator.pop
 ///
@@ -50,6 +56,22 @@ class _CommunityPickerScreenState extends State<CommunityPickerScreen> {
   String? _cursor;
   bool _hasMore = true;
   Timer? _searchDebounce;
+
+  /// Normalized query whose results are showing; empty when not searching.
+  String _searchQuery = '';
+  bool _isSearching = false;
+
+  /// True when the last search request failed and [_filteredCommunities] were
+  /// filtered from the loaded communities instead.
+  bool _isUsingPartialData = false;
+
+  /// Bumped whenever the field's query changes, so a slow response for an
+  /// older query never replaces the results for what the field says now.
+  int _searchGeneration = 0;
+
+  /// The query the current [_searchGeneration] is searching for, or null
+  /// once the field has moved away from it.
+  String? _liveQuery;
   // Shared app-wide API client (owned by main.dart) — do not dispose here
   late final CovesApiService _apiService;
 
@@ -72,45 +94,87 @@ class _CommunityPickerScreenState extends State<CommunityPickerScreen> {
     super.dispose();
   }
 
-  void _onSearchChanged() {
-    // Cancel previous debounce timer
-    _searchDebounce?.cancel();
+  String get _normalizedSearchText =>
+      _searchController.text.trim().toLowerCase();
 
-    // Start new debounce timer (300ms)
-    _searchDebounce = Timer(
-      const Duration(milliseconds: 300),
-      _filterCommunities,
-    );
+  void _onSearchChanged() {
+    // Invalidate an in-flight search as soon as the text changes, not when
+    // the debounce fires. Cursor and selection moves leave the query alone.
+    if (_normalizedSearchText != _liveQuery) {
+      _searchGeneration++;
+      _liveQuery = null;
+    }
+    _searchDebounce?.cancel();
+    _searchDebounce = Timer(const Duration(milliseconds: 300), () {
+      if (!mounted) {
+        return;
+      }
+      final query = _normalizedSearchText;
+      if (query.isEmpty) {
+        _clearSearch();
+      } else if (query != _liveQuery) {
+        _runSearch(query);
+      }
+    });
   }
 
-  void _filterCommunities() {
-    final query = _searchController.text.trim().toLowerCase();
-
-    if (query.isEmpty) {
-      setState(() {
-        _filteredCommunities = _communities;
-      });
-      return;
-    }
-
+  void _clearSearch() {
+    _searchGeneration++;
+    _liveQuery = null;
     setState(() {
-      _filteredCommunities = _communities.where((community) {
-        final name = community.name.toLowerCase();
-        final displayName = community.displayName?.toLowerCase() ?? '';
-        final description = community.description?.toLowerCase() ?? '';
-
-        return name.contains(query) ||
-            displayName.contains(query) ||
-            description.contains(query);
-      }).toList();
+      _searchQuery = '';
+      _filteredCommunities = _communities;
+      _isSearching = false;
+      _isUsingPartialData = false;
     });
+  }
+
+  Future<void> _runSearch(String query) async {
+    final generation = ++_searchGeneration;
+    _liveQuery = query;
+    setState(() {
+      _isSearching = true;
+      _searchQuery = query;
+    });
+
+    try {
+      final response = await _apiService.searchCommunities(query: query);
+      if (!mounted || generation != _searchGeneration) {
+        return;
+      }
+      setState(() {
+        _filteredCommunities = response.communities;
+        _isSearching = false;
+        _isUsingPartialData = false;
+      });
+    } on Exception catch (e, stackTrace) {
+      if (kDebugMode) {
+        debugPrint('Community search failed: $e');
+      }
+      // ApiException is an expected network or server failure and is shown
+      // to the user; only the unexpected goes to Sentry.
+      if (e is! ApiException) {
+        await Sentry.captureException(e, stackTrace: stackTrace);
+      }
+      if (!mounted || generation != _searchGeneration) {
+        return;
+      }
+      setState(() {
+        _filteredCommunities = CommunitySearchUtils.filterByQuery(
+          _communities,
+          query,
+        );
+        _isSearching = false;
+        _isUsingPartialData = true;
+      });
+    }
   }
 
   void _onScroll() {
     // Load more when near bottom (80% scrolled)
     if (_scrollController.position.pixels >=
         _scrollController.position.maxScrollExtent * 0.8) {
-      if (!_isLoadingMore && _hasMore && !_isLoading) {
+      if (!_isLoadingMore && _hasMore && !_isLoading && _searchQuery.isEmpty) {
         _loadMoreCommunities();
       }
     }
@@ -132,7 +196,16 @@ class _CommunityPickerScreenState extends State<CommunityPickerScreen> {
       if (mounted) {
         setState(() {
           _communities = response.communities;
-          _filteredCommunities = response.communities;
+          // A search showing server results keeps them; a fallback search
+          // re-filters against the newly loaded communities.
+          if (_searchQuery.isEmpty) {
+            _filteredCommunities = response.communities;
+          } else if (_isUsingPartialData) {
+            _filteredCommunities = CommunitySearchUtils.filterByQuery(
+              _communities,
+              _searchQuery,
+            );
+          }
           _cursor = response.cursor;
           _hasMore = response.cursor != null && response.cursor!.isNotEmpty;
           _isLoading = false;
@@ -166,9 +239,14 @@ class _CommunityPickerScreenState extends State<CommunityPickerScreen> {
           _cursor = response.cursor;
           _hasMore = response.cursor != null && response.cursor!.isNotEmpty;
           _isLoadingMore = false;
-
-          // Re-apply search filter if active
-          _filterCommunities();
+          if (_searchQuery.isEmpty) {
+            _filteredCommunities = _communities;
+          } else if (_isUsingPartialData) {
+            _filteredCommunities = CommunitySearchUtils.filterByQuery(
+              _communities,
+              _searchQuery,
+            );
+          }
         });
       }
     } on ApiException catch (e) {
@@ -256,15 +334,19 @@ class _CommunityPickerScreenState extends State<CommunityPickerScreen> {
   }
 
   Widget _buildBody() {
-    // Loading state (initial load)
-    if (_isLoading) {
+    // A search shows its own state; the browse list's loading and error
+    // states apply only when no search is active.
+    final isSearchActive = _searchQuery.isNotEmpty;
+
+    // Loading state (initial load or a search in flight)
+    if (_isSearching || (!isSearchActive && _isLoading)) {
       return const Center(
         child: CircularProgressIndicator(color: AppColors.primary),
       );
     }
 
     // Error state
-    if (_error != null) {
+    if (!isSearchActive && _error != null) {
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
@@ -307,6 +389,44 @@ class _CommunityPickerScreenState extends State<CommunityPickerScreen> {
       );
     }
 
+    if (_isUsingPartialData) {
+      // The fallback only filtered the loaded communities, so say so.
+      return Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Row(
+              children: [
+                const Expanded(
+                  child: Text(
+                    "Couldn't search all communities. "
+                    'Results may be incomplete.',
+                    style: TextStyle(
+                      color: AppColors.textSecondary,
+                      fontSize: 13,
+                    ),
+                  ),
+                ),
+                TextButton(
+                  onPressed: () => _runSearch(_searchQuery),
+                  child: const Text('Try again'),
+                ),
+              ],
+            ),
+          ),
+          // With no loaded match the notice alone is the answer: the search
+          // was incomplete, not empty.
+          if (_filteredCommunities.isNotEmpty)
+            Expanded(child: _buildCommunityList())
+          else
+            const Spacer(),
+        ],
+      );
+    }
+    return _buildCommunityList();
+  }
+
+  Widget _buildCommunityList() {
     // Empty state
     if (_filteredCommunities.isEmpty) {
       return Center(
@@ -337,10 +457,11 @@ class _CommunityPickerScreenState extends State<CommunityPickerScreen> {
       );
     }
 
-    // Community list
+    // Community list; the pagination spinner belongs to the browse list only.
+    final showsLoadMoreSpinner = _isLoadingMore && _searchQuery.isEmpty;
     return ListView.builder(
       controller: _scrollController,
-      itemCount: _filteredCommunities.length + (_isLoadingMore ? 1 : 0),
+      itemCount: _filteredCommunities.length + (showsLoadMoreSpinner ? 1 : 0),
       itemBuilder: (context, index) {
         // Loading indicator at bottom
         if (index == _filteredCommunities.length) {
