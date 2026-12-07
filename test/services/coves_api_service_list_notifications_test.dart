@@ -93,7 +93,7 @@ void main() {
       expect(page.notifications, hasLength(1));
       expect(page.notifications.single.reason, NotificationReason.postReply);
       expect(
-        page.notifications.single.rootPost.uri,
+        page.notifications.single.rootPost!.uri,
         'at://did:plc:alice/social.coves.community.postv2/3kpost',
       );
       expect(page.cursor, 'next-page');

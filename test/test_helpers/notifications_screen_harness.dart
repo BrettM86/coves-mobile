@@ -35,6 +35,14 @@ class NotificationsScreenHarness {
           builder: (_, _) => const Scaffold(body: Text('Post destination')),
         ),
         GoRoute(
+          path: '/community/:identifier',
+          builder: (_, state) => Scaffold(
+            body: Text(
+              'Community destination ${state.pathParameters['identifier']}',
+            ),
+          ),
+        ),
+        GoRoute(
           path: '/login',
           builder: (_, _) => const Scaffold(body: Text('Login destination')),
         ),

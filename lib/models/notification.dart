@@ -16,7 +16,23 @@ enum NotificationReason {
   /// A moderator resolved the viewer's appeal of an NSFW label; see
   /// [NotificationView.appealOutcome].
   appealResolved,
+
+  /// The viewer was banned from a community.
+  communityBanned,
+
+  /// The viewer's community ban was lifted.
+  communityUnbanned,
+
+  /// A moderator or admin removed the viewer's post or comment.
+  contentRemoved,
+
+  /// A moderator or admin lifted the removal of the viewer's post or comment.
+  contentRestored,
 }
+
+/// Who removed or restored the viewer's content: the community's moderators
+/// or the instance's admins.
+enum NotificationRemovalScope { community, instance }
 
 /// How a moderator resolved the viewer's appeal of an NSFW label.
 enum NotificationAppealOutcome { granted, denied }
@@ -237,14 +253,34 @@ class NotificationView {
     required this.reason,
     required this.sortAt,
     required this.isRead,
-    required this.rootPost,
+    this.rootPost,
     this.subject,
     this.record,
     this.author,
     this.upvoteCount,
     this.recentUpvoters = const [],
     this.appealOutcome,
+    this.community,
+    this.banReason,
+    this.banExpiresAt,
+    this.removalScope,
+    this.removalCode,
+    this.removalReason,
   });
+
+  /// Whether [reason] is a moderation outcome on the viewer's account or
+  /// content: a label, an appeal, a ban or a removal.
+  bool get isModerationNotification =>
+      isLabelNotification ||
+      isBanNotification ||
+      reason == NotificationReason.contentRemoved ||
+      reason == NotificationReason.contentRestored;
+
+  /// Whether [reason] is a community ban or unban, so the row has a
+  /// [community] and no [subject].
+  bool get isBanNotification =>
+      reason == NotificationReason.communityBanned ||
+      reason == NotificationReason.communityUnbanned;
 
   /// Whether [reason] is about a label on the viewer's own content, so the
   /// row has a [subject] and no [author] or [record].
@@ -261,6 +297,11 @@ class NotificationView {
     // so the time keeps each of those rows distinct.
     NotificationReason.contentLabeled || NotificationReason.appealResolved =>
       '${reason.name}|${subject!.uri}|$sortAt',
+    NotificationReason.communityBanned ||
+    NotificationReason.communityUnbanned =>
+      '${reason.name}|${community!.did}|$sortAt',
+    NotificationReason.contentRemoved || NotificationReason.contentRestored =>
+      '${reason.name}|${subject!.uri}|$sortAt',
   };
 
   /// This notification with [isRead] replaced and every other field kept.
@@ -275,6 +316,12 @@ class NotificationView {
     upvoteCount: upvoteCount,
     recentUpvoters: recentUpvoters,
     appealOutcome: appealOutcome,
+    community: community,
+    banReason: banReason,
+    banExpiresAt: banExpiresAt,
+    removalScope: removalScope,
+    removalCode: removalCode,
+    removalReason: removalReason,
   );
 
   static NotificationView? tryFromJson(Map<String, dynamic> json) {
@@ -285,6 +332,10 @@ class NotificationView {
       'upvote' => NotificationReason.upvote,
       'contentLabeled' => NotificationReason.contentLabeled,
       'appealResolved' => NotificationReason.appealResolved,
+      'communityBanned' => NotificationReason.communityBanned,
+      'communityUnbanned' => NotificationReason.communityUnbanned,
+      'contentRemoved' => NotificationReason.contentRemoved,
+      'contentRestored' => NotificationReason.contentRestored,
       _ => null,
     };
     if (reason == null ||
@@ -307,6 +358,16 @@ class NotificationView {
         case NotificationReason.contentLabeled ||
             NotificationReason.appealResolved) {
       return _labelNotification(json, reason, subject, reference);
+    }
+    if (reason
+        case NotificationReason.communityBanned ||
+            NotificationReason.communityUnbanned) {
+      return _banNotification(json, reason);
+    }
+    if (reason
+        case NotificationReason.contentRemoved ||
+            NotificationReason.contentRestored) {
+      return _removalNotification(json, reason, subject, reference);
     }
 
     final rootPost = reference(json['rootPost']);
@@ -383,13 +444,104 @@ class NotificationView {
     );
   }
 
+  /// A communityBanned or communityUnbanned row: a community and, for a ban,
+  /// its optional reason and expiry. Null when the community is invalid, or
+  /// a ban's banExpiresAt is present but not a timestamp. An unban carries
+  /// no reason or expiry, so those fields are not read for it.
+  static NotificationView? _banNotification(
+    Map<String, dynamic> json,
+    NotificationReason reason,
+  ) {
+    final community = _community(json['community']);
+    final isBan = reason == NotificationReason.communityBanned;
+    final banExpiresAt = isBan ? json['banExpiresAt'] : null;
+    if (community == null ||
+        (banExpiresAt != null &&
+            (banExpiresAt is! String ||
+                !isNotificationTimestamp(banExpiresAt)))) {
+      return null;
+    }
+    return NotificationView(
+      reason: reason,
+      sortAt: json['sortAt'] as String,
+      isRead: json['isRead'] as bool,
+      community: community,
+      banReason: isBan ? _text(json['banReason']) : null,
+      banExpiresAt: banExpiresAt as String?,
+    );
+  }
+
+  /// A contentRemoved or contentRestored row: a [subject] post or comment,
+  /// the root post of a comment (a post is its own), the community and the
+  /// removal details. Null when the subject, a comment's root post, the
+  /// community or a known removalScope is missing.
+  static NotificationView? _removalNotification(
+    Map<String, dynamic> json,
+    NotificationReason reason,
+    NotificationReference? subject,
+    NotificationReference? Function(Object?) reference,
+  ) {
+    if (subject == null) {
+      return null;
+    }
+    final rootPost = switch (moderationSubjectUriKind(subject.uri)) {
+      ModerationSubjectKind.post => subject,
+      ModerationSubjectKind.comment => reference(json['rootPost']),
+      ModerationSubjectKind.item || ModerationSubjectKind.hidden => null,
+    };
+    final community = _community(json['community']);
+    final removalScope = switch (json['removalScope']) {
+      'community' => NotificationRemovalScope.community,
+      'instance' => NotificationRemovalScope.instance,
+      _ => null,
+    };
+    if (rootPost == null || community == null || removalScope == null) {
+      return null;
+    }
+    return NotificationView(
+      reason: reason,
+      sortAt: json['sortAt'] as String,
+      isRead: json['isRead'] as bool,
+      rootPost: rootPost,
+      subject: subject,
+      community: community,
+      removalScope: removalScope,
+      removalCode: _text(json['removalCode']),
+      removalReason: _text(json['removalReason']),
+    );
+  }
+
+  /// A ban or removal row's community; null without a valid DID and a
+  /// non-blank name.
+  static CommunityRef? _community(Object? value) {
+    if (value is! Map<String, dynamic>) {
+      return null;
+    }
+    final did = value['did'];
+    final name = value['name'];
+    if (did is! String ||
+        !NotificationReference._didPattern.hasMatch(did) ||
+        name is! String ||
+        name.trim().isEmpty) {
+      return null;
+    }
+    return CommunityRef(
+      did: did,
+      name: name,
+      origin: _text(value['origin']),
+      handle: _text(value['handle']),
+    );
+  }
+
+  static String? _text(Object? value) => value is String ? value : null;
+
   final NotificationReason reason;
   final String sortAt;
   final bool isRead;
 
-  /// The post the notification's thread hangs from. For a label row on a
-  /// post this is the labelled post itself.
-  final NotificationReference rootPost;
+  /// The post the notification's thread hangs from. For a label, removal or
+  /// restore row on a post this is the post itself; null on a ban row.
+  final NotificationReference? rootPost;
   final NotificationReference? subject;
   final NotificationReference? record;
   final NotificationActor? author;
@@ -398,6 +550,24 @@ class NotificationView {
 
   /// The outcome of an appealResolved notification; null for other reasons.
   final NotificationAppealOutcome? appealOutcome;
+
+  /// The community a ban or removal row is about.
+  final CommunityRef? community;
+
+  /// The moderator's free-text ban reason.
+  final String? banReason;
+
+  /// When a ban ends, as an RFC 3339 timestamp; null for a permanent ban.
+  final String? banExpiresAt;
+
+  /// Who removed or restored the content of a removal row.
+  final NotificationRemovalScope? removalScope;
+
+  /// The removal's reason code: a community code or a lexicon token.
+  final String? removalCode;
+
+  /// The removal's free-text reason, or a lexicon token at instance scope.
+  final String? removalReason;
 }
 
 class NotificationPage {

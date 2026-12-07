@@ -66,7 +66,7 @@ class NotificationUpvoteRow extends StatelessWidget {
     final sentence = parts.map((part) => part.text).join();
     // The last part is " liked your post/comment"; the rest name the voters.
     final names = parts.take(parts.length - 1).map((part) => part.text).join();
-    final rootPost = notification.rootPost;
+    final rootPost = notification.rootPost!;
     final subject = notification.subject;
     final isCommentUpvote =
         subject != null &&

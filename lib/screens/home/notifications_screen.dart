@@ -18,7 +18,7 @@ import '../../widgets/icons/app_icons.dart';
 import '../../widgets/icons/lucide_icon_painter.dart';
 import '../../widgets/icons/lucide_paths.dart';
 import '../../widgets/loading_error_states.dart';
-import '../../widgets/notifications/notification_label_row.dart';
+import '../../widgets/notifications/notification_moderation_row.dart';
 import '../../widgets/notifications/notification_reply_card.dart';
 import '../../widgets/notifications/notification_upvote_row.dart';
 import '../../widgets/paginated_sliver_list.dart';
@@ -330,11 +330,13 @@ class _NotificationsScreenState extends State<NotificationsScreen>
                     ),
                   ),
             itemBuilder: (context, notification, index) =>
-                notification.isLabelNotification
-                ? NotificationLabelRow(
+                notification.isModerationNotification
+                ? NotificationModerationRow(
                     notification: notification,
                     // A deleted or removed subject has nothing to open.
-                    onTap: notification.subject?.status == null
+                    onTap:
+                        notification.isBanNotification ||
+                            notification.subject?.status == null
                         ? () => context.push(notificationRoute(notification))
                         : null,
                     sensitiveContentRevealed: _revealedIdentities.contains(

@@ -62,3 +62,57 @@ const commentSubjectRootPost = <String, dynamic>{
   'uri': postUri,
   'cid': 'bafyroot',
 };
+
+/// The community a ban or removal fixture is about, as the backend sends it:
+/// did, handle and name, no origin.
+const gardeningCommunity = <String, dynamic>{
+  'did': 'did:plc:gardening',
+  'handle': 'c-gardening.coves.social',
+  'name': 'gardening',
+};
+
+/// A communityBanned or communityUnbanned notification as delivered by
+/// listNotifications: a community and optional ban details; never a subject,
+/// root post, record or author. A null argument leaves its key out.
+Map<String, dynamic> banNotificationWire({
+  String reason = 'communityBanned',
+  Object? community = gardeningCommunity,
+  Object? banReason,
+  Object? banExpiresAt,
+  Object? moderator,
+  String sortAt = '2026-12-01T12:00:00.000Z',
+}) => {
+  'reason': reason,
+  'sortAt': sortAt,
+  'isRead': false,
+  'community': ?community,
+  'banReason': ?banReason,
+  'banExpiresAt': ?banExpiresAt,
+  'moderator': ?moderator,
+};
+
+/// A contentRemoved or contentRestored notification as delivered by
+/// listNotifications: a subject, its root post only for a comment subject,
+/// the community and the removal details. A null argument leaves its key out.
+Map<String, dynamic> removalNotificationWire({
+  String reason = 'contentRemoved',
+  Object? subject = postSubject,
+  Object? rootPost,
+  Object? community = gardeningCommunity,
+  Object? removalScope = 'community',
+  Object? removalCode,
+  Object? removalReason,
+  Object? moderator,
+  String sortAt = '2026-12-01T12:00:00.000Z',
+}) => {
+  'reason': reason,
+  'sortAt': sortAt,
+  'isRead': false,
+  'subject': ?subject,
+  'rootPost': ?rootPost,
+  'community': ?community,
+  'removalScope': ?removalScope,
+  'removalCode': ?removalCode,
+  'removalReason': ?removalReason,
+  'moderator': ?moderator,
+};

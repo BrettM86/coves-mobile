@@ -190,4 +190,20 @@ void main() {
       });
     }
   });
+
+  group('B4 ban notification routes', () {
+    for (final reason in ['communityBanned', 'communityUnbanned']) {
+      test('$reason opens its community by encoded did', () {
+        final notification = NotificationView.tryFromJson(
+          banNotificationWire(reason: reason),
+        );
+        expect(notification, isNotNull, reason: 'wire fixture must parse');
+
+        expect(
+          notificationRoute(notification!),
+          '/community/did%3Aplc%3Agardening',
+        );
+      });
+    }
+  });
 }

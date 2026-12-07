@@ -1,10 +1,9 @@
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:coves_flutter/models/notification.dart';
-import 'package:coves_flutter/widgets/sensitive_content.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../test_helpers/notifications_screen_harness.dart';
+import '../test_helpers/unblurred_thumbnail_count.dart';
 import '../test_helpers/upvote_notification_fixture.dart';
 
 const _preview = 'Labeled subject preview';
@@ -28,27 +27,6 @@ Future<void> _pumpFrames(WidgetTester tester) async {
 }
 
 Finder get _banner => find.byKey(const Key('sensitive-content-banner'));
-
-/// Images of the subject thumbnail drawn outside a sensitive placeholder.
-int _unblurredThumbnails() {
-  bool isThumbnail(Widget widget) =>
-      (widget is CachedNetworkImage && widget.imageUrl == _thumbnail) ||
-      (widget is Image &&
-          ((widget.image is NetworkImage &&
-                  (widget.image as NetworkImage).url == _thumbnail) ||
-              (widget.image is CachedNetworkImageProvider &&
-                  (widget.image as CachedNetworkImageProvider).url ==
-                      _thumbnail)));
-  final all = find.byWidgetPredicate(isThumbnail).evaluate().length;
-  final inPlaceholder = find
-      .descendant(
-        of: find.byType(SensitiveImagePlaceholder),
-        matching: find.byWidgetPredicate(isThumbnail),
-      )
-      .evaluate()
-      .length;
-  return all - inPlaceholder;
-}
 
 Future<void> _withRows(
   WidgetTester tester,
@@ -168,7 +146,7 @@ void main() {
           return;
         }
         expect(find.text(_preview), findsNothing, reason: row.name);
-        expect(_unblurredThumbnails(), 0, reason: row.name);
+        expect(unblurredThumbnailCount(_thumbnail), 0, reason: row.name);
         expect(_banner, findsOneWidget, reason: row.name);
 
         await tester.tap(_banner);

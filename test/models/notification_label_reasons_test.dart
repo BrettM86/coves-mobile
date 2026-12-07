@@ -78,7 +78,7 @@ void main() {
         expect(row.record, isNull);
         expect(row.appealOutcome, outcome);
         if (rootPostUri != null) {
-          expect(row.rootPost.uri, rootPostUri);
+          expect(row.rootPost!.uri, rootPostUri);
         }
       });
     }

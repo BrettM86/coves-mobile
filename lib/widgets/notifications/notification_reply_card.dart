@@ -65,7 +65,7 @@ class NotificationReplyCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final rootPost = notification.rootPost;
+    final rootPost = notification.rootPost!;
     final subject = notification.subject;
     final record = notification.record;
     final author = notification.author;
@@ -77,7 +77,11 @@ class NotificationReplyCard extends StatelessWidget {
             NotificationReason.mention => 'Mentioned you',
             NotificationReason.upvote ||
             NotificationReason.contentLabeled ||
-            NotificationReason.appealResolved => null,
+            NotificationReason.appealResolved ||
+            NotificationReason.communityBanned ||
+            NotificationReason.communityUnbanned ||
+            NotificationReason.contentRemoved ||
+            NotificationReason.contentRestored => null,
           }
         : null;
     final community = rootIsLive ? rootPost.community : null;

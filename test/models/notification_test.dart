@@ -239,22 +239,22 @@ void main() {
         expect(row.reason, reason);
         expect(row.sortAt, sortAt);
         expect(row.isRead, isRead);
-        expect(row.rootPost.uri, rootUri);
-        expect(row.rootPost.cid, 'bafy-root');
-        expect(row.rootPost.title, 'Root title');
-        expect(row.rootPost.labels, {
+        expect(row.rootPost!.uri, rootUri);
+        expect(row.rootPost!.cid, 'bafy-root');
+        expect(row.rootPost!.title, 'Root title');
+        expect(row.rootPost!.labels, {
           'values': [
             {'val': 'nsfw'},
           ],
         });
-        expect(row.rootPost.thumbnail, 'https://cdn.example/root.jpg');
-        expect(row.rootPost.thumbnailAlt, 'Root image');
-        expect(row.rootPost.community?.did, 'did:plc:community');
-        expect(row.rootPost.community?.name, 'Coves');
-        expect(row.rootPost.community?.origin, 'coves.social');
-        expect(row.rootPost.community?.handle, 'coves.community.coves.social');
+        expect(row.rootPost!.thumbnail, 'https://cdn.example/root.jpg');
+        expect(row.rootPost!.thumbnailAlt, 'Root image');
+        expect(row.rootPost!.community?.did, 'did:plc:community');
+        expect(row.rootPost!.community?.name, 'Coves');
+        expect(row.rootPost!.community?.origin, 'coves.social');
+        expect(row.rootPost!.community?.handle, 'coves.community.coves.social');
         expect(
-          row.rootPost.community?.avatar,
+          row.rootPost!.community?.avatar,
           'https://cdn.example/community.jpg',
         );
       }
@@ -502,12 +502,12 @@ void main() {
 
         expect(page.notifications, hasLength(3));
         final reply = page.notifications[0];
-        expect(reply.rootPost.status, NotificationReferenceStatus.deleted);
-        expect(reply.rootPost.title, isNull);
-        expect(reply.rootPost.labels, isNull);
-        expect(reply.rootPost.thumbnail, isNull);
-        expect(reply.rootPost.thumbnailAlt, isNull);
-        expect(reply.rootPost.community, isNull);
+        expect(reply.rootPost!.status, NotificationReferenceStatus.deleted);
+        expect(reply.rootPost!.title, isNull);
+        expect(reply.rootPost!.labels, isNull);
+        expect(reply.rootPost!.thumbnail, isNull);
+        expect(reply.rootPost!.thumbnailAlt, isNull);
+        expect(reply.rootPost!.community, isNull);
         expect(
           reply.record?.status,
           NotificationReferenceStatus.removedByModerator,
@@ -645,7 +645,7 @@ void main() {
 
         expect(notification, isNotNull);
         final rootPost = notification!.rootPost;
-        expect(rootPost.author?.did, 'did:plc:poster');
+        expect(rootPost!.author?.did, 'did:plc:poster');
         expect(rootPost.author?.handle, 'poster.example');
         expect(rootPost.author?.displayName, 'Poster');
         expect(rootPost.author?.avatar, 'https://cdn.example/poster.jpg');
@@ -669,7 +669,7 @@ void main() {
 
         expect(notification, isNotNull);
         final rootPost = notification!.rootPost;
-        expect(rootPost.author, isNull);
+        expect(rootPost!.author, isNull);
         expect(rootPost.title, 'Root title');
         expect(rootPost.createdAt, '2026-10-01T12:00:00.000Z');
         expect(rootPost.stats?.score, -3);
@@ -688,7 +688,7 @@ void main() {
 
         expect(notification, isNotNull);
         final rootPost = notification!.rootPost;
-        expect(rootPost.createdAt, isNull);
+        expect(rootPost!.createdAt, isNull);
         expect(rootPost.author?.handle, 'poster.example');
         expect(rootPost.stats?.score, -3);
       });
@@ -709,7 +709,7 @@ void main() {
 
         expect(notification, isNotNull);
         final rootPost = notification!.rootPost;
-        expect(rootPost.stats, isNull);
+        expect(rootPost!.stats, isNull);
         expect(rootPost.author?.handle, 'poster.example');
         expect(rootPost.createdAt, '2026-10-01T12:00:00.000Z');
       });
