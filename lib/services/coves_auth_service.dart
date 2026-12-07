@@ -199,6 +199,31 @@ class CovesAuthService {
     }
   }
 
+  /// Opens [url] in the in-app browser session and returns the callback URL
+  /// the browser came back with.
+  ///
+  /// Throws [SignInCancelledException] when the user dismisses the browser.
+  Future<String> _openBrowserSession(String url) async {
+    try {
+      return await FlutterWebAuth2.authenticate(
+        url: url,
+        callbackUrlScheme: OAuthConfig.callbackScheme,
+        options: OAuthConfig.browserSessionOptions,
+      );
+    } on PlatformException catch (e) {
+      // flutter_web_auth_2 signals user cancellation (browser dismissed,
+      // system auth sheet cancelled) as PlatformException(code: 'CANCELED')
+      // on every platform. Detect it via that typed signal, scoped to the
+      // authenticate call ONLY, so exceptions from parseCallbackUrl —
+      // which can embed server-controlled text like "cancelled" — are
+      // never reclassified as a quiet user cancel.
+      if (e.code == 'CANCELED') {
+        throw const SignInCancelledException();
+      }
+      rethrow;
+    }
+  }
+
   /// Runs the OAuth flow for [handle] and returns the session it produced,
   /// without storing it or making it current.
   ///
@@ -221,28 +246,7 @@ class CovesAuthService {
 
     // Open browser for OAuth flow
     // Backend redirects to custom scheme: social.coves:/callback
-    final String resultUrl;
-    try {
-      resultUrl = await FlutterWebAuth2.authenticate(
-        url: loginUrl,
-        callbackUrlScheme: OAuthConfig.callbackScheme,
-        options: const FlutterWebAuth2Options(
-          preferEphemeral: true, // Don't persist browser session
-          timeout: 300, // 5 minutes
-        ),
-      );
-    } on PlatformException catch (e) {
-      // flutter_web_auth_2 signals user cancellation (browser dismissed,
-      // system auth sheet cancelled) as PlatformException(code: 'CANCELED')
-      // on every platform. Detect it via that typed signal, scoped to the
-      // authenticate call ONLY, so exceptions from parseCallbackUrl —
-      // which can embed server-controlled text like "cancelled" — are
-      // never reclassified as a quiet user cancel.
-      if (e.code == 'CANCELED') {
-        throw const SignInCancelledException();
-      }
-      rethrow;
-    }
+    final resultUrl = await _openBrowserSession(loginUrl);
 
     if (kDebugMode) {
       final redactedUrl = redactSensitiveParams(resultUrl);

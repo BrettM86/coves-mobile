@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:coves_flutter/providers/auth_provider.dart';
 import 'package:coves_flutter/providers/community_subscription_provider.dart';
 import 'package:coves_flutter/services/api_exceptions.dart';
 import 'package:coves_flutter/widgets/community_join_button.dart';
@@ -25,6 +26,13 @@ void main() {
     when(authProvider.isAuthenticated).thenReturn(true);
   });
 
+  /// [child] under the signed-in [authProvider], as the app provides it
+  /// above every Join button.
+  Widget signedIn(Widget child) => ChangeNotifierProvider<AuthProvider>.value(
+    value: authProvider,
+    child: child,
+  );
+
   /// Pumps a signed-in [CommunityJoinButton] backed by the real
   /// [CommunitySubscriptionProvider], makes subscribe fail with [error], taps
   /// Join, and settles the request and the SnackBar entrance animation.
@@ -37,13 +45,15 @@ void main() {
 
     await pumpUnderAppTheme(
       tester,
-      ChangeNotifierProvider<CommunitySubscriptionProvider>(
-        create: (_) => CommunitySubscriptionProvider(
-          authProvider: authProvider,
-          apiService: apiService,
-        ),
-        child: const Center(
-          child: CommunityJoinButton(communityDid: _communityDid),
+      signedIn(
+        ChangeNotifierProvider<CommunitySubscriptionProvider>(
+          create: (_) => CommunitySubscriptionProvider(
+            authProvider: authProvider,
+            apiService: apiService,
+          ),
+          child: const Center(
+            child: CommunityJoinButton(communityDid: _communityDid),
+          ),
         ),
       ),
     );
@@ -174,18 +184,20 @@ void main() {
 
       await pumpUnderAppTheme(
         tester,
-        ChangeNotifierProvider<CommunitySubscriptionProvider>(
-          create: (_) => CommunitySubscriptionProvider(
-            authProvider: authProvider,
-            apiService: apiService,
-          ),
-          child: ValueListenableBuilder<bool>(
-            valueListenable: showButton,
-            builder: (context, show, _) => show
-                ? const Center(
-                    child: CommunityJoinButton(communityDid: _communityDid),
-                  )
-                : const SizedBox.shrink(),
+        signedIn(
+          ChangeNotifierProvider<CommunitySubscriptionProvider>(
+            create: (_) => CommunitySubscriptionProvider(
+              authProvider: authProvider,
+              apiService: apiService,
+            ),
+            child: ValueListenableBuilder<bool>(
+              valueListenable: showButton,
+              builder: (context, show, _) => show
+                  ? const Center(
+                      child: CommunityJoinButton(communityDid: _communityDid),
+                    )
+                  : const SizedBox.shrink(),
+            ),
           ),
         ),
       );
@@ -221,17 +233,19 @@ void main() {
 
         await pumpUnderAppTheme(
           tester,
-          ChangeNotifierProvider<CommunitySubscriptionProvider>(
-            create: (_) =>
-                CommunitySubscriptionProvider(
-                  authProvider: authProvider,
-                  apiService: apiService,
-                )..setInitialSubscriptionState(
-                  communityDid: _communityDid,
-                  isSubscribed: true,
-                ),
-            child: const Center(
-              child: CommunityJoinButton(communityDid: _communityDid),
+          signedIn(
+            ChangeNotifierProvider<CommunitySubscriptionProvider>(
+              create: (_) =>
+                  CommunitySubscriptionProvider(
+                    authProvider: authProvider,
+                    apiService: apiService,
+                  )..setInitialSubscriptionState(
+                    communityDid: _communityDid,
+                    isSubscribed: true,
+                  ),
+              child: const Center(
+                child: CommunityJoinButton(communityDid: _communityDid),
+              ),
             ),
           ),
         );

@@ -34,6 +34,13 @@ bool isPrivateLikesPath(String requestPath) =>
 bool isPrivateFeedInteractionsPath(String requestPath) =>
     requestPath.split('?').first == '/xrpc/social.coves.feed.sendInteractions';
 
+/// Whether [requestPath] sends or confirms an email verification code.
+bool isPrivateEmailVerificationPath(String requestPath) {
+  final path = requestPath.split('?').first;
+  return path == '/xrpc/social.coves.actor.requestEmailVerification' ||
+      path == '/xrpc/social.coves.actor.confirmEmailVerification';
+}
+
 /// Matches a bearer scheme (case-insensitive) followed by any run of
 /// non-whitespace characters. Greedy on purpose: a charset-based match
 /// would leak the tail of tokens containing characters outside the set.
@@ -57,4 +64,13 @@ String redactBearerTokens(String line) {
   return line
       .replaceAll(_bearerTokenPattern, 'Bearer [REDACTED]')
       .replaceAllMapped(_tokenFieldPattern, (m) => '${m[1]}[REDACTED]');
+}
+
+/// Whether [requestPath] is one of the sign-up endpoints, whose bodies or
+/// query carry the handle, email, password, code and ticket.
+bool isPrivateSignupPath(String requestPath) {
+  final path = requestPath.split('?').first;
+  return path == '/xrpc/social.coves.actor.checkHandleAvailability' ||
+      path == '/xrpc/social.coves.actor.requestSignupEmailCode' ||
+      path == '/xrpc/social.coves.actor.createAccount';
 }

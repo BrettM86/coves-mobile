@@ -27,9 +27,9 @@ import 'seen_reporter.dart';
 
 /// Preserve Dio's debug logging for public routes while withholding the
 /// headers, query values and bodies of private moderation, notification,
-/// like-history (`social.coves.actor.getLikes`) and feed interaction
-/// (`social.coves.feed.sendInteractions`) requests, and the bytes of
-/// raw upload bodies.
+/// like-history (`social.coves.actor.getLikes`), feed interaction
+/// (`social.coves.feed.sendInteractions`), email verification and sign-up
+/// requests, and the bytes of raw upload bodies.
 class _ModerationSafeLogInterceptor extends Interceptor {
   _ModerationSafeLogInterceptor()
     : _publicLogger = LogInterceptor(
@@ -46,7 +46,9 @@ class _ModerationSafeLogInterceptor extends Interceptor {
       isPrivateModerationPath(path) ||
       isPrivateNotificationPath(path) ||
       isPrivateLikesPath(path) ||
-      isPrivateFeedInteractionsPath(path);
+      isPrivateFeedInteractionsPath(path) ||
+      isPrivateEmailVerificationPath(path) ||
+      isPrivateSignupPath(path);
 
   @override
   void onRequest(RequestOptions options, RequestInterceptorHandler handler) {
@@ -1124,6 +1126,80 @@ class CovesApiService {
       send: () =>
           _dio.post('/xrpc/social.coves.actor.dismissBlueskyProfileImport'),
       parse: (_) {},
+    );
+  }
+
+  /// Whether to show the viewer the first-sign-in flow. A 404
+  /// `AccountNotFound` means do not show.
+  Future<bool> getFirstSignIn() {
+    return _request(
+      operation: 'fetch first sign-in',
+      send: () => _dio.get('/xrpc/social.coves.actor.getFirstSignIn'),
+      parse: (data) {
+        final show = _asJsonMap(data)['show'];
+        if (show is! bool) {
+          throw const FormatException('show must be a bool');
+        }
+        return show;
+      },
+    );
+  }
+
+  /// Marks the first-sign-in flow as done (completed, skipped or closed).
+  Future<void> dismissFirstSignIn() {
+    return _request(
+      operation: 'dismiss first sign-in',
+      send: () => _dio.post('/xrpc/social.coves.actor.dismissFirstSignIn'),
+      parse: (_) {},
+    );
+  }
+
+  /// Emails the viewer a verification code. Server errors keep their XRPC
+  /// code in [ApiException.errorCode].
+  Future<void> requestEmailVerification() {
+    return _request(
+      operation: 'request email verification',
+      send: () =>
+          _dio.post('/xrpc/social.coves.actor.requestEmailVerification'),
+      parse: (_) {},
+    );
+  }
+
+  /// Confirms the emailed verification [code]. Server errors keep their
+  /// XRPC code in [ApiException.errorCode].
+  Future<void> confirmEmailVerification(String code) {
+    return _request(
+      operation: 'confirm email verification',
+      send: () => _dio.post(
+        '/xrpc/social.coves.actor.confirmEmailVerification',
+        data: {'code': code},
+      ),
+      parse: (_) {},
+      redactParseErrorDetail: true,
+    );
+  }
+
+  /// The viewer's verified methods from GET /api/me, or null when the field
+  /// is absent (not Coves-hosted, or the lookup failed server-side).
+  /// Non-string entries are skipped.
+  Future<List<String>?> getVerifiedMethods() {
+    return _request(
+      operation: 'fetch verified methods',
+      send: () => _dio.get('/api/me'),
+      parse: (data) {
+        final methods = _asJsonMap(data)['verifiedMethods'];
+        if (methods == null) {
+          return null;
+        }
+        if (methods is! List) {
+          throw const FormatException('verifiedMethods must be a list');
+        }
+        return [
+          for (final method in methods)
+            if (method is String) method,
+        ];
+      },
+      redactParseErrorDetail: true,
     );
   }
 

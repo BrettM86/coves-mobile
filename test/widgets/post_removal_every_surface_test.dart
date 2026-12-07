@@ -27,6 +27,7 @@ import 'package:provider/provider.dart';
 
 import '../test_helpers/bluesky_import_test_helpers.dart';
 import '../test_helpers/fake_providers.dart';
+import '../test_helpers/first_sign_in_test_helpers.dart';
 import '../test_helpers/test_mocks.dart';
 
 const _authorDid = 'did:plc:me';
@@ -132,6 +133,7 @@ class _LoadedSurfaces {
     when(api.deletePost(uri: _removedUri)).thenAnswer((_) async {});
     when(api.getViewerAuthority()).thenAnswer((_) async => true);
     stubNoBlueskyProfileImport(api);
+    stubNoFirstSignIn(api);
     when(api.getUnreadCount()).thenAnswer((_) async => 0);
     when(api.getProfile(actor: _authorDid)).thenAnswer(
       (_) async => UserProfile(did: _authorDid, handle: 'me.coves.test'),

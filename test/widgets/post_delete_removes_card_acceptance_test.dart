@@ -52,6 +52,7 @@ import 'package:provider/single_child_widget.dart';
 
 import '../test_helpers/bluesky_import_test_helpers.dart';
 import '../test_helpers/fake_providers.dart';
+import '../test_helpers/first_sign_in_test_helpers.dart';
 import '../test_helpers/test_mocks.dart';
 
 const String myDid = 'did:plc:me';
@@ -239,6 +240,7 @@ void main() {
     when(apiService.deletePost(uri: anyNamed('uri'))).thenAnswer((_) async {});
     when(apiService.getViewerAuthority()).thenAnswer((_) async => false);
     stubNoBlueskyProfileImport(apiService);
+    stubNoFirstSignIn(apiService);
     when(apiService.getUnreadCount()).thenAnswer((_) async => 0);
   });
 

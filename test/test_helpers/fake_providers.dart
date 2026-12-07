@@ -19,6 +19,7 @@ import 'package:provider/provider.dart';
 import 'package:provider/single_child_widget.dart';
 
 import 'bluesky_import_test_helpers.dart';
+import 'first_sign_in_test_helpers.dart';
 
 /// Test doubles for the providers a `PostCard` subtree resolves.
 ///
@@ -76,6 +77,25 @@ class FakeVoteProvider extends VoteProvider {
         ),
         authProvider: authProvider,
       );
+}
+
+/// [FakeVoteProvider] that records every toggle instead of sending it, so a
+/// test can assert no vote was attempted.
+class RecordingVoteProvider extends FakeVoteProvider {
+  RecordingVoteProvider(super.authProvider);
+
+  /// The subject URI of every [toggleVote] call, in order.
+  final List<String> toggledSubjects = [];
+
+  @override
+  Future<bool> toggleVote({
+    required String postUri,
+    required String postCid,
+    String direction = 'up',
+  }) async {
+    toggledSubjects.add(postUri);
+    return false;
+  }
 }
 
 /// CommunitySubscriptionProvider whose initial load is a no-op, so no
@@ -266,9 +286,9 @@ SingleChildWidget unloadedMultiFeedProvider({
 /// [viewerAuthorityRegistration]. The home feeds stamp their cards with its
 /// session key, as main.dart does.
 ///
-/// The Bluesky import offer provider is registered lazily; a harness that
-/// mounts the shell on a mock API stubs the check with
-/// [stubNoBlueskyProfileImport].
+/// The Bluesky import offer and first-sign-in providers are registered
+/// lazily; a harness that mounts the shell on a mock API stubs their checks
+/// with [stubNoBlueskyProfileImport] and [stubNoFirstSignIn].
 List<SingleChildWidget> profileScreenProviders({
   required AuthProvider auth,
   required CovesApiService apiService,
@@ -334,5 +354,6 @@ List<SingleChildWidget> profileScreenProviders({
       dispose: (_, cache) => cache.dispose(),
     ),
     blueskyImportOfferRegistration(auth: auth, apiService: apiService),
+    firstSignInRegistration(auth: auth, apiService: apiService),
   ];
 }

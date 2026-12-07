@@ -19,6 +19,7 @@ import 'package:provider/provider.dart';
 
 import '../test_helpers/bluesky_import_test_helpers.dart';
 import '../test_helpers/fake_providers.dart';
+import '../test_helpers/first_sign_in_test_helpers.dart';
 import '../test_helpers/lucide_glyph_finder.dart';
 import '../test_helpers/notifications_screen_harness.dart';
 import '../test_helpers/reply_notification_fixture.dart';
@@ -68,6 +69,7 @@ void main() {
     when(api.getUnreadCount()).thenAnswer((_) async => 0);
     when(api.getViewerAuthority()).thenAnswer((_) async => false);
     stubNoBlueskyProfileImport(api);
+    stubNoFirstSignIn(api);
     when(
       api.getDiscover(
         sort: anyNamed('sort'),

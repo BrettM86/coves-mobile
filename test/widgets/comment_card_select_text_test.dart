@@ -496,13 +496,17 @@ void main() {
       ]);
     }, variant: android);
 
-    testWidgets('signed out with no parent post: the menu holds exactly '
-        'Select text', (tester) async {
+    testWidgets('signed out with no parent post: the menu holds Select '
+        'text plus Block and Report', (tester) async {
       _signOut();
       await _pumpCard(tester, _shortComment());
       await _openMenu(tester);
 
-      expect(_menuItemTexts(tester), ['Select text']);
+      expect(_menuItemTexts(tester), [
+        'Select text',
+        'Block @sheet.author.test',
+        'Report comment',
+      ]);
     }, variant: android);
 
     testWidgets('no Select text where the comment has no text to select', (
@@ -536,7 +540,10 @@ void main() {
               signedIn: false,
               isCollapsed: false,
               replyPreview: false,
-              expectedItems: null,
+              expectedItems: const [
+                'Block @sheet.author.test',
+                'Report comment',
+              ],
             ),
             (
               name: 'deleted',
@@ -572,7 +579,10 @@ void main() {
               signedIn: false,
               isCollapsed: false,
               replyPreview: true,
-              expectedItems: null,
+              expectedItems: const [
+                'Block @sheet.author.test',
+                'Report comment',
+              ],
             ),
             (
               name: 'reply preview, signed in',

@@ -1,0 +1,39 @@
+# Section A — Create account (PRD_NATIVE_SIGNUP): the login screen's "Create
+# account" opens the native sign-up screen on its first card. System back
+# leaves it and returns to the login screen. The full sign-up needs the
+# Turnstile check and an emailed code, so this flow covers only the open and
+# the cancel.
+# PRECONDITION: app signed out (run after a2_signout_landing / a4).
+# Leaves the app signed out on the login screen.
+appId: social.coves.dev
+tags:
+  - standalone
+---
+- retry:
+    maxRetries: 2
+    commands:
+      - launchApp:
+          stopApp: true
+      - extendedWaitUntil:
+          visible: "Sign in|Welcome back"
+          timeout: 30000
+- runFlow:
+    when:
+      notVisible: "Welcome back"
+    commands:
+      - tapOn: "Sign in"
+      - extendedWaitUntil:
+          visible: "Welcome back"
+          timeout: 15000
+- tapOn: "Create account"
+- extendedWaitUntil:
+    visible: "Step 1 of 3"
+    timeout: 15000
+- assertVisible: "Choose a username and password"
+- takeScreenshot: build/maestro/a6_create_account_signup
+- back
+- extendedWaitUntil:
+    visible: "Welcome back"
+    timeout: 15000
+- assertVisible: "Create account"
+- takeScreenshot: build/maestro/a6_create_account_cancelled

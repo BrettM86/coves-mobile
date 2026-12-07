@@ -9,8 +9,27 @@ import '../services/own_profile_refresher.dart';
 import '../services/profile_cache.dart';
 import 'auth_provider.dart';
 
+/// Text/image values imported from Bluesky during the current session, shown
+/// on the first-sign-in card immediately after the import dialog closes.
+class ImportedBlueskyProfilePreview {
+  const ImportedBlueskyProfilePreview({
+    this.displayName,
+    this.bio,
+    this.avatarUrl,
+    this.bannerUrl,
+  });
+
+  final String? displayName;
+  final String? bio;
+  final String? avatarUrl;
+  final String? bannerUrl;
+}
+
 /// Checks once per signed-in session whether to offer a Bluesky profile
 /// import, and holds the offer until it is shown.
+///
+/// [settled] turns true once the check answers "nothing to offer", fails, or
+/// the shown dialog closes; the first-sign-in welcome flow waits for it.
 class BlueskyProfileImportOfferProvider with ChangeNotifier {
   BlueskyProfileImportOfferProvider({
     required this._apiService,
@@ -33,9 +52,17 @@ class BlueskyProfileImportOfferProvider with ChangeNotifier {
   int _fetchGeneration = 0;
   bool _isDisposed = false;
   List<BlueskyImportChoice>? _pendingChoices;
+  bool _settled = false;
+  ImportedBlueskyProfilePreview? _importedPreview;
 
   /// The automatic offer waiting to be shown, or null.
   List<BlueskyImportChoice>? get pendingChoices => _pendingChoices;
+
+  /// True once the offer check has settled (no offer, error, or dialog closed).
+  bool get settled => _settled;
+
+  /// Profile fields imported during the current session's offer, if any.
+  ImportedBlueskyProfilePreview? get importedPreview => _importedPreview;
 
   /// Clears the offer and tells the server it was declined. Errors are
   /// ignored.
@@ -74,8 +101,48 @@ class BlueskyProfileImportOfferProvider with ChangeNotifier {
     return imported;
   }
 
+  /// Drops the current offer and fetches it again, so an offer made before
+  /// the profile changed is never shown.
+  void recheck() {
+    if (_sessionKey == null) {
+      return;
+    }
+    _setPendingChoices(null);
+    unawaited(_fetchOffer());
+  }
+
   /// Clears the offer without dismissing it, so it is shown only once.
-  void markShown() => _setPendingChoices(null);
+  /// Returns the session the offer was shown for; pass it to [markSettled].
+  Object? markShown() {
+    _setPendingChoices(null);
+    return _sessionKey;
+  }
+
+  /// Marks the import offer as settled (dialog closed), optionally recording
+  /// [imported] preview fields so the welcome card can display them.
+  ///
+  /// [shownFor] is the value [markShown] returned. A dialog that closes after
+  /// the session changed belongs to the old session, so it settles nothing.
+  void markSettled({
+    required Object? shownFor,
+    ImportedBlueskyProfilePreview? imported,
+  }) {
+    if (_isDisposed || shownFor != _sessionKey) {
+      return;
+    }
+    if (imported != null) {
+      _importedPreview = imported;
+    }
+    if (_settled && _pendingChoices == null) {
+      if (imported != null) {
+        notifyListeners();
+      }
+      return;
+    }
+    _pendingChoices = null;
+    _settled = true;
+    notifyListeners();
+  }
 
   void _onAuthChanged() {
     final sessionKey = _sessionKeyOf();
@@ -84,7 +151,12 @@ class BlueskyProfileImportOfferProvider with ChangeNotifier {
     }
     _sessionKey = sessionKey;
     _fetchGeneration++;
-    _setPendingChoices(null);
+    _pendingChoices = null;
+    _settled = false;
+    _importedPreview = null;
+    if (!_isDisposed) {
+      notifyListeners();
+    }
     if (sessionKey != null) {
       unawaited(_fetchOffer());
     }
@@ -97,9 +169,20 @@ class BlueskyProfileImportOfferProvider with ChangeNotifier {
       if (_isDisposed || generation != _fetchGeneration) {
         return;
       }
-      _setPendingChoices(automaticImportChoices(profileImport));
+      final choices = automaticImportChoices(profileImport);
+      _pendingChoices = choices;
+      if (choices == null) {
+        _settled = true;
+      }
+      notifyListeners();
     } on ApiException {
-      // The automatic check is silent on errors.
+      // The automatic check is silent on errors; settle so first-sign-in runs.
+      if (_isDisposed || generation != _fetchGeneration) {
+        return;
+      }
+      _pendingChoices = null;
+      _settled = true;
+      notifyListeners();
     }
   }
 

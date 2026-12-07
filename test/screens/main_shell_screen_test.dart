@@ -7,6 +7,7 @@ import 'package:coves_flutter/providers/community_subscription_provider.dart';
 import 'package:coves_flutter/providers/multi_feed_provider.dart';
 import 'package:coves_flutter/providers/notification_preferences_change_signal.dart';
 import 'package:coves_flutter/providers/vote_provider.dart';
+import 'package:coves_flutter/screens/home/create_post_screen.dart';
 import 'package:coves_flutter/screens/home/main_shell_screen.dart';
 import 'package:coves_flutter/services/comment_service.dart';
 import 'package:coves_flutter/services/coves_api_service.dart';
@@ -14,6 +15,7 @@ import 'package:coves_flutter/services/post_change_broadcast.dart';
 import 'package:coves_flutter/services/profile_cache.dart';
 import 'package:coves_flutter/services/viewer_state_hydrator.dart';
 import 'package:coves_flutter/services/vote_service.dart';
+import 'package:coves_flutter/widgets/sign_in_dialog.dart';
 import 'package:coves_flutter/widgets/squish_on_press.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -27,13 +29,21 @@ import '../test_helpers/fake_providers.dart'
         unchangingSessionKey,
         unreadNotificationCountRegistration,
         viewerAuthorityRegistration;
+import '../test_helpers/first_sign_in_test_helpers.dart';
 
 // Fake AuthProvider for testing (see test/widgets/feed_screen_test.dart).
-// Unauthenticated: FeedScreen shows the Discover empty state and
-// ProfileScreen shows the sign-in prompt, so no network is touched.
+// Unauthenticated by default: FeedScreen shows the Discover empty state and
+// ProfileScreen shows the sign-in prompt, so no network is touched. A test
+// that uses the Create tab sets [signedIn] first, since a guest's tap on
+// Create asks them to sign in instead of opening the composer.
 class FakeAuthProvider extends AuthProvider {
+  bool signedIn = false;
+
   @override
-  bool get isAuthenticated => false;
+  bool get isAuthenticated => signedIn;
+
+  @override
+  String? get did => signedIn ? 'did:plc:shellviewer' : null;
 
   @override
   bool get isLoading => false;
@@ -190,6 +200,10 @@ void main() {
               auth: fakeAuthProvider,
               apiService: apiService,
             ),
+            firstSignInRegistration(
+              auth: fakeAuthProvider,
+              apiService: apiService,
+            ),
           ],
           child: MaterialApp(
             navigatorKey: navigatorKey,
@@ -296,6 +310,8 @@ void main() {
     ]) {
       testWidgets('$label tab: back switches to the Home tab, and a second '
           'back pops', (tester) async {
+        // Only a signed-in viewer can open the Create tab.
+        fakeAuthProvider.signedIn = label == 'Create';
         await pumpShell(tester);
 
         await tapNavItem(tester, label);
@@ -316,6 +332,7 @@ void main() {
 
     testWidgets('Create tab + dirty composer: back switches to Home and the '
         'draft stays alive', (tester) async {
+      fakeAuthProvider.signedIn = true;
       await pumpShell(tester);
 
       await tapNavItem(tester, 'Create');
@@ -328,6 +345,40 @@ void main() {
 
       await tapNavItem(tester, 'Create');
       expect(find.text('Unsaved draft'), findsOneWidget);
+
+      // Runs out timers still pending once the signed-in shell unmounts.
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(seconds: 10));
+    });
+
+    testWidgets('guest on the Communities tab taps Create and cancels the '
+        'sign-in prompt: the Communities tab stays and no composer opens', (
+      tester,
+    ) async {
+      await pumpShell(tester);
+      await tapNavItem(tester, 'Communities');
+      expect(stackIndex(tester), 1);
+
+      await tapNavItem(tester, 'Create');
+      // Let the dialog's entrance run.
+      await tester.pump(const Duration(milliseconds: 300));
+
+      expect(find.byType(SignInDialog), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(SignInDialog),
+          matching: find.text('You need to sign in to create posts.'),
+        ),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.widgetWithText(TextButton, 'Cancel'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      expect(find.byType(SignInDialog), findsNothing);
+      expect(stackIndex(tester), 1);
+      expect(find.byType(CreatePostScreen, skipOffstage: false), findsNothing);
     });
 
     testWidgets('route pushed over a non-Home tab: back pops that route '

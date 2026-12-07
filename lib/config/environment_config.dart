@@ -31,6 +31,7 @@ class EnvironmentConfig {
     required this.handleResolverUrl,
     required this.plcDirectoryUrl,
     required this.streamableApiUrl,
+    required this.handleSuffix,
   });
   final Environment environment;
   final String apiUrl;
@@ -43,6 +44,11 @@ class EnvironmentConfig {
   final String plcDirectoryUrl;
   final String streamableApiUrl;
 
+  /// The suffix the app appends to a sign-up username to make the handle,
+  /// including the leading dot. The AppView requires `.<instance domain>`,
+  /// which is `coves.social` for the local stack too.
+  final String handleSuffix;
+
   /// Production configuration, selected when no define, flavor or test
   /// runner applies.
   /// Uses Coves production server with public atproto infrastructure
@@ -54,6 +60,7 @@ class EnvironmentConfig {
         'https://bsky.social/xrpc/com.atproto.identity.resolveHandle',
     plcDirectoryUrl: 'https://plc.directory',
     streamableApiUrl: 'https://api.streamable.com',
+    handleSuffix: '.coves.social',
   );
 
   /// Local development configuration
@@ -83,6 +90,7 @@ class EnvironmentConfig {
         'http://localhost:3001/xrpc/com.atproto.identity.resolveHandle',
     plcDirectoryUrl: 'http://localhost:3002',
     streamableApiUrl: 'https://api.streamable.com',
+    handleSuffix: '.coves.social',
   );
 
   /// Host-side `flutter test` configuration
@@ -102,6 +110,7 @@ class EnvironmentConfig {
         'http://127.0.0.1:1/xrpc/com.atproto.identity.resolveHandle',
     plcDirectoryUrl: 'http://127.0.0.1:1',
     streamableApiUrl: 'http://127.0.0.1:1',
+    handleSuffix: '.coves.social',
   );
 
   /// Resolves the environment from build defines and the process

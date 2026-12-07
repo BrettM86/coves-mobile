@@ -20,6 +20,7 @@ import 'providers/community_guidelines_provider.dart';
 import 'providers/community_subscription_provider.dart';
 import 'providers/display_preferences_provider.dart';
 import 'providers/eula_provider.dart';
+import 'providers/first_sign_in_provider.dart';
 import 'providers/multi_feed_provider.dart';
 import 'providers/notification_preferences_change_signal.dart';
 import 'providers/notification_preferences_provider.dart';
@@ -28,6 +29,7 @@ import 'providers/unread_notification_count_provider.dart';
 import 'providers/viewer_authority_provider.dart';
 import 'providers/vote_provider.dart';
 import 'screens/auth/login_screen.dart';
+import 'screens/auth/signup_screen.dart';
 import 'screens/community/community_feed_screen.dart';
 import 'screens/community_guidelines_screen.dart';
 import 'screens/eula_screen.dart';
@@ -307,6 +309,15 @@ Future<Widget> bootstrapCovesApp() async {
           profileCache: context.read<ProfileCache>(),
         ),
       ),
+      // App-wide so the first-sign-in flow is checked once per signed-in
+      // session; the flow waits for the Bluesky import offer to settle.
+      ChangeNotifierProvider(
+        create: (_) => FirstSignInProvider(
+          apiService: apiService,
+          authProvider: authProvider,
+          sessionKeyOf: () => viewerAuthorityProvider.sessionKey,
+        ),
+      ),
     ],
     child: const CovesApp(),
   );
@@ -402,6 +413,14 @@ GoRouter createRouter(
     routes: [
       GoRoute(path: '/', builder: (context, state) => const LandingScreen()),
       GoRoute(path: '/login', builder: (context, state) => const LoginScreen()),
+      GoRoute(
+        path: '/signup',
+        // Opened from the landing screen, Log in replaces sign-up with
+        // /login instead of returning a result to the landing screen.
+        builder: (context, state) => SignupScreen(
+          logInReplacesScreen: state.uri.queryParameters['from'] == 'landing',
+        ),
+      ),
       GoRoute(
         path: '/eula',
         builder: (context, state) {

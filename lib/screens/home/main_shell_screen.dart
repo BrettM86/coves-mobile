@@ -5,13 +5,18 @@ import 'package:provider/provider.dart';
 
 import '../../constants/app_colors.dart';
 import '../../constants/app_typography.dart';
+import '../../models/bluesky_profile_import.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/bluesky_profile_import_offer_provider.dart';
+import '../../providers/first_sign_in_provider.dart';
 import '../../providers/unread_notification_count_provider.dart';
 import '../../utils/responsive_utils.dart';
 import '../../widgets/bluesky_profile_import_dialog.dart';
 import '../../widgets/icons/app_icons.dart';
+import '../../widgets/sign_in_dialog.dart';
 import '../../widgets/squish_on_press.dart';
+import '../../widgets/verify_email_banner.dart';
+import '../first_sign_in/first_sign_in_screen.dart';
 import 'communities_screen.dart';
 import 'create_post_screen.dart';
 import 'feed_screen.dart';
@@ -46,12 +51,23 @@ class _MainShellScreenState extends State<MainShellScreen> {
   /// Whether a post-frame callback is already queued to show the offer.
   bool _isImportOfferScheduled = false;
 
+  late final FirstSignInProvider _firstSignInProvider;
+
+  /// Whether a post-frame callback is already queued to show the
+  /// first-sign-in flow.
+  bool _isFirstSignInScheduled = false;
+
   @override
   void initState() {
     super.initState();
     _importOfferProvider = context.read<BlueskyProfileImportOfferProvider>();
-    _importOfferProvider.addListener(_onImportOfferChanged);
+    _firstSignInProvider = context.read<FirstSignInProvider>();
+    _importOfferProvider
+      ..addListener(_onImportOfferChanged)
+      ..addListener(_onFirstSignInChanged);
+    _firstSignInProvider.addListener(_onFirstSignInChanged);
     _onImportOfferChanged();
+    _onFirstSignInChanged();
   }
 
   @override
@@ -61,14 +77,57 @@ class _MainShellScreenState extends State<MainShellScreen> {
     // so an offer held back while the shell was covered is presented then.
     ModalRoute.of(context);
     _onImportOfferChanged();
+    _onFirstSignInChanged();
   }
 
   bool get _isShellRouteCurrent => ModalRoute.of(context)?.isCurrent ?? true;
 
   @override
   void dispose() {
-    _importOfferProvider.removeListener(_onImportOfferChanged);
+    _importOfferProvider
+      ..removeListener(_onImportOfferChanged)
+      ..removeListener(_onFirstSignInChanged);
+    _firstSignInProvider.removeListener(_onFirstSignInChanged);
     super.dispose();
+  }
+
+  /// The first-sign-in welcome flow waits until the Bluesky import offer check
+  /// has settled, matching the web client (import offer first, then welcome).
+  void _onFirstSignInChanged() {
+    if (_firstSignInProvider.pendingFlow == null ||
+        !_importOfferProvider.settled ||
+        _isFirstSignInScheduled) {
+      return;
+    }
+    _isFirstSignInScheduled = true;
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) => _showFirstSignIn())
+      ..ensureVisualUpdate();
+  }
+
+  void _showFirstSignIn() {
+    _isFirstSignInScheduled = false;
+    final flow = _firstSignInProvider.pendingFlow;
+    if (flow == null ||
+        !mounted ||
+        !_isShellRouteCurrent ||
+        !_importOfferProvider.settled) {
+      return;
+    }
+    _firstSignInProvider.markShown();
+    unawaited(
+      showDialog<void>(
+        context: context,
+        // A stray tap outside would end the flow for good and drop any
+        // edits; close, Do this later and system back still finish it.
+        barrierDismissible: false,
+        barrierColor: Colors.black.withValues(alpha: 0.65),
+        builder: (_) => FirstSignInScreen(
+          flow: flow,
+          imported: _importOfferProvider.importedPreview,
+        ),
+      ),
+    );
   }
 
   void _onImportOfferChanged() {
@@ -88,7 +147,7 @@ class _MainShellScreenState extends State<MainShellScreen> {
     if (choices == null || !mounted || !_isShellRouteCurrent) {
       return;
     }
-    _importOfferProvider.markShown();
+    final shownFor = _importOfferProvider.markShown();
     final messenger = ScaffoldMessenger.of(context);
     final imported = await showBlueskyProfileImportDialog(
       context,
@@ -97,6 +156,35 @@ class _MainShellScreenState extends State<MainShellScreen> {
       onDecline: _importOfferProvider.decline,
       handle: context.read<AuthProvider>().handle,
     );
+    ImportedBlueskyProfilePreview? preview;
+    if (imported != null && imported.isNotEmpty) {
+      String? displayName;
+      String? bio;
+      String? avatarUrl;
+      String? bannerUrl;
+      for (final choice in choices) {
+        if (!imported.contains(choice.view.field)) {
+          continue;
+        }
+        switch (choice.view.field) {
+          case BlueskyProfileField.displayName:
+            displayName = choice.view.bluesky;
+          case BlueskyProfileField.description:
+            bio = choice.view.bluesky;
+          case BlueskyProfileField.avatar:
+            avatarUrl = choice.view.blueskyImageUrl;
+          case BlueskyProfileField.banner:
+            bannerUrl = choice.view.blueskyImageUrl;
+        }
+      }
+      preview = ImportedBlueskyProfilePreview(
+        displayName: displayName,
+        bio: bio,
+        avatarUrl: avatarUrl,
+        bannerUrl: bannerUrl,
+      );
+    }
+    _importOfferProvider.markSettled(shownFor: shownFor, imported: preview);
     if (imported == null || !mounted) {
       return;
     }
@@ -106,6 +194,15 @@ class _MainShellScreenState extends State<MainShellScreen> {
   }
 
   void _onItemTapped(int index) {
+    // A guest cannot post: ask them to sign in and stay on the current tab,
+    // which is where signing in from the prompt returns them.
+    if (index == _createTabIndex &&
+        !context.read<AuthProvider>().isAuthenticated) {
+      unawaited(
+        promptSignIn(context, message: 'You need to sign in to create posts.'),
+      );
+      return;
+    }
     // If already on feed tab, scroll to top
     if (index == 0 && _selectedIndex == 0) {
       unawaited(context.read<UnreadNotificationCountProvider>().refresh());
@@ -163,6 +260,13 @@ class _MainShellScreenState extends State<MainShellScreen> {
       !_visitedTabs.contains(_createTabIndex) ||
           body.children[_createTabIndex] is CreatePostScreen,
       '_createTabIndex must point at CreatePostScreen in the IndexedStack',
+    );
+
+    final bodyWithBanner = Column(
+      children: [
+        Expanded(child: body),
+        const VerifyEmailBanner(),
+      ],
     );
 
     // Tablet layout: NavigationRail on the left
@@ -241,7 +345,7 @@ class _MainShellScreenState extends State<MainShellScreen> {
                 thickness: 1,
                 color: AppColors.navDivider,
               ),
-              Expanded(child: body),
+              Expanded(child: bodyWithBanner),
             ],
           ),
         ),
@@ -251,7 +355,7 @@ class _MainShellScreenState extends State<MainShellScreen> {
     // Phone layout: Bottom navigation bar
     return _wrapWithBackGuard(
       Scaffold(
-        body: body,
+        body: bodyWithBanner,
         bottomNavigationBar: Container(
           decoration: const BoxDecoration(
             color: AppColors.background,

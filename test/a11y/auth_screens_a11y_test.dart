@@ -165,12 +165,6 @@ void main() {
       isEmpty,
     );
 
-    activateBySemantics(tester, find.bySemanticsLabel('Create account'));
-    await tester.pump();
-    expect(find.text('Account creation coming soon!'), findsOneWidget);
-    await tester.pump(const Duration(seconds: 5));
-    await tester.pumpAndSettle();
-
     final explore = find.bySemanticsLabel('Explore communities');
     expect(
       tester.getSemantics(explore),

@@ -96,3 +96,8 @@ executionOrder:
     - d6_modlog_guest
     - a3_wrong_password
     - a4_oauth_cancel
+    # a5-a7 need a signed-out start; a7 signs in from a prompt and ends
+    # signed in, so it runs last.
+    - a5_guest_sign_in_gate
+    - a6_guest_sign_in_prompts
+    - a7_sign_in_returns_to_post
