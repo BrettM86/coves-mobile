@@ -1,3 +1,4 @@
+import 'package:coves_flutter/constants/app_colors.dart';
 import 'package:coves_flutter/constants/app_theme.dart';
 import 'package:coves_flutter/models/comment.dart';
 import 'package:coves_flutter/models/post.dart';
@@ -90,7 +91,7 @@ void main() {
   // which drive CommentCard through real providers over shared generated
   // mocks (test/test_helpers/test_mocks.dart).
 
-  group('CommentCard thread line', () {
+  group('CommentCard rendering', () {
     late MockAuthProvider authProvider;
     late MockVoteProvider voteProvider;
     late BlockProvider blockProvider;
@@ -158,6 +159,80 @@ void main() {
         tester.renderObject(find.byType(CommentCard)),
         isNot(paints..line()),
       );
+    });
+    // Ink from the card and its buttons paints on the Material behind the
+    // card, so the card background must be opaque to keep that ink hidden.
+    // A see-through highlight showed the heart's tap ink as a box.
+    Color cardBackground(WidgetTester tester) {
+      final box = tester
+          .widgetList<DecoratedBox>(
+            find.descendant(
+              of: find.byType(CommentCard),
+              matching: find.byType(DecoratedBox),
+            ),
+          )
+          .first;
+      return (box.decoration as BoxDecoration).color!;
+    }
+
+    testWidgets('a highlighted comment has an opaque tinted background', (
+      tester,
+    ) async {
+      await pumpCard(
+        tester,
+        CommentCard(
+          comment: createComment(),
+          sessionStamp: null,
+          isHighlighted: true,
+        ),
+      );
+
+      final color = cardBackground(tester);
+      expect(color.a, 1.0);
+      expect(color, isNot(AppColors.background));
+    });
+
+    testWidgets('an unhighlighted comment has the opaque page background', (
+      tester,
+    ) async {
+      await pumpCard(
+        tester,
+        CommentCard(comment: createComment(), sessionStamp: null),
+      );
+
+      expect(cardBackground(tester), AppColors.background);
+    });
+    // Ancestor comments in a focused thread sit under Opacity, so an opaque
+    // card background alone cannot hide ink painted behind it.
+    testWidgets('vote buttons draw no ink', (tester) async {
+      await pumpCard(
+        tester,
+        CommentCard(comment: createComment(), sessionStamp: null),
+      );
+
+      for (final label in ['Upvote comment', 'Downvote comment']) {
+        final inkWell = tester.widget<InkWell>(
+          find.descendant(
+            of: find.bySemanticsLabel(label),
+            matching: find.byType(InkWell),
+          ),
+        );
+        expect(inkWell.splashFactory, NoSplash.splashFactory, reason: label);
+        final overlay = inkWell.overlayColor;
+        expect(overlay, isNotNull, reason: label);
+        for (final states in [
+          {WidgetState.pressed},
+          {WidgetState.hovered},
+          {WidgetState.focused},
+          {WidgetState.focused, WidgetState.pressed},
+        ]) {
+          expect(
+            overlay!.resolve(states),
+            Colors.transparent,
+            reason: '$label $states',
+          );
+        }
+      }
     });
   });
 }

@@ -272,8 +272,13 @@ class _CommentCardState extends State<CommentCard> {
               : null,
           child: Container(
             decoration: BoxDecoration(
+              // Opaque, so ink painted on the Material behind the card stays
+              // hidden; a see-through tint showed tap ink as a box.
               color: widget.isHighlighted
-                  ? AppColors.primary.withValues(alpha: 0.08)
+                  ? Color.alphaBlend(
+                      AppColors.primary.withValues(alpha: 0.08),
+                      AppColors.background,
+                    )
                   : AppColors.background,
             ),
             child: Stack(
@@ -1400,6 +1405,8 @@ class _CommentCardState extends State<CommentCard> {
               label: isLiked ? 'Remove upvote' : 'Upvote comment',
               value: 'Score $adjustedScore',
               child: InkWell(
+                splashFactory: NoSplash.splashFactory,
+                overlayColor: _voteButtonOverlay,
                 onTap: canVote
                     ? () => _handleVote(context, voteProvider, direction: 'up')
                     : null,
@@ -1446,6 +1453,8 @@ class _CommentCardState extends State<CommentCard> {
                 label: downvoteLabel,
                 value: 'Score $adjustedScore',
                 child: InkWell(
+                  splashFactory: NoSplash.splashFactory,
+                  overlayColor: _voteButtonOverlay,
                   onTap: canVote
                       ? () => _handleVote(
                           context,
@@ -1476,6 +1485,13 @@ class _CommentCardState extends State<CommentCard> {
     );
   }
 }
+
+/// Vote buttons draw no ink: it paints on the Material behind the card and
+/// shows as a box wherever the card is see-through (a faded ancestor
+/// comment). Behind an opaque card it was never visible anyway.
+const WidgetStateProperty<Color?> _voteButtonOverlay = WidgetStatePropertyAll(
+  Colors.transparent,
+);
 
 /// Custom painter for drawing comment depth indicator lines
 class _CommentDepthPainter extends CustomPainter {
