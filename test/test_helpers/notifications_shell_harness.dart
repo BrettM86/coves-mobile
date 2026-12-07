@@ -10,13 +10,22 @@ import 'package:coves_flutter/models/post_get_result.dart';
 import 'package:coves_flutter/models/user_profile.dart';
 import 'package:coves_flutter/models/viewer_authority.dart';
 import 'package:coves_flutter/providers/auth_provider.dart';
+import 'package:coves_flutter/providers/community_guidelines_provider.dart';
 import 'package:coves_flutter/providers/display_preferences_provider.dart';
+import 'package:coves_flutter/providers/eula_provider.dart';
 import 'package:coves_flutter/providers/multi_feed_provider.dart';
 import 'package:coves_flutter/providers/notification_preferences_change_signal.dart';
+import 'package:coves_flutter/providers/sign_in_progress_tracker.dart';
 import 'package:coves_flutter/providers/unread_notification_count_provider.dart';
+import 'package:coves_flutter/providers/vote_provider.dart';
 import 'package:coves_flutter/screens/home/main_shell_screen.dart';
 import 'package:coves_flutter/screens/settings/settings_screen.dart';
+import 'package:coves_flutter/services/comment_service.dart';
+import 'package:coves_flutter/services/comments_provider_cache.dart';
 import 'package:coves_flutter/services/coves_api_service.dart';
+import 'package:coves_flutter/utils/pending_link_destination.dart';
+import 'package:coves_flutter/utils/platform_link_routing.dart';
+import 'package:flutter/foundation.dart' show kReleaseMode;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -50,16 +59,29 @@ List<SingleChildWidget> routerShellProviders({
   required CovesApiService api,
   required MultiFeedProvider feeds,
   NotificationPreferencesChangeSignal? notificationPreferencesChangeSignal,
+  SignInProgressTracker? signInTracker,
 }) => [
   ...profileScreenProviders(
     auth: auth,
     apiService: api,
     commentService: MockCommentService(),
     notificationPreferencesChangeSignal: notificationPreferencesChangeSignal,
+    signInTracker: signInTracker,
   ),
   ChangeNotifierProvider<MultiFeedProvider>.value(value: feeds),
   ChangeNotifierProvider<DisplayPreferencesProvider>(
     create: (_) => DisplayPreferencesProvider(),
+  ),
+  // Per-post comment threads, as lib/main.dart registers them; a loaded
+  // post detail screen reads it.
+  Provider<CommentsProviderCache>(
+    create: (context) => CommentsProviderCache(
+      authProvider: auth,
+      voteProvider: context.read<VoteProvider>(),
+      commentService: context.read<CommentService>(),
+      apiService: api,
+    ),
+    dispose: (_, cache) => cache.dispose(),
   ),
 ];
 
@@ -192,24 +214,64 @@ NotificationPage notificationRows(List<(String, String)> rows) =>
       'cursor': null,
     });
 
-Future<void> holdRouterFrames(WidgetTester tester) async {
-  await tester.pump();
-  await tester.pump(const Duration(milliseconds: 400));
-  await tester.pump(const Duration(milliseconds: 400));
+/// Pumps the frames a router change takes to settle; [afterEachPump] runs
+/// after every one, for assertions that must hold at each step.
+Future<void> holdRouterFrames(
+  WidgetTester tester, {
+  void Function()? afterEachPump,
+}) async {
+  Future<void> pump([Duration? duration]) async {
+    await tester.pump(duration);
+    afterEachPump?.call();
+  }
+
+  await pump();
+  await pump(const Duration(milliseconds: 400));
+  await pump(const Duration(milliseconds: 400));
   for (var frame = 0; frame < 4; frame++) {
-    await tester.pump();
+    await pump();
   }
 }
 
 /// Production router over shared shell dependencies, with controllable pages.
 class NotificationsRouterHarness {
-  NotificationsRouterHarness({int count = 0, bool signedIn = true})
-    : shell = NotificationsShellHarness(count: count, pendingPages: true) {
+  /// [allowExternalRawRoutes] false builds the release router.
+  ///
+  /// [auth], [eula] and [guidelines] replace the defaults (the shell's
+  /// signed-in fake, both acceptances given); the harness disposes them.
+  /// [signedIn] applies to the default auth only. The router and the
+  /// provider tree share one [pendingDestination] and one [signInTracker],
+  /// as the app does.
+  NotificationsRouterHarness({
+    int count = 0,
+    bool signedIn = true,
+    bool allowExternalRawRoutes = !kReleaseMode,
+    AuthProvider? auth,
+    EulaProvider? eula,
+    CommunityGuidelinesProvider? guidelines,
+    PendingLinkDestination? pendingDestination,
+    SignInProgressTracker? signInTracker,
+  }) : shell = NotificationsShellHarness(count: count, pendingPages: true),
+       eula = eula ?? AcceptedEulaProvider(),
+       guidelines = guidelines ?? AcceptedGuidelinesProvider(),
+       pendingDestination = pendingDestination ?? PendingLinkDestination(),
+       signInTracker = signInTracker ?? SignInProgressTracker() {
     if (!signedIn) {
       shell.auth.setSignedInDid(null);
     }
-    feeds = IdleFeedProvider(shell.auth, apiService: shell.api);
-    router = createRouter(shell.auth, eula, guidelines);
+    this.auth = auth ?? shell.auth;
+    feeds = IdleFeedProvider(this.auth, apiService: shell.api);
+    router = createRouter(
+      this.auth,
+      this.eula,
+      this.guidelines,
+      pendingDestination: this.pendingDestination,
+      signInTracker: this.signInTracker,
+    );
+    routerConfig = platformLinkRouterConfig(
+      router,
+      allowExternalRawRoutes: allowExternalRawRoutes,
+    );
     provideDummy<PostGetResult>(const PostGetNotFound(notificationRootUri));
     when(shell.api.getPost(notificationRootUri))
         .thenAnswer((_) async => const PostGetNotFound(notificationRootUri));
@@ -217,10 +279,19 @@ class NotificationsRouterHarness {
 
   final NotificationsShellHarness shell;
   final signal = NotificationPreferencesChangeSignal();
-  final eula = AcceptedEulaProvider();
-  final guidelines = AcceptedGuidelinesProvider();
+
+  /// The auth the router and the provider tree use: the constructor's, or
+  /// the shell's fake.
+  late final AuthProvider auth;
+  final EulaProvider eula;
+  final CommunityGuidelinesProvider guidelines;
+  final PendingLinkDestination pendingDestination;
+  final SignInProgressTracker signInTracker;
   late final IdleFeedProvider feeds;
   late final GoRouter router;
+
+  /// [router] with platform links resolved as in the app.
+  late final RouterConfig<RouteMatchList> routerConfig;
   final settingsPuts = <Completer<NotificationPreferences>>[];
 
   void stubSettings() {
@@ -257,19 +328,40 @@ class NotificationsRouterHarness {
       .element(find.byType(MainShellScreen, skipOffstage: false))
       .read<UnreadNotificationCountProvider>();
 
-  Future<void> mount(WidgetTester tester) async {
+  /// Mounts at /feed; [keepInitialLocation] keeps the platform's initial
+  /// location instead (a cold start on a link). [extraProviders] are
+  /// registered beneath the app-level ones. With [keepInitialLocation],
+  /// [afterEachPump] runs after every frame of the mount.
+  Future<void> mount(
+    WidgetTester tester, {
+    bool keepInitialLocation = false,
+    List<SingleChildWidget> extraProviders = const [],
+    void Function()? afterEachPump,
+  }) async {
     useShellViewport(tester, const Size(590, 1200));
     await tester.pumpWidget(
       MultiProvider(
-        providers: routerShellProviders(
-          auth: shell.auth,
-          api: shell.api,
-          feeds: feeds,
-          notificationPreferencesChangeSignal: signal,
+        providers: [
+          ...routerShellProviders(
+            auth: auth,
+            api: shell.api,
+            feeds: feeds,
+            notificationPreferencesChangeSignal: signal,
+            signInTracker: signInTracker,
+          ),
+          ...extraProviders,
+        ],
+        child: MaterialApp.router(
+          theme: AppTheme.dark,
+          routerConfig: routerConfig,
         ),
-        child: MaterialApp.router(theme: AppTheme.dark, routerConfig: router),
       ),
     );
+    if (keepInitialLocation) {
+      afterEachPump?.call();
+      await holdRouterFrames(tester, afterEachPump: afterEachPump);
+      return;
+    }
     router.go('/feed');
     await holdRouterFrames(tester);
     expect(router.state.uri.path, '/feed');
@@ -317,6 +409,10 @@ class NotificationsRouterHarness {
     feeds.dispose();
     guidelines.dispose();
     eula.dispose();
+    signInTracker.dispose();
+    if (!identical(auth, shell.auth)) {
+      auth.dispose();
+    }
     shell.auth.dispose();
     signal.dispose();
   }

@@ -1,0 +1,71 @@
+# Section D — post and comment links the platform delivers go through
+# WebLinkParser and open post detail through the by-owner loader.
+# NOT in config.yaml's flowsOrder: MainActivity has no VIEW intent filter
+# for social.coves, so fire the link via adb BEFORE running this flow. For a
+# cold run force-stop first; for a warm run leave the app on the feed.
+#   adb shell am force-stop social.coves.dev
+#   adb shell "am start -W -n social.coves.dev/social.coves.MainActivity \
+#     -a android.intent.action.VIEW -d '<link>'"
+# Links (seeded image cases in !cartography, owner and commenter mari):
+#   post:    social.coves:/c/cartography/post/mari.local.coves.dev/3mz5f3zd2yk2s
+#            social.coves:/c/cartography/post/did:plc:vfwril2cjdbj2i3smrb3duke/3mz5f3zd2yk2s
+#   comment: social.coves:/c/cartography/post/mari.local.coves.dev/3mz5f3zd2yk2s/comment/mari.local.coves.dev/3mz5f4bro6c2s
+#   nocomment (missing comment rkey, opens at the top):
+#            social.coves:/c/cartography/post/mari.local.coves.dev/3mz5f3zd2yk2s/comment/mari.local.coves.dev/3zzzzzzzzzzzz
+#   missing: social.coves:/c/cartography/post/mari.local.coves.dev/3zzzzzzzzzzzz
+#   author:  social.coves:/c/cartography/post/nobody-here.local.coves.dev/3mz5f3zd2yk2s
+# Malformed and unsupported shapes (social.coves:/c/x/post/alice/bad%20rkey,
+# social.coves:/c/gaming/wiki/mari.local.coves.dev/3mz5f3zd2yk2s) use d10
+# with EXPECT=unopenable.
+# Run with -e EXPECT=post|comment|nocomment|missing|author.
+# Assumes a signed-in session on the local stack.
+appId: social.coves.dev
+tags:
+  - standalone
+---
+- runFlow:
+    when:
+      true: ${EXPECT == 'post' || EXPECT == 'nocomment'}
+    commands:
+      - extendedWaitUntil:
+          visible: "[\\s\\S]*16 Comment images[\\s\\S]*"
+          timeout: 30000
+      - assertVisible: "[\\s\\S]*5 Comments[\\s\\S]*"
+      - takeScreenshot: build/maestro/d11_${EXPECT}
+      - back
+- runFlow:
+    when:
+      true: ${EXPECT == 'comment'}
+    commands:
+      # Focus scrolls to the nested reply at the end of the thread, so the
+      # post header is off screen.
+      - extendedWaitUntil:
+          visible: "[\\s\\S]*Nested reply with an image\\.[\\s\\S]*"
+          timeout: 30000
+      - assertNotVisible: "[\\s\\S]*16 Comment images[\\s\\S]*"
+      - takeScreenshot: build/maestro/d11_comment
+      - back
+- runFlow:
+    when:
+      true: ${EXPECT == 'missing'}
+    commands:
+      - extendedWaitUntil:
+          visible: "Post Not Found"
+          timeout: 30000
+      - takeScreenshot: build/maestro/d11_missing
+      - tapOn: "Go Back"
+- runFlow:
+    when:
+      true: ${EXPECT == 'author'}
+    commands:
+      - extendedWaitUntil:
+          visible: "This link's author could not be found"
+          timeout: 30000
+      - takeScreenshot: build/maestro/d11_author
+      - tapOn: "Go Back"
+# Every case ends on the home feed with the app in the foreground.
+- extendedWaitUntil:
+    visible: "Discover feed.*"
+    timeout: 15000
+- assertNotVisible: "Post Not Found"
+- assertNotVisible: "Author Not Found"

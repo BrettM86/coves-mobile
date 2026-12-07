@@ -7,6 +7,7 @@ import 'package:coves_flutter/models/post_get_result.dart';
 import 'package:coves_flutter/models/viewer_authority.dart';
 import 'package:coves_flutter/providers/auth_provider.dart';
 import 'package:coves_flutter/providers/multi_feed_provider.dart';
+import 'package:coves_flutter/providers/sign_in_progress_tracker.dart';
 import 'package:coves_flutter/screens/auth/login_screen.dart';
 import 'package:coves_flutter/screens/auth/signup_screen.dart';
 import 'package:coves_flutter/screens/home/main_shell_screen.dart';
@@ -69,7 +70,7 @@ Finder _key(String key) => find.byKey(ValueKey<String>(key));
 class _SignupNavigationHarness {
   _SignupNavigationHarness() {
     feeds = IdleFeedProvider(auth, apiService: api);
-    router = createRouter(auth, eula, guidelines);
+    router = createRouter(auth, eula, guidelines, signInTracker: signInTracker);
     when(api.getViewerAuthority())
         .thenAnswer((_) async => const ViewerAuthority(instanceAdmin: false));
     when(api.getUnreadCount()).thenAnswer((_) async => 0);
@@ -83,6 +84,7 @@ class _SignupNavigationHarness {
   final auth = GatedSignInAuthProvider();
   final eula = AcceptedEulaProvider();
   final guidelines = AcceptedGuidelinesProvider();
+  final signInTracker = SignInProgressTracker();
   final api = MockCovesApiService();
   late final MultiFeedProvider feeds;
   late final GoRouter router;
@@ -92,6 +94,9 @@ class _SignupNavigationHarness {
       providers: [
         Provider<PostChangeBroadcast>.value(value: PostChangeBroadcast()),
         ChangeNotifierProvider<AuthProvider>.value(value: auth),
+        ChangeNotifierProvider<SignInProgressTracker>.value(
+          value: signInTracker,
+        ),
         ChangeNotifierProvider<MultiFeedProvider>.value(value: feeds),
         Provider<CovesApiService>.value(value: api),
         viewerAuthorityRegistration(auth: auth, apiService: api),
@@ -120,6 +125,7 @@ class _SignupNavigationHarness {
       guidelines.dispose();
       eula.dispose();
       auth.dispose();
+      signInTracker.dispose();
     });
   }
 }

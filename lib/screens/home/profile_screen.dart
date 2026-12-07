@@ -371,6 +371,12 @@ class _ProfileViewState extends State<_ProfileView> {
       return;
     }
 
+    // A link held during the sign-out opens when it finishes; let the router
+    // settle first and leave for /login only if this screen still shows.
+    await WidgetsBinding.instance.endOfFrame;
+    if (!mounted || !(ModalRoute.isCurrentOf(context) ?? false)) {
+      return;
+    }
     context.go('/login');
   }
 
@@ -389,8 +395,41 @@ class _ProfileViewState extends State<_ProfileView> {
     );
   }
 
+  /// Pops when there is a route below; otherwise (deep-linked entry) goes to
+  /// the feed instead of failing to pop or exiting the app.
+  void _goBack() {
+    if (Navigator.of(context).canPop()) {
+      Navigator.of(context).pop();
+    } else {
+      context.go('/feed');
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final content = _buildContent(context);
+    // The shell's own profile tab (no actor) is handled by MainShellScreen's
+    // PopScope, which assumes tab content installs none.
+    if (widget.actor == null) {
+      return content;
+    }
+    return PopScope(
+      // Route-relative and dependency-registering: dialogs or sheets above
+      // this route must not count, and the value must refresh when they close.
+      canPop: ModalRoute.canPopOf(context) ?? false,
+      onPopInvokedWithResult: (didPop, _) {
+        // Re-check instead of inferring from !didPop alone: a pop blocked by
+        // another PopScope on a route with history must not jump to the feed.
+        if (didPop || !mounted || (ModalRoute.canPopOf(context) ?? false)) {
+          return;
+        }
+        context.go('/feed');
+      },
+      child: content,
+    );
+  }
+
+  Widget _buildContent(BuildContext context) {
     final authProvider = context.watch<AuthProvider>();
     final profileProvider = context.watch<UserProfileProvider>();
     final activeTab = _effectiveTab(profileProvider);
@@ -483,10 +522,7 @@ class _ProfileViewState extends State<_ProfileView> {
               // under the status bar instead.
               stretch: true,
               leading: widget.actor != null
-                  ? IconButton(
-                      icon: const BackIcon(),
-                      onPressed: () => context.pop(),
-                    )
+                  ? IconButton(icon: const BackIcon(), onPressed: _goBack)
                   : null,
               automaticallyImplyLeading: widget.actor != null,
               actions: [
@@ -617,7 +653,7 @@ class _ProfileViewState extends State<_ProfileView> {
       foregroundColor: AppColors.textPrimary,
       title: Text(title ?? 'Profile'),
       leading: widget.actor != null
-          ? IconButton(icon: const BackIcon(), onPressed: () => context.pop())
+          ? IconButton(icon: const BackIcon(), onPressed: _goBack)
           : null,
       automaticallyImplyLeading: widget.actor != null,
     );

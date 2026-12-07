@@ -500,8 +500,8 @@ List<_DetectedMention> _mentionsIn(
   }
   final identifier = content.substring(start + 1, end);
   final kind = isHandle
-      ? (_isValidHandle(identifier) ? MentionKind.user : null)
-      : (_isValidCommunity(identifier) ? MentionKind.community : null);
+      ? (isValidHandle(identifier) ? MentionKind.user : null)
+      : (isValidCommunityAddress(identifier) ? MentionKind.community : null);
   if (kind == null) {
     return null;
   }
@@ -539,19 +539,21 @@ final _communityNamePattern = RegExp(
   r'^[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$',
 );
 
-bool _isValidHandle(String identifier) =>
+/// Whether [identifier] is an atproto handle: a DNS hostname of at most 253
+/// characters whose last label starts with a letter
+bool isValidHandle(String identifier) =>
     identifier.length <= _maxHandleLength &&
     _handlePattern.hasMatch(identifier);
 
 /// Whether [identifier] is a community name or a name@origin address whose
 /// origin is a handle
-bool _isValidCommunity(String identifier) {
+bool isValidCommunityAddress(String identifier) {
   final at = identifier.indexOf('@');
   if (at == -1) {
     return _communityNamePattern.hasMatch(identifier);
   }
   return _communityNamePattern.hasMatch(identifier.substring(0, at)) &&
-      _isValidHandle(identifier.substring(at + 1));
+      isValidHandle(identifier.substring(at + 1));
 }
 
 const _atSign = 0x40;

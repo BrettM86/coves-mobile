@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:coves_flutter/constants/app_theme.dart';
 import 'package:coves_flutter/providers/auth_provider.dart';
+import 'package:coves_flutter/providers/sign_in_progress_tracker.dart';
 import 'package:coves_flutter/screens/auth/login_screen.dart';
 import 'package:coves_flutter/screens/landing_screen.dart';
 import 'package:coves_flutter/widgets/primary_button.dart';
@@ -50,8 +51,13 @@ Future<GoRouter> pumpAuthRoutes(
   );
   addTearDown(router.dispose);
   await tester.pumpWidget(
-    ChangeNotifierProvider<AuthProvider>.value(
-      value: auth,
+    MultiProvider(
+      providers: [
+        ChangeNotifierProvider<AuthProvider>.value(value: auth),
+        ChangeNotifierProvider<SignInProgressTracker>(
+          create: (_) => SignInProgressTracker(),
+        ),
+      ],
       child: MaterialApp.router(theme: AppTheme.dark, routerConfig: router),
     ),
   );

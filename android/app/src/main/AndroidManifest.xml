@@ -27,6 +27,11 @@
               android:name="io.flutter.embedding.android.NormalTheme"
               android:resource="@style/NormalTheme"
               />
+            <!-- Hand links that open this activity to the Flutter router -->
+            <meta-data
+              android:name="flutter_deeplinking_enabled"
+              android:value="true"
+              />
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
@@ -34,7 +39,9 @@
 
         </activity>
 
-        <!-- OAuth callback receiver for flutter_web_auth_2 (see OAuthCallbackActivity) -->
+        <!-- Link receiver: the flutter_web_auth_2 OAuth callback and content
+             links (see OAuthCallbackActivity). The prod flavor adds the
+             https://coves.social claim in src/prod/AndroidManifest.xml. -->
         <!-- Uses private-use URI scheme per atproto spec (RFC 8252) -->
         <activity
             android:name=".OAuthCallbackActivity"
@@ -68,6 +75,12 @@
         <intent>
             <action android:name="android.intent.action.PROCESS_TEXT"/>
             <data android:mimeType="text/plain"/>
+        </intent>
+        <!-- Finds browsers for the social.coves/browser channel (MainActivity). -->
+        <intent>
+            <action android:name="android.intent.action.VIEW"/>
+            <category android:name="android.intent.category.BROWSABLE"/>
+            <data android:scheme="https"/>
         </intent>
     </queries>
 </manifest>

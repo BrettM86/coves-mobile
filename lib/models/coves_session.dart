@@ -15,34 +15,6 @@ class CovesSession {
     this.handle,
   });
 
-  /// Create a session from OAuth callback parameters
-  ///
-  /// Expected URL format (RFC 8252 private-use URI scheme):
-  /// `social.coves:/callback?token=...&did=...&session_id=...&handle=...`
-  factory CovesSession.fromCallbackUri(Uri uri) {
-    final token = uri.queryParameters['token'];
-    final did = uri.queryParameters['did'];
-    final sessionId = uri.queryParameters['session_id'];
-    final handle = uri.queryParameters['handle'];
-
-    if (token == null || token.isEmpty) {
-      throw const FormatException('Missing required parameter: token');
-    }
-    if (did == null || did.isEmpty) {
-      throw const FormatException('Missing required parameter: did');
-    }
-    if (sessionId == null || sessionId.isEmpty) {
-      throw const FormatException('Missing required parameter: session_id');
-    }
-
-    return CovesSession(
-      token: Uri.decodeComponent(token),
-      did: did,
-      sessionId: sessionId,
-      handle: handle,
-    );
-  }
-
   /// Create a session from JSON (for storage restoration)
   factory CovesSession.fromJson(Map<String, dynamic> json) {
     return CovesSession(
@@ -79,7 +51,7 @@ class CovesSession {
   /// User's handle (optional)
   ///
   /// Example: alice.bsky.social
-  /// May be null if the backend didn't include it in the callback.
+  /// May be null if the backend didn't return one.
   final String? handle;
 
   /// Convert to JSON for storage

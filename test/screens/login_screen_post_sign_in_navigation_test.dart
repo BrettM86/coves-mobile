@@ -6,6 +6,7 @@ import 'package:coves_flutter/models/post_get_result.dart';
 import 'package:coves_flutter/models/viewer_authority.dart';
 import 'package:coves_flutter/providers/auth_provider.dart';
 import 'package:coves_flutter/providers/multi_feed_provider.dart';
+import 'package:coves_flutter/providers/sign_in_progress_tracker.dart';
 import 'package:coves_flutter/screens/auth/login_screen.dart';
 import 'package:coves_flutter/screens/home/main_shell_screen.dart';
 import 'package:coves_flutter/screens/home/post_detail_loader.dart';
@@ -42,7 +43,7 @@ const _missingPostUri = 'at://did:plc:author/social.coves.community.post/gone';
 class _LoginHarness {
   _LoginHarness() {
     feeds = IdleFeedProvider(auth, apiService: api);
-    router = createRouter(auth, eula, guidelines);
+    router = createRouter(auth, eula, guidelines, signInTracker: signInTracker);
     // A cold /post that resolves as not found renders a static screen,
     // keeping the comments cache and its sign-in handling out of these
     // navigation tests. Mockito cannot build a placeholder of the sealed
@@ -61,6 +62,7 @@ class _LoginHarness {
   final auth = GatedSignInAuthProvider();
   final eula = AcceptedEulaProvider();
   final guidelines = AcceptedGuidelinesProvider();
+  final signInTracker = SignInProgressTracker();
   final api = MockCovesApiService();
   late final MultiFeedProvider feeds;
   late final GoRouter router;
@@ -70,6 +72,9 @@ class _LoginHarness {
       providers: [
         Provider<PostChangeBroadcast>.value(value: PostChangeBroadcast()),
         ChangeNotifierProvider<AuthProvider>.value(value: auth),
+        ChangeNotifierProvider<SignInProgressTracker>.value(
+          value: signInTracker,
+        ),
         ChangeNotifierProvider<MultiFeedProvider>.value(value: feeds),
         Provider<CovesApiService>.value(value: api),
         viewerAuthorityRegistration(auth: auth, apiService: api),
@@ -100,6 +105,7 @@ class _LoginHarness {
       feeds.dispose();
       guidelines.dispose();
       eula.dispose();
+      signInTracker.dispose();
       auth.dispose();
     });
   }
@@ -337,8 +343,13 @@ void main() {
         auth.dispose();
       });
       await tester.pumpWidget(
-        ChangeNotifierProvider<AuthProvider>.value(
-          value: auth,
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider<AuthProvider>.value(value: auth),
+            ChangeNotifierProvider<SignInProgressTracker>(
+              create: (_) => SignInProgressTracker(),
+            ),
+          ],
           child: MaterialApp.router(theme: AppTheme.dark, routerConfig: router),
         ),
       );

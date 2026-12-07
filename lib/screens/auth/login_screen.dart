@@ -10,6 +10,7 @@ import 'package:sentry_flutter/sentry_flutter.dart';
 import '../../constants/app_colors.dart';
 import '../../constants/app_typography.dart';
 import '../../providers/auth_provider.dart';
+import '../../providers/sign_in_progress_tracker.dart';
 import '../../services/coves_auth_service.dart';
 import '../../utils/app_route_observer.dart';
 import '../../widgets/primary_button.dart';
@@ -265,7 +266,7 @@ class _LoginScreenState extends State<LoginScreen> with RouteAware {
     var signedIn = false;
     try {
       final authProvider = Provider.of<AuthProvider>(context, listen: false);
-      await start(authProvider);
+      await context.read<SignInProgressTracker>().track(start(authProvider));
       signedIn = true;
     } on SignInCancelledException {
       // The user backed out of the OAuth flow (closed the tab, hit Cancel
@@ -315,7 +316,17 @@ class _LoginScreenState extends State<LoginScreen> with RouteAware {
       String userMessage;
       String errorCategory;
 
-      if (errorString.contains('timeout') ||
+      if (e is SignInExchangeException) {
+        userMessage = switch (e) {
+          SignInStateMismatchException() =>
+            SignInStateMismatchException.userMessage,
+          SignInCodeRejectedException() =>
+            SignInCodeRejectedException.userMessage,
+          SignInRedemptionFailedException() =>
+            SignInRedemptionFailedException.userMessage,
+        };
+        errorCategory = 'sign_in_exchange';
+      } else if (errorString.contains('timeout') ||
           errorString.contains('socketexception') ||
           errorString.contains('connection')) {
         userMessage =

@@ -5,6 +5,7 @@ import 'package:coves_flutter/main.dart';
 import 'package:coves_flutter/models/notification.dart';
 import 'package:coves_flutter/models/viewer_authority.dart';
 import 'package:coves_flutter/providers/multi_feed_provider.dart';
+import 'package:coves_flutter/providers/sign_in_progress_tracker.dart';
 import 'package:coves_flutter/screens/auth/login_screen.dart';
 import 'package:coves_flutter/screens/home/main_shell_screen.dart';
 import 'package:coves_flutter/screens/home/notifications_screen.dart';
@@ -23,7 +24,7 @@ import '../test_helpers/test_mocks.dart';
 class _RouterHarness {
   _RouterHarness() {
     feeds = IdleFeedProvider(auth, apiService: api);
-    router = createRouter(auth, eula, guidelines);
+    router = createRouter(auth, eula, guidelines, signInTracker: signInTracker);
     when(api.getViewerAuthority())
         .thenAnswer((_) async => const ViewerAuthority(instanceAdmin: false));
     when(api.getUnreadCount()).thenAnswer((_) async => 1);
@@ -40,12 +41,18 @@ class _RouterHarness {
   final auth = GatedSignInAuthProvider();
   final eula = AcceptedEulaProvider();
   final guidelines = AcceptedGuidelinesProvider();
+  final signInTracker = SignInProgressTracker();
   final api = MockCovesApiService();
   late final MultiFeedProvider feeds;
   late final GoRouter router;
 
   Widget app() => MultiProvider(
-    providers: routerShellProviders(auth: auth, api: api, feeds: feeds),
+    providers: routerShellProviders(
+      auth: auth,
+      api: api,
+      feeds: feeds,
+      signInTracker: signInTracker,
+    ),
     child: MaterialApp.router(theme: AppTheme.dark, routerConfig: router),
   );
 
@@ -55,6 +62,7 @@ class _RouterHarness {
     router.dispose();
     guidelines.dispose();
     eula.dispose();
+    signInTracker.dispose();
     auth.dispose();
   }
 }

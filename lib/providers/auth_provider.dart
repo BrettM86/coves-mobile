@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:sentry_flutter/sentry_flutter.dart';
 
 import '../models/coves_session.dart';
 import '../services/coves_auth_service.dart';
@@ -22,6 +23,16 @@ enum ReauthenticationResult {
   /// The sign-in completed for an account other than the current one; its
   /// session was discarded.
   differentAccount,
+
+  /// The sign-in callback did not carry this sign-in's state.
+  stateMismatch,
+
+  /// The token endpoint rejected the callback's one-time code.
+  codeRejected,
+
+  /// The callback's one-time code could not be redeemed (network error,
+  /// server error, or an incomplete answer).
+  redemptionFailed,
 }
 
 /// Authentication Provider
@@ -261,7 +272,10 @@ class AuthProvider with ChangeNotifier {
       // Cancel is not an error: don't record _error or flip auth state.
       // The finally block still clears _isLoading.
       rethrow;
-    } on Object catch (e) {
+    } on Object catch (e, stackTrace) {
+      if (e is SignInExchangeException) {
+        _reportSignInExchangeFailure(e, stackTrace, action: 'sign_in');
+      }
       _error = e.toString();
       _isAuthenticated = false;
       _session = null;
@@ -295,6 +309,14 @@ class AuthProvider with ChangeNotifier {
       session = await _authService.authenticate(current.handle ?? current.did);
     } on SignInCancelledException {
       return ReauthenticationResult.cancelled;
+    } on SignInExchangeException catch (e, stackTrace) {
+      _reportSignInExchangeFailure(e, stackTrace, action: 'reauthenticate');
+      return switch (e) {
+        SignInStateMismatchException() => ReauthenticationResult.stateMismatch,
+        SignInCodeRejectedException() => ReauthenticationResult.codeRejected,
+        SignInRedemptionFailedException() =>
+          ReauthenticationResult.redemptionFailed,
+      };
     } on Object catch (e) {
       if (kDebugMode) {
         print('Reauthentication failed (${e.runtimeType})');
@@ -410,6 +432,30 @@ class AuthProvider with ChangeNotifier {
       }
       return false;
     }
+  }
+
+  /// Reports [error] to Sentry with the allowlisted names of the callback's
+  /// parameters and a count of the others. Never their values: [error]
+  /// carries only those names and the count.
+  void _reportSignInExchangeFailure(
+    SignInExchangeException error,
+    StackTrace stackTrace, {
+    required String action,
+  }) {
+    unawaited(
+      Sentry.captureException(
+        error,
+        stackTrace: stackTrace,
+        withScope: (scope) {
+          scope
+            ..setTag('action', action)
+            ..setContexts('sign_in_callback', {
+              'parameters': error.callbackParameters,
+              'other_parameter_count': error.otherCallbackParameterCount,
+            });
+        },
+      ),
+    );
   }
 
   // The probe and [refreshToken] can await the same shared refresh; whichever

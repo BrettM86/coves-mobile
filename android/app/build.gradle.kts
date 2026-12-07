@@ -42,6 +42,10 @@ android {
         versionName = flutter.versionName
     }
 
+    buildFeatures {
+        buildConfig = true
+    }
+
     // Flutter flavors for side-by-side installation
     flavorDimensions += "environment"
     productFlavors {
@@ -49,11 +53,16 @@ android {
             dimension = "environment"
             applicationIdSuffix = ""
             resValue("string", "app_name", "Coves")
+            // The https origin whose links the app opens (claimed in
+            // src/prod/AndroidManifest.xml).
+            buildConfigField("String", "WEB_LINK_ORIGIN", "\"https://coves.social\"")
         }
         create("dev") {
             dimension = "environment"
             applicationIdSuffix = ".dev"
             resValue("string", "app_name", "Coves Dev")
+            // No https links: the dev flavor claims none.
+            buildConfigField("String", "WEB_LINK_ORIGIN", "\"\"")
         }
     }
 

@@ -1365,6 +1365,14 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                     backgroundColor: AppColors.background,
                     surfaceTintColor: Colors.transparent,
                     foregroundColor: AppColors.textPrimary,
+                    // A deep-linked post is the sole route, so there is no
+                    // implied back control; give it one that goes to the feed.
+                    leading: (ModalRoute.canPopOf(context) ?? false)
+                        ? null
+                        : BackButton(
+                            color: AppColors.textPrimary,
+                            onPressed: _goBack,
+                          ),
                     title: _buildCommunityTitle(),
                     centerTitle: false,
                     elevation: 0,

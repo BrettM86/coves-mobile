@@ -121,14 +121,56 @@ void main() {
     });
   });
 
+  // B10
+  group('redactSensitiveParams redacts code and state at a parameter '
+      'boundary', () {
+    final rows = <(String, String, String)>[
+      (
+        'code first, state last',
+        'social.coves:/callback?code=abc123&did=did:plc:test&state=xyz789',
+        'social.coves:/callback?code=[REDACTED]&did=did:plc:test&state=[REDACTED]',
+      ),
+      (
+        'state first, code last',
+        'social.coves:/callback?state=xyz789&did=did:plc:test&code=abc123',
+        'social.coves:/callback?state=[REDACTED]&did=did:plc:test&code=[REDACTED]',
+      ),
+      (
+        'code and state in the middle',
+        'social.coves:/callback?did=did:plc:test&code=abc123&state=xyz789&handle=alice.test',
+        'social.coves:/callback?did=did:plc:test&code=[REDACTED]&state=[REDACTED]&handle=alice.test',
+      ),
+      (
+        'only code and state',
+        'social.coves:/callback?code=abc123&state=xyz789',
+        'social.coves:/callback?code=[REDACTED]&state=[REDACTED]',
+      ),
+      (
+        'barcode and postcode left intact',
+        'https://example.test/search?barcode=x&postcode=y',
+        'https://example.test/search?barcode=x&postcode=y',
+      ),
+      (
+        'app_state left intact, state redacted',
+        'social.coves:/callback?app_state=keep&state=secret',
+        'social.coves:/callback?app_state=keep&state=[REDACTED]',
+      ),
+    ];
+    for (final (name, url, expected) in rows) {
+      test(name, () {
+        expect(CovesAuthService.redactSensitiveParams(url), expected);
+      });
+    }
+  });
+
   group('CovesSession.toString()', () {
     test('should not expose token in toString output', () {
-      const testUrl =
-          'social.coves:/callback?token=secret_token_123&did=did:plc:test&session_id=sess-456&handle=alice.bsky.social';
-
-      final uri = Uri.parse(testUrl);
-      // Create a CovesSession from the callback URI
-      final session = CovesSession.fromCallbackUri(uri);
+      const session = CovesSession(
+        token: 'secret_token_123',
+        did: 'did:plc:test',
+        sessionId: 'sess-456',
+        handle: 'alice.bsky.social',
+      );
 
       // Convert session to string (as would happen in debug logs)
       final sessionString = session.toString();

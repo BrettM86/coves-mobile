@@ -1,0 +1,54 @@
+# Section D — links the platform delivers go through WebLinkParser.
+# Supported community and profile links open their screen; Back returns to
+# the feed (cold) or to the screen the link arrived on (warm). Unsupported
+# and malformed links land on the feed with "This link can't be opened in
+# the app".
+# NOT in config.yaml's flowsOrder: MainActivity has no VIEW intent filter
+# for social.coves, so fire the link via adb BEFORE running this flow. For
+# a cold run force-stop first; for a warm run leave the app on the feed.
+#   adb shell am force-stop social.coves.dev
+#   adb shell "am start -W -n social.coves.dev/social.coves.MainActivity \
+#     -a android.intent.action.VIEW -d 'social.coves:/c/cartography'"
+# Other links: social.coves:/c/cartography@coves.social,
+#   social.coves:/profile/mari.local.coves.dev, social.coves:/u/<handle>,
+#   social.coves:/settings/whatever, social.coves:/profile/%FF,
+#   social.coves:/feed?x=%FF
+# Run with -e EXPECT=community|profile|unopenable. For unopenable, the
+# message is a 4-second SnackBar that is gone before Maestro attaches:
+# start this flow first and fire the link about 8 seconds later.
+# Assumes a signed-in session on the local stack (cartography is seeded).
+appId: social.coves.dev
+tags:
+  - standalone
+---
+- runFlow:
+    when:
+      true: ${EXPECT == 'community'}
+    commands:
+      - extendedWaitUntil:
+          visible: "[\\s\\S]*!cartography@coves.social[\\s\\S]*"
+          timeout: 30000
+      - takeScreenshot: build/maestro/d10_community
+      - back
+- runFlow:
+    when:
+      true: ${EXPECT == 'profile'}
+    commands:
+      - extendedWaitUntil:
+          visible: "[\\s\\S]*did:plc:[\\s\\S]*"
+          timeout: 30000
+      - takeScreenshot: build/maestro/d10_profile
+      - back
+- runFlow:
+    when:
+      true: ${EXPECT == 'unopenable'}
+    commands:
+      - extendedWaitUntil:
+          visible: "This link can't be opened in the app"
+          timeout: 15000
+      - takeScreenshot: build/maestro/d10_unopenable
+# Every case ends on the home feed with the app in the foreground.
+- extendedWaitUntil:
+    visible: "Discover feed.*"
+    timeout: 15000
+- assertNotVisible: "[\\s\\S]*did:plc:[\\s\\S]*"

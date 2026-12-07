@@ -1,5 +1,8 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:math';
 
+import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -57,6 +60,87 @@ class SessionReplacementDiscardedException implements Exception {
   String toString() => 'Session changed during replacement; result discarded';
 }
 
+/// A sign-in that came back from the browser but could not be turned into a
+/// session. Carries only the names of the callback's query parameters that
+/// are in [reportableCallbackParameters], and a count of the others, never
+/// their values, so it is safe to log and report.
+sealed class SignInExchangeException implements Exception {
+  const SignInExchangeException({
+    required this.callbackParameters,
+    this.otherCallbackParameterCount = 0,
+  });
+
+  /// The callback parameter names that may be reported. The callback URL is
+  /// untrusted (any app can open the custom scheme), so any other name is
+  /// only counted.
+  static const reportableCallbackParameters = {
+    'code',
+    'state',
+    'error',
+    'error_description',
+    'token',
+    'turnstileToken',
+    'iss',
+    'did',
+    'session_id',
+    'handle',
+  };
+
+  /// Sorted names of the callback's query parameters that are in
+  /// [reportableCallbackParameters].
+  final List<String> callbackParameters;
+
+  /// How many of the callback's query parameters are not in
+  /// [reportableCallbackParameters].
+  final int otherCallbackParameterCount;
+}
+
+/// Thrown when the sign-in callback's `state` is missing or is not the one
+/// this sign-in sent: the callback did not come from this sign-in. Nothing
+/// in it was read or stored and the backend was not called.
+class SignInStateMismatchException extends SignInExchangeException {
+  const SignInStateMismatchException({
+    super.callbackParameters = const <String>[],
+    super.otherCallbackParameterCount,
+  });
+
+  static const userMessage = 'Sign-in was interrupted. Please try again.';
+
+  @override
+  String toString() => 'Sign-in callback state did not match';
+}
+
+/// Thrown when the token endpoint rejects the callback's one-time code
+/// (HTTP 400): it is unknown, expired, already used, or the verifier does
+/// not match.
+class SignInCodeRejectedException extends SignInExchangeException {
+  const SignInCodeRejectedException({
+    super.callbackParameters = const <String>[],
+    super.otherCallbackParameterCount,
+  });
+
+  static const userMessage = 'Sign-in expired. Please sign in again.';
+
+  @override
+  String toString() => 'Sign-in code rejected';
+}
+
+/// Thrown when the callback's one-time code could not be redeemed for any
+/// reason other than a rejection: no code in the callback, a network error,
+/// a non-200 answer other than 400, a 200 answer missing a required field,
+/// or a sign-in started before [CovesAuthService.initialize].
+class SignInRedemptionFailedException extends SignInExchangeException {
+  const SignInRedemptionFailedException({
+    super.callbackParameters = const <String>[],
+    super.otherCallbackParameterCount,
+  });
+
+  static const userMessage = "Couldn't finish signing in. Try again.";
+
+  @override
+  String toString() => 'Sign-in code redemption failed';
+}
+
 /// Outcome of probing the backend with the stored session token.
 ///
 /// [indeterminate] means the probe couldn't reach a verdict (network error,
@@ -75,8 +159,10 @@ enum SessionValidationResult { valid, invalid, indeterminate }
 /// - CSRF protection
 ///
 /// This client just needs to:
-/// 1. Open browser to backend's /oauth/mobile/login
-/// 2. Receive sealed token via Universal Link / custom scheme
+/// 1. Open browser to backend's /oauth/mobile/login with a S256 code
+///    challenge and a state
+/// 2. Receive a one-time code via the custom scheme, check its state, and
+///    redeem the code with the verifier at /oauth/mobile/token
 /// 3. Store and use the sealed token
 /// 4. Call /oauth/refresh when needed
 /// 5. Call /oauth/logout to sign out
@@ -190,6 +276,9 @@ class CovesAuthService {
       // User backed out of the flow — propagate untouched so callers can
       // treat it as a non-error (no scary message, no crash reporting).
       rethrow;
+    } on SignInExchangeException {
+      // Typed so callers can show its own message and report it.
+      rethrow;
     } on Exception catch (e) {
       if (kDebugMode) {
         print('Sign-in failed: $e');
@@ -214,7 +303,7 @@ class CovesAuthService {
       // flutter_web_auth_2 signals user cancellation (browser dismissed,
       // system auth sheet cancelled) as PlatformException(code: 'CANCELED')
       // on every platform. Detect it via that typed signal, scoped to the
-      // authenticate call ONLY, so exceptions from parseCallbackUrl —
+      // authenticate call ONLY, so exceptions from _codeFromCallback —
       // which can embed server-controlled text like "cancelled" — are
       // never reclassified as a quiet user cancel.
       if (e.code == 'CANCELED') {
@@ -227,20 +316,34 @@ class CovesAuthService {
   /// Runs the OAuth flow for [handle] and returns the session it produced,
   /// without storing it or making it current.
   ///
-  /// Throws [SignInCancelledException] when the user backs out, and any
-  /// other exception from the flow or the callback unwrapped.
+  /// Throws [SignInCancelledException] when the user backs out, a
+  /// [SignInExchangeException] when the callback's state does not match or
+  /// its code cannot be redeemed, and any other exception from the flow or
+  /// the callback unwrapped.
   Future<CovesSession> authenticate(String handle) async {
     final normalizedHandle = validateAndNormalizeHandle(handle);
+    // Redeeming the code needs the HTTP client; fail before the browser opens
+    // rather than with a TypeError after the user has signed in.
+    if (_dio == null) {
+      throw const SignInRedemptionFailedException();
+    }
 
     if (kDebugMode) {
       print('Starting sign-in for: $normalizedHandle');
     }
 
-    // Build the OAuth login URL
-    final loginUrl = _buildLoginUrl(normalizedHandle);
+    // The verifier and app state belong to this call alone: they stay in
+    // these locals and are never logged or stored.
+    final codeVerifier = _randomUnpaddedBase64Url(32);
+    final appState = _randomUnpaddedBase64Url(16);
+    final loginUrl = _buildLoginUrl(
+      normalizedHandle,
+      codeChallenge: codeChallengeFor(codeVerifier),
+      appState: appState,
+    );
 
     if (kDebugMode) {
-      print('Opening browser: $loginUrl');
+      print('Opening browser: ${redactSensitiveParams(loginUrl)}');
       print('Callback scheme: ${OAuthConfig.callbackScheme}');
     }
 
@@ -248,19 +351,15 @@ class CovesAuthService {
     // Backend redirects to custom scheme: social.coves:/callback
     final resultUrl = await _openBrowserSession(loginUrl);
 
-    if (kDebugMode) {
-      final redactedUrl = redactSensitiveParams(resultUrl);
-      print('Received callback URL: $redactedUrl');
-    }
+    final (:code, :callbackParameters, :otherCallbackParameterCount) =
+        _codeFromCallback(resultUrl, appState: appState);
 
-    // Parse the callback URL to extract session data
-    final session = parseCallbackUrl(resultUrl);
-
-    if (kDebugMode) {
-      print('Session created: $session');
-    }
-
-    return session;
+    return _redeemCode(
+      code: code,
+      codeVerifier: codeVerifier,
+      callbackParameters: callbackParameters,
+      otherCallbackParameterCount: otherCallbackParameterCount,
+    );
   }
 
   /// Saves [session] to secure storage and makes it the current session, only
@@ -306,26 +405,32 @@ class CovesAuthService {
     _session = session;
   }
 
-  /// Parse an OAuth callback URL into a session.
+  /// A `%` not followed by two hex digits.
+  static final RegExp _invalidPercentEscape = RegExp('%(?![0-9A-Fa-f]{2})');
+
+  /// Reads the one-time code from an OAuth callback URL.
   ///
-  /// The authorization server may redirect back with an error instead of
-  /// token parameters — e.g. `error=access_denied` when the user cancels
-  /// on the PDS sign-in page or denies the consent screen. That case is
-  /// surfaced as [SignInCancelledException]; other server-reported errors
-  /// and missing/malformed parameters throw a descriptive [Exception] /
-  /// [FormatException].
-  @visibleForTesting
-  static CovesSession parseCallbackUrl(String resultUrl) {
-    final Uri callbackUri;
+  /// The callback's `state` must equal [appState] before anything else in
+  /// it is read; otherwise [SignInStateMismatchException]. Then an `error`
+  /// is surfaced: `error=access_denied` (the user cancelled on the PDS
+  /// sign-in page or denied consent) as [SignInCancelledException], any
+  /// other as a descriptive [Exception]. A `token` parameter is ignored; a
+  /// callback without a code throws [SignInRedemptionFailedException].
+  /// Malformed URLs throw [FormatException].
+  static ({
+    String code,
+    List<String> callbackParameters,
+    int otherCallbackParameterCount,
+  })
+  _codeFromCallback(String resultUrl, {required String appState}) {
     final Map<String, String> queryParameters;
     try {
-      callbackUri = Uri.parse(resultUrl);
       // Accessing queryParameters forces percent/UTF-8 decoding, which can
       // throw ArgumentError (an Error, not Exception — it would escape every
       // `on Exception` chain and crash) or a FormatException whose message
-      // echoes the raw URL (including the token). Convert both to a
+      // echoes the raw URL (including the code). Convert both to a
       // FormatException with a safe, fixed message.
-      queryParameters = callbackUri.queryParameters;
+      queryParameters = Uri.parse(resultUrl).queryParameters;
     } on FormatException {
       throw const FormatException('Malformed callback URL');
       // Intentional Error->Exception conversion at the untrusted-input
@@ -334,6 +439,38 @@ class CovesAuthService {
     } on ArgumentError {
       throw const FormatException(
         'Malformed callback URL: invalid percent-encoding',
+      );
+    }
+
+    // Uri.parse re-escapes an invalid escape such as %ZZ instead of failing,
+    // so check the raw URL and reject it rather than redeem it.
+    if (_invalidPercentEscape.hasMatch(resultUrl)) {
+      throw const FormatException(
+        'Malformed callback URL: invalid percent-encoding',
+      );
+    }
+
+    final callbackParameters =
+        queryParameters.keys
+            .where(
+              SignInExchangeException.reportableCallbackParameters.contains,
+            )
+            .toList()
+          ..sort();
+    final otherCallbackParameterCount =
+        queryParameters.length - callbackParameters.length;
+    if (kDebugMode) {
+      // Names only: the values include the code and state.
+      print(
+        'Received callback with parameters: $callbackParameters '
+        '(+$otherCallbackParameterCount other)',
+      );
+    }
+
+    if (queryParameters['state'] != appState) {
+      throw SignInStateMismatchException(
+        callbackParameters: callbackParameters,
+        otherCallbackParameterCount: otherCallbackParameterCount,
       );
     }
 
@@ -356,17 +493,89 @@ class CovesAuthService {
       throw Exception('Authorization server error: $oauthError$detail');
     }
 
-    try {
-      return CovesSession.fromCallbackUri(callbackUri);
-      // ignore: avoid_catching_errors
-    } on ArgumentError {
-      // Uri.decodeComponent inside fromCallbackUri throws ArgumentError on
-      // malformed percent-encoding (e.g. token=%ZZ) — convert it to a
-      // catchable FormatException so it can't crash the app.
-      throw const FormatException(
-        'Malformed callback URL: invalid percent-encoding',
+    final code = queryParameters['code'];
+    if (code == null || code.isEmpty) {
+      throw SignInRedemptionFailedException(
+        callbackParameters: callbackParameters,
+        otherCallbackParameterCount: otherCallbackParameterCount,
       );
     }
+    return (
+      code: code,
+      callbackParameters: callbackParameters,
+      otherCallbackParameterCount: otherCallbackParameterCount,
+    );
+  }
+
+  /// Redeems [code] with [codeVerifier] at the token endpoint and returns
+  /// the session it answered with. Sent once, never retried: a code is
+  /// single-use, so a second attempt could only be rejected.
+  ///
+  /// Throws [SignInCodeRejectedException] on 400 and
+  /// [SignInRedemptionFailedException] on any other failure.
+  Future<CovesSession> _redeemCode({
+    required String code,
+    required String codeVerifier,
+    required List<String> callbackParameters,
+    required int otherCallbackParameterCount,
+  }) async {
+    final Response<Object?> response;
+    try {
+      response = await _dio!.post<Object?>(
+        OAuthConfig.mobileTokenPath,
+        data: {'code': code, 'code_verifier': codeVerifier},
+        options: Options(
+          contentType: Headers.jsonContentType,
+          extra: {RetryInterceptor.noRetryKey: true},
+        ),
+      );
+    } on DioException catch (e) {
+      final status = e.response?.statusCode;
+      if (kDebugMode) {
+        print('Sign-in code redemption failed: ${status ?? e.type}');
+      }
+      if (status == 400) {
+        throw SignInCodeRejectedException(
+          callbackParameters: callbackParameters,
+          otherCallbackParameterCount: otherCallbackParameterCount,
+        );
+      }
+      throw SignInRedemptionFailedException(
+        callbackParameters: callbackParameters,
+        otherCallbackParameterCount: otherCallbackParameterCount,
+      );
+    }
+
+    final data = response.data;
+    if (response.statusCode == 200 && data is Map) {
+      final sealedToken = data['sealed_token'];
+      final did = data['did'];
+      final sessionId = data['session_id'];
+      final handle = data['handle'];
+      if (sealedToken is String &&
+          sealedToken.isNotEmpty &&
+          did is String &&
+          did.isNotEmpty &&
+          sessionId is String &&
+          sessionId.isNotEmpty) {
+        return CovesSession(
+          token: sealedToken,
+          did: did,
+          sessionId: sessionId,
+          handle: handle is String && handle.isNotEmpty ? handle : null,
+        );
+      }
+    }
+    if (kDebugMode) {
+      print(
+        'Sign-in code redemption answered ${response.statusCode} without a '
+        'complete session',
+      );
+    }
+    throw SignInRedemptionFailedException(
+      callbackParameters: callbackParameters,
+      otherCallbackParameterCount: otherCallbackParameterCount,
+    );
   }
 
   /// Sanitize attacker-influenceable callback text before it is embedded in
@@ -384,6 +593,22 @@ class CovesAuthService {
     }
     return sanitized.isEmpty ? null : sanitized;
   }
+
+  static final Random _secureRandom = Random.secure();
+
+  /// [byteCount] bytes from a secure random source, as unpadded base64url.
+  static String _randomUnpaddedBase64Url(int byteCount) => _unpaddedBase64Url(
+    List<int>.generate(byteCount, (_) => _secureRandom.nextInt(256)),
+  );
+
+  static String _unpaddedBase64Url(List<int> bytes) =>
+      base64Url.encode(bytes).replaceAll('=', '');
+
+  /// The RFC 7636 S256 code challenge for [verifier]: unpadded base64url of
+  /// its SHA-256.
+  @visibleForTesting
+  static String codeChallengeFor(String verifier) =>
+      _unpaddedBase64Url(sha256.convert(ascii.encode(verifier)).bytes);
 
   /// Restore a previous session from secure storage
   ///
@@ -823,13 +1048,20 @@ class CovesAuthService {
   }
 
   /// Build the OAuth login URL
-  String _buildLoginUrl(String handle) {
+  String _buildLoginUrl(
+    String handle, {
+    required String codeChallenge,
+    required String appState,
+  }) {
     final baseUrl = EnvironmentConfig.current.apiUrl;
     final redirectUri = OAuthConfig.redirectUri;
 
     return '$baseUrl/oauth/mobile/login'
         '?handle=${Uri.encodeComponent(handle)}'
-        '&redirect_uri=${Uri.encodeComponent(redirectUri)}';
+        '&redirect_uri=${Uri.encodeComponent(redirectUri)}'
+        '&code_challenge=$codeChallenge'
+        '&code_challenge_method=S256'
+        '&state=$appState';
   }
 
   /// Save session to secure storage
@@ -875,18 +1107,24 @@ class CovesAuthService {
 
   /// Redact sensitive parameters from URLs for safe logging
   ///
-  /// Replaces token values with `[REDACTED]` to prevent leaking
-  /// sealed tokens in debug logs.
+  /// Replaces token, one-time code and state values with `[REDACTED]` to
+  /// prevent leaking them in debug logs. `code` and `state` are matched
+  /// only as whole parameter names (after the start, `?` or `&`), so
+  /// parameters like `barcode` or `app_state` are left alone.
   ///
-  /// Non-sensitive params like DID, handle, and session_id are preserved
-  /// as they're useful for debugging without being security-sensitive.
+  /// Non-sensitive params like DID and handle are preserved as they're
+  /// useful for debugging without being security-sensitive.
   @visibleForTesting
   static String redactSensitiveParams(String url) {
-    // Replace token=xxx with token=[REDACTED]
     // Matches token= followed by any non-whitespace, non-ampersand characters
-    return url.replaceAllMapped(
-      RegExp(r'token=([^&\s]+)'),
-      (match) => 'token=[REDACTED]',
-    );
+    return url
+        .replaceAllMapped(
+          RegExp(r'token=([^&\s]+)'),
+          (match) => 'token=[REDACTED]',
+        )
+        .replaceAllMapped(
+          RegExp(r'(^|[?&])(code|state)=[^&\s]+'),
+          (match) => '${match[1]}${match[2]}=[REDACTED]',
+        );
   }
 }

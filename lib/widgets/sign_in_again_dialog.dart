@@ -1,7 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../constants/app_colors.dart';
 import '../providers/auth_provider.dart';
+import '../providers/sign_in_progress_tracker.dart';
+import '../services/coves_auth_service.dart';
 
 /// Asks the user to sign in again as the current account so image uploads
 /// get the permission they were refused, and runs
@@ -34,12 +39,21 @@ class _SignInAgainDialogState extends State<SignInAgainDialog> {
   bool _signingIn = false;
   ReauthenticationResult? _lastResult;
 
+  /// Keeps a sign-in in progress from the first tap until the dialog closes,
+  /// so a held link never opens over a failure message.
+  Completer<void>? _open;
+
   Future<void> _signIn() async {
     setState(() {
       _signingIn = true;
       _lastResult = null;
     });
-    final result = await widget.authProvider.reauthenticate();
+    final tracker = context.read<SignInProgressTracker>();
+    if (_open == null) {
+      _open = Completer<void>();
+      unawaited(tracker.track(_open!.future));
+    }
+    final result = await tracker.track(widget.authProvider.reauthenticate());
     if (!mounted) {
       return;
     }
@@ -55,8 +69,27 @@ class _SignInAgainDialogState extends State<SignInAgainDialog> {
   }
 
   @override
+  void dispose() {
+    _open?.complete();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     const messageStyle = TextStyle(color: AppColors.error, fontSize: 14);
+    final exchangeFailureMessage = switch (_lastResult) {
+      ReauthenticationResult.stateMismatch =>
+        SignInStateMismatchException.userMessage,
+      ReauthenticationResult.codeRejected =>
+        SignInCodeRejectedException.userMessage,
+      ReauthenticationResult.redemptionFailed =>
+        SignInRedemptionFailedException.userMessage,
+      null ||
+      ReauthenticationResult.success ||
+      ReauthenticationResult.cancelled ||
+      ReauthenticationResult.differentAccount ||
+      ReauthenticationResult.failed => null,
+    };
     return AlertDialog(
       key: const Key('sign-in-again-dialog'),
       backgroundColor: AppColors.background,
@@ -93,6 +126,10 @@ class _SignInAgainDialogState extends State<SignInAgainDialog> {
               key: Key('sign-in-again-failed'),
               style: messageStyle,
             ),
+          ],
+          if (exchangeFailureMessage != null) ...[
+            const SizedBox(height: 12),
+            Text(exchangeFailureMessage, style: messageStyle),
           ],
         ],
       ),

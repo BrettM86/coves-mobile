@@ -10,6 +10,7 @@ import 'package:sentry_flutter/sentry_flutter.dart';
 import 'package:visibility_detector/visibility_detector.dart';
 
 import 'config/oauth_config.dart';
+import 'constants/app_colors.dart';
 import 'constants/app_theme.dart';
 import 'constants/app_typography.dart';
 import 'models/community.dart';
@@ -25,6 +26,7 @@ import 'providers/multi_feed_provider.dart';
 import 'providers/notification_preferences_change_signal.dart';
 import 'providers/notification_preferences_provider.dart';
 import 'providers/notifications_list_provider.dart';
+import 'providers/sign_in_progress_tracker.dart';
 import 'providers/unread_notification_count_provider.dart';
 import 'providers/viewer_authority_provider.dart';
 import 'providers/vote_provider.dart';
@@ -55,7 +57,10 @@ import 'services/viewer_state_hydrator.dart';
 import 'services/vote_service.dart';
 import 'utils/app_route_observer.dart';
 import 'utils/image_preparation.dart';
+import 'utils/pending_link_destination.dart';
+import 'utils/platform_link_routing.dart';
 import 'utils/post_detail_route.dart';
+import 'utils/route_information_observer_errors.dart';
 import 'widgets/icons/lucide_paths.dart';
 import 'widgets/loading_error_states.dart';
 
@@ -76,6 +81,13 @@ Future<void> main() async {
     },
     appRunner: () async {
       WidgetsFlutterBinding.ensureInitialized();
+
+      // Sentry's FlutterError handler is installed before appRunner runs.
+      // Default observers that fail to decode a non-UTF-8 platform link
+      // report noise; go_router still routes the link.
+      FlutterError.onError = dropRouteInformationObserverDecodeErrors(
+        FlutterError.onError,
+      );
 
       // Deletes converted images a killed earlier process left behind.
       unawaited(() async {
@@ -237,6 +249,12 @@ Future<Widget> bootstrapCovesApp() async {
       ChangeNotifierProvider.value(value: authProvider),
       ChangeNotifierProvider.value(value: eulaProvider),
       ChangeNotifierProvider.value(value: communityGuidelinesProvider),
+      // Outlive CovesApp.build, so a rebuilt router still follows a held
+      // link and a sign-in outlives the screen that started it.
+      Provider<PendingLinkDestination>(create: (_) => PendingLinkDestination()),
+      ChangeNotifierProvider<SignInProgressTracker>(
+        create: (_) => SignInProgressTracker(),
+      ),
       ChangeNotifierProvider.value(value: displayPreferencesProvider),
       ChangeNotifierProvider.value(value: voteProvider),
       // Expose the shared API client so screens/widgets can context.read it
@@ -392,10 +410,14 @@ class CovesApp extends StatelessWidget {
       // light theme from landing the app in a half-migrated state.
       darkTheme: AppTheme.dark,
       themeMode: ThemeMode.dark,
-      routerConfig: createRouter(
-        authProvider,
-        eulaProvider,
-        guidelinesProvider,
+      routerConfig: platformLinkRouterConfig(
+        createRouter(
+          authProvider,
+          eulaProvider,
+          guidelinesProvider,
+          pendingDestination: context.read<PendingLinkDestination>(),
+          signInTracker: context.read<SignInProgressTracker>(),
+        ),
       ),
       restorationScopeId: 'app',
       debugShowCheckedModeBanner: false,
@@ -408,12 +430,109 @@ class CovesApp extends StatelessWidget {
 GoRouter createRouter(
   AuthProvider authProvider,
   EulaProvider eulaProvider,
-  CommunityGuidelinesProvider guidelinesProvider,
-) {
-  return GoRouter(
+  CommunityGuidelinesProvider guidelinesProvider, {
+  PendingLinkDestination? pendingDestination,
+  SignInProgressTracker? signInTracker,
+}) {
+  final pending = pendingDestination ?? PendingLinkDestination();
+  // Platform links wait while auth state loads, behind either legal gate
+  // (which also covers EULA and guidelines state loading: neither is
+  // accepted until it has loaded), and during a sign-in.
+  bool linksMustWait() =>
+      authProvider.isLoading ||
+      !eulaProvider.hasAccepted ||
+      !guidelinesProvider.hasAccepted ||
+      (signInTracker?.isInProgress ?? false);
+
+  // A sign-in also sets the auth state loading, so only the legal gates
+  // tell a wait for the sign-in apart from a wait for app state.
+  bool linksWaitOnlyForSignIn() =>
+      (signInTracker?.isInProgress ?? false) &&
+      eulaProvider.hasAccepted &&
+      guidelinesProvider.hasAccepted;
+
+  // Screens a held link replaces rather than opens over.
+  bool isGateOrWaitLocation(String path) =>
+      path == '/eula' ||
+      path == '/community-guidelines' ||
+      path == platformLinkWaitLocation;
+
+  // Sign-in screens that leave on their own once their sign-in succeeds.
+  const signInPaths = {'/login', '/signup'};
+  // Frames a held link waits for a sign-in screen to leave before it opens
+  // over it anyway: a login screen covered by a dialog does not leave.
+  const signInScreenLeaveFrameBound = 10;
+
+  late final GoRouter router;
+  var heldLinkReleasing = false;
+  var signInScreenFramesLeft = 0;
+
+  // Checks after each frame whether the held link can open, and pushes it
+  // once it can. A signed-in user's sign-in screen leaves a few frames after
+  // its sign-in finishes (a sign-up screen pops first, then the login
+  // screen), and a push before that would be the route it pops, so the
+  // link waits while a sign-in screen is the top route, for at most
+  // [signInScreenLeaveFrameBound] frames. Navigating from a post-frame
+  // callback keeps it out of the redirect that started the release.
+  void releaseHeldLinkAfterFrame() {
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) {
+        // A sign-in or gate that started since then holds it again; the
+        // redirect replaces the stack with it once a gate is passed. A link
+        // that opened since then, or a redirect, took it.
+        if (linksMustWait() ||
+            !pending.holdsLinkOpeningOnTop ||
+            router.routerDelegate.navigatorKey.currentState == null) {
+          heldLinkReleasing = false;
+          return;
+        }
+        final configuration = router.routerDelegate.currentConfiguration;
+        final signInScreenOnTop =
+            configuration.isNotEmpty &&
+            signInPaths.contains(router.state.uri.path);
+        if (signInScreenOnTop &&
+            authProvider.isAuthenticated &&
+            signInScreenFramesLeft > 0) {
+          signInScreenFramesLeft--;
+          releaseHeldLinkAfterFrame();
+          return;
+        }
+        heldLinkReleasing = false;
+        final held = pending.take()!;
+        if (isGateOrWaitLocation(configuration.uri.path)) {
+          router.go(held);
+        } else {
+          unawaited(router.push(held));
+        }
+      })
+      ..scheduleFrame();
+  }
+
+  // Pushes a warm link held only for a sign-in over the current screen once
+  // links can open, as a warm link that did not wait is pushed, so a
+  // composer under the sign-in is kept and Back returns to it.
+  void openHeldLinkOnTop() {
+    if (heldLinkReleasing) {
+      return;
+    }
+    heldLinkReleasing = true;
+    signInScreenFramesLeft = signInScreenLeaveFrameBound;
+    releaseHeldLinkAfterFrame();
+  }
+
+  router = GoRouter(
     observers: [appRouteObserver],
     routes: [
       GoRoute(path: '/', builder: (context, state) => const LandingScreen()),
+      GoRoute(
+        path: platformLinkWaitLocation,
+        builder: (context, state) => const Scaffold(
+          backgroundColor: AppColors.background,
+          body: Center(
+            child: CircularProgressIndicator(color: AppColors.primary),
+          ),
+        ),
+      ),
       GoRoute(path: '/login', builder: (context, state) => const LoginScreen()),
       GoRoute(
         path: '/signup',
@@ -477,6 +596,30 @@ GoRouter createRouter(
           );
         },
       ),
+      // Post and comment links (WebLinkParser): the loader resolves the
+      // owner and commenter and finds the post by owner and record key.
+      GoRoute(
+        path: '/post/:owner/:rkey',
+        builder: (context, state) => PostDetailLoader.byOwner(
+          postLink: (
+            owner: state.pathParameters['owner']!,
+            rkey: state.pathParameters['rkey']!,
+          ),
+        ),
+      ),
+      GoRoute(
+        path: '/post/:owner/:rkey/comment/:commenter/:commentRkey',
+        builder: (context, state) => PostDetailLoader.byOwner(
+          postLink: (
+            owner: state.pathParameters['owner']!,
+            rkey: state.pathParameters['rkey']!,
+          ),
+          commentLink: (
+            commenter: state.pathParameters['commenter']!,
+            commentRkey: state.pathParameters['commentRkey']!,
+          ),
+        ),
+      ),
       GoRoute(
         path: '/post/:postUri',
         builder: (context, state) {
@@ -530,6 +673,7 @@ GoRouter createRouter(
       authProvider,
       eulaProvider,
       guidelinesProvider,
+      ?signInTracker,
     ]),
     redirect: (context, state) {
       final isAuthenticated = authProvider.isAuthenticated;
@@ -556,6 +700,25 @@ GoRouter createRouter(
           currentPath != '/community-guidelines' &&
           currentPath != '/eula') {
         return '/community-guidelines';
+      }
+
+      // Follow a held link once it can open. Must run only where the taken
+      // location is returned. A warm link held only for a sign-in is pushed
+      // over the current screen instead, unless a gate or the wait screen
+      // has since replaced that screen.
+      if (!linksMustWait()) {
+        if (pending.holdsLinkOpeningOnTop &&
+            !isGateOrWaitLocation(currentPath)) {
+          openHeldLinkOnTop();
+        } else {
+          final held = pending.take();
+          if (held != null) {
+            return held;
+          }
+        }
+        if (currentPath == platformLinkWaitLocation) {
+          return '/';
+        }
       }
 
       // Prevent navigating to acceptance screens in accept mode after
@@ -606,4 +769,11 @@ GoRouter createRouter(
       return const LandingScreen();
     },
   );
+  waitPlatformLinks(
+    router,
+    pending,
+    mustWait: linksMustWait,
+    waitsOnlyForSignIn: linksWaitOnlyForSignIn,
+  );
+  return router;
 }

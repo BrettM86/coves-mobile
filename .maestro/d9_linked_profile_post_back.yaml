@@ -1,0 +1,125 @@
+# Section D — a profile or post opened by deep link is the only route on the
+# stack; the in-app back arrow and system Back must both go to the home feed
+# instead of exiting the app. Pushed-from-feed back is covered by f2 (profile)
+# and the FROM_FEED mode below.
+# NOT in config.yaml's flowsOrder: MainActivity has no VIEW intent filter, so
+# for the deep-link modes the link must be fired via adb BEFORE running this
+# flow, with the app cold (those modes intentionally have no launchApp):
+#   adb shell am force-stop social.coves.dev
+#   adb shell am start -W -n social.coves.dev/social.coves.MainActivity \
+#     -a android.intent.action.VIEW -d 'social.coves:///profile/mari.local.coves.dev'
+#   adb shell am start -W -n social.coves.dev/social.coves.MainActivity \
+#     -a android.intent.action.VIEW \
+#     -d 'social.coves:///post/at%3A%2F%2Fdid%3Aplc%3Avfwril2cjdbj2i3smrb3duke%2Fsocial.coves.community.postv2%2F3my53kwbw5k6s'
+# (the post is the seeded "QA deep chain fixture" in !science.)
+# Run with -e SCREEN=profile|post -e BACK=arrow|system, or -e SCREEN=feed to
+# open a profile and a post from the feed and come back.
+# Assumes a signed-in session.
+appId: social.coves.dev
+tags:
+  - standalone
+---
+# ---- Deep-linked profile ----
+- runFlow:
+    when:
+      true: ${SCREEN == 'profile'}
+    commands:
+      - extendedWaitUntil:
+          visible: "[\\s\\S]*did:plc:[\\s\\S]*"
+          timeout: 30000
+      - assertVisible: "[\\s\\S]*\\d+ Posts[\\s\\S]*"
+      - takeScreenshot: build/maestro/d9_profile_deeplinked
+# ---- Deep-linked post ----
+- runFlow:
+    when:
+      true: ${SCREEN == 'post'}
+    commands:
+      - extendedWaitUntil:
+          visible: "QA deep chain fixture"
+          timeout: 30000
+      - takeScreenshot: build/maestro/d9_post_deeplinked
+# ---- Leave by the in-app back arrow ----
+- runFlow:
+    when:
+      true: ${(SCREEN == 'profile' || SCREEN == 'post') && BACK == 'arrow'}
+    commands:
+      - runFlow:
+          when:
+            true: ${SCREEN == 'post'}
+          commands:
+            - tapOn: "Back"
+      # The profile back arrow is an unlabelled IconButton in the top-left.
+      - runFlow:
+          when:
+            true: ${SCREEN == 'profile'}
+          commands:
+            - tapOn:
+                point: "7%,6%"
+# ---- Leave by system Back ----
+- runFlow:
+    when:
+      true: ${(SCREEN == 'profile' || SCREEN == 'post') && BACK == 'system'}
+    commands:
+      - back
+# Landed on the home feed, app still in the foreground.
+- runFlow:
+    when:
+      true: ${SCREEN == 'profile' || SCREEN == 'post'}
+    commands:
+      - extendedWaitUntil:
+          visible: "Discover feed.*"
+          timeout: 15000
+      - assertNotVisible: "QA deep chain fixture"
+      - assertNotVisible: "[\\s\\S]*did:plc:[\\s\\S]*"
+      - takeScreenshot: build/maestro/d9_back_to_feed
+# ---- Opened from the feed: Back returns to the same feed position ----
+- runFlow:
+    when:
+      true: ${SCREEN == 'feed'}
+    commands:
+      - retry:
+          maxRetries: 2
+          commands:
+            - launchApp:
+                stopApp: true
+            - extendedWaitUntil:
+                visible: "Discover feed.*"
+                timeout: 30000
+      - waitForAnimationToEnd:
+          timeout: 5000
+      # Scroll off the top so a return to the top would be visible.
+      - swipe:
+          start: "50%,75%"
+          end: "50%,35%"
+      - waitForAnimationToEnd:
+          timeout: 5000
+      - copyTextFrom:
+          text: "@[a-z0-9.\\-]+\\.local\\.coves\\.dev"
+          index: 0
+      - evalScript: ${output.anchorHandle = maestro.copiedText}
+      - tapOn:
+          text: ${output.anchorHandle}
+          index: 0
+      - extendedWaitUntil:
+          visible: "[\\s\\S]*did:plc:[\\s\\S]*"
+          timeout: 15000
+      - tapOn:
+          point: "7%,6%"
+      - extendedWaitUntil:
+          visible: "Discover feed.*"
+          timeout: 15000
+      - assertVisible: ${output.anchorHandle}
+      - takeScreenshot: build/maestro/d9_feed_after_profile
+      # Open the post body under that author's handle, then system Back.
+      - tapOn:
+          text: "View [0-9]+ comments?[\\s\\S]*"
+          index: 0
+      - extendedWaitUntil:
+          visible: "[0-9]+ Comments?|[\\s\\S]*No comments yet[\\s\\S]*"
+          timeout: 15000
+      - back
+      - extendedWaitUntil:
+          visible: "Discover feed.*"
+          timeout: 15000
+      - assertVisible: ${output.anchorHandle}
+      - takeScreenshot: build/maestro/d9_feed_after_post

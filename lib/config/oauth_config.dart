@@ -21,6 +21,10 @@ class OAuthConfig {
   /// Get the redirect URI (same for all environments)
   static String get redirectUri => _redirectUri;
 
+  /// Backend path that redeems a sign-in callback's one-time code for a
+  /// session.
+  static const String mobileTokenPath = '/oauth/mobile/token';
+
   /// Get the callback scheme for FlutterWebAuth2
   static String get callbackScheme => customScheme;
 

@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:coves_flutter/constants/app_theme.dart';
 import 'package:coves_flutter/providers/auth_provider.dart';
+import 'package:coves_flutter/providers/sign_in_progress_tracker.dart';
 import 'package:coves_flutter/screens/auth/signup_screen.dart';
 import 'package:coves_flutter/services/coves_auth_service.dart';
 import 'package:coves_flutter/services/signup_api_service.dart';
@@ -42,9 +43,18 @@ class _RecordingAuthProvider extends FakeAuthProvider {
   final List<String> signIns = [];
   final List<Exception> failures = [];
 
+  /// Read during each sign-in; [signInsTracked] records whether it was
+  /// in progress then.
+  SignInProgressTracker? tracker;
+  final List<bool> signInsTracked = [];
+
   @override
   Future<void> signIn(String handle) async {
     signIns.add(handle);
+    // The tracker starts once signIn returns its future, so look after
+    // the synchronous part, as a real sign-in's browser wait would.
+    await Future<void>.value();
+    signInsTracked.add(tracker?.isInProgress ?? false);
     if (failures.isNotEmpty) {
       throw failures.removeAt(0);
     }
@@ -148,6 +158,7 @@ Object? _bodyOf(RequestOptions options) {
 /// with; '/feed' and '/login' are placeholders.
 class _SignupHarness {
   _SignupHarness() {
+    auth.tracker = signInTracker;
     dio = Dio(BaseOptions(baseUrl: 'https://api.test.coves.social'));
     dio.interceptors.add(
       InterceptorsWrapper(
@@ -207,6 +218,7 @@ class _SignupHarness {
   late final SignupApiService api;
   late final GoRouter router;
   final auth = _RecordingAuthProvider();
+  final signInTracker = SignInProgressTracker();
   final turnstile = _FakeTurnstile();
   DateTime currentTime = DateTime(2026, 12, 5, 12);
   final results = <SignupResult?>[];
@@ -257,14 +269,20 @@ class _SignupHarness {
     addTearDown(() {
       router.dispose();
       auth.dispose();
+      signInTracker.dispose();
     });
   }
 
   /// Pumps the app and opens the sign-up screen from '/'.
   Future<void> open(WidgetTester tester) async {
     await tester.pumpWidget(
-      ChangeNotifierProvider<AuthProvider>.value(
-        value: auth,
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider<AuthProvider>.value(value: auth),
+          ChangeNotifierProvider<SignInProgressTracker>.value(
+            value: signInTracker,
+          ),
+        ],
         child: MaterialApp.router(theme: AppTheme.dark, routerConfig: router),
       ),
     );
@@ -450,6 +468,8 @@ void main() {
       ],
     ]);
     expect(harness.auth.signIns, [_handle]);
+    // Platform links opened during this sign-in wait for it.
+    expect(harness.auth.signInsTracked, [true]);
     expect(harness.results, [SignupResult.signedIn]);
     expect(find.byType(SignupScreen), findsNothing);
     expect(tester.takeException(), isNull);

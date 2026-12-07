@@ -12,6 +12,7 @@ import 'package:coves_flutter/providers/block_provider.dart';
 import 'package:coves_flutter/providers/comments_provider.dart';
 import 'package:coves_flutter/providers/community_subscription_provider.dart';
 import 'package:coves_flutter/providers/multi_feed_provider.dart';
+import 'package:coves_flutter/providers/sign_in_progress_tracker.dart';
 import 'package:coves_flutter/providers/vote_provider.dart';
 import 'package:coves_flutter/screens/auth/login_screen.dart';
 import 'package:coves_flutter/screens/home/create_post_screen.dart';
@@ -167,7 +168,7 @@ class _RouterHarness {
       apiService: api,
       hydrator: ViewerStateHydrator(authProvider: auth, voteProvider: votes),
     );
-    router = createRouter(auth, eula, guidelines);
+    router = createRouter(auth, eula, guidelines, signInTracker: signInTracker);
 
     when(
       api.getComments(
@@ -217,6 +218,7 @@ class _RouterHarness {
   final auth = GatedSignInAuthProvider();
   final eula = AcceptedEulaProvider();
   final guidelines = AcceptedGuidelinesProvider();
+  final signInTracker = SignInProgressTracker();
   final api = MockCovesApiService();
   final voteService = _RecordingVoteService();
   late final VoteProvider votes;
@@ -234,6 +236,9 @@ class _RouterHarness {
       providers: [
         Provider<PostChangeBroadcast>.value(value: PostChangeBroadcast()),
         ChangeNotifierProvider<AuthProvider>.value(value: auth),
+        ChangeNotifierProvider<SignInProgressTracker>.value(
+          value: signInTracker,
+        ),
         ChangeNotifierProvider<VoteProvider>.value(value: votes),
         ChangeNotifierProvider<BlockProvider>.value(value: blocks),
         ChangeNotifierProvider<CommunitySubscriptionProvider>.value(
@@ -270,6 +275,7 @@ class _RouterHarness {
     router.dispose();
     guidelines.dispose();
     eula.dispose();
+    signInTracker.dispose();
     auth.dispose();
   }
 }

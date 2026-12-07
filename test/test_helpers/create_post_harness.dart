@@ -2,6 +2,7 @@
 
 import 'package:coves_flutter/models/community.dart';
 import 'package:coves_flutter/providers/auth_provider.dart';
+import 'package:coves_flutter/providers/sign_in_progress_tracker.dart';
 import 'package:coves_flutter/providers/vote_provider.dart';
 import 'package:coves_flutter/screens/home/create_post_screen.dart';
 import 'package:coves_flutter/services/comments_provider_cache.dart';
@@ -138,6 +139,10 @@ Future<void> pumpWithPostDetailProviders(
             apiService: api,
           ),
           dispose: (_, cache) => cache.dispose(),
+        ),
+        // The sign-in-again dialog reads it.
+        ChangeNotifierProvider<SignInProgressTracker>(
+          create: (_) => SignInProgressTracker(),
         ),
       ],
       child: MaterialApp(

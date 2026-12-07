@@ -5,6 +5,7 @@ import 'package:coves_flutter/providers/multi_feed_provider.dart';
 import 'package:coves_flutter/providers/notification_preferences_change_signal.dart';
 import 'package:coves_flutter/providers/notification_preferences_provider.dart';
 import 'package:coves_flutter/providers/notifications_list_provider.dart';
+import 'package:coves_flutter/providers/sign_in_progress_tracker.dart';
 import 'package:coves_flutter/providers/unread_notification_count_provider.dart';
 import 'package:coves_flutter/providers/viewer_authority_provider.dart';
 import 'package:coves_flutter/providers/vote_provider.dart';
@@ -281,6 +282,9 @@ SingleChildWidget unloadedMultiFeedProvider({
 /// [MultiFeedProvider] is a real one that nothing loads unless a home
 /// `FeedScreen` is also pumped, so it makes no requests on its own.
 ///
+/// The [SignInProgressTracker] is [signInTracker] when given (a router
+/// harness passes the instance it gave `createRouter`), otherwise a new one.
+///
 /// The [ViewerAuthorityProvider] is [viewerAuthority] when given (the caller
 /// owns and disposes it), otherwise a real one built on [apiService]; see
 /// [viewerAuthorityRegistration]. The home feeds stamp their cards with its
@@ -296,9 +300,16 @@ List<SingleChildWidget> profileScreenProviders({
   PostChangeBroadcast? postChangeBroadcast,
   ViewerAuthorityProvider? viewerAuthority,
   NotificationPreferencesChangeSignal? notificationPreferencesChangeSignal,
+  SignInProgressTracker? signInTracker,
 }) {
   return [
     ChangeNotifierProvider<AuthProvider>.value(value: auth),
+    if (signInTracker != null)
+      ChangeNotifierProvider<SignInProgressTracker>.value(value: signInTracker)
+    else
+      ChangeNotifierProvider<SignInProgressTracker>(
+        create: (_) => SignInProgressTracker(),
+      ),
     if (notificationPreferencesChangeSignal != null)
       ChangeNotifierProvider<NotificationPreferencesChangeSignal>.value(
         value: notificationPreferencesChangeSignal,

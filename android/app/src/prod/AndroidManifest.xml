@@ -1,0 +1,19 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- Merged into the link receiver declared in src/main. Unsupported
+             pages under these prefixes (for example /c/<name>/settings)
+             still arrive here; the app opens them in the browser. -->
+        <activity android:name=".OAuthCallbackActivity">
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="https"/>
+                <data android:host="coves.social"/>
+                <data android:pathPrefix="/c/"/>
+                <data android:pathPrefix="/profile/"/>
+                <data android:pathPrefix="/u/"/>
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

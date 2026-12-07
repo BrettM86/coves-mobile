@@ -1,5 +1,8 @@
 import 'dart:async';
+import 'dart:convert';
 
+import 'package:coves_flutter/config/environment_config.dart';
+import 'package:coves_flutter/models/coves_session.dart';
 import 'package:coves_flutter/providers/auth_provider.dart';
 import 'package:coves_flutter/services/coves_auth_service.dart';
 import 'package:dio/dio.dart';
@@ -10,21 +13,42 @@ import 'package:flutter_test/flutter_test.dart';
 
 const _oauthChannel = MethodChannel('flutter_web_auth_2');
 
-const _aliceCallback =
-    'social.coves:/callback?token=old-sealed-token&did=did:plc:alice'
-    '&session_id=old-session-id&handle=alice.test';
-const _aliceNoHandleCallback =
-    'social.coves:/callback?token=old-sealed-token&did=did:plc:alice'
-    '&session_id=old-session-id';
-const _aliceNewCallback =
-    'social.coves:/callback?token=new-sealed-token&did=did:plc:alice'
-    '&session_id=new-session-id&handle=alice.test';
-const _malloryCallback =
-    'social.coves:/callback?token=mallory-sealed-token&did=did:plc:mallory'
-    '&session_id=mallory-session-id&handle=mallory.test';
-const _missingTokenCallback =
-    'social.coves:/callback?did=did:plc:alice&session_id=new-session-id'
-    '&handle=alice.test';
+const _tokenPath = '/oauth/mobile/token';
+
+/// One-time codes the sign-in browser returns, and what the token endpoint
+/// redeems each for. [_rejectedCode] is answered `400 invalid_grant`.
+const _aliceNewCode = 'code-alice-new';
+const _malloryCode = 'code-mallory';
+const _rejectedCode = 'code-rejected';
+
+const _redemptions = <String, Map<String, String>>{
+  _aliceNewCode: {
+    'sealed_token': 'new-sealed-token',
+    'did': 'did:plc:alice',
+    'session_id': 'new-session-id',
+    'handle': 'alice.test',
+  },
+  _malloryCode: {
+    'sealed_token': 'mallory-sealed-token',
+    'did': 'did:plc:mallory',
+    'session_id': 'mallory-session-id',
+    'handle': 'mallory.test',
+  },
+};
+
+/// The callback for [code], carrying the app state from [loginUrl].
+String _callbackFor(String loginUrl, String code) => Uri(
+  scheme: 'social.coves',
+  path: '/callback',
+  queryParameters: {
+    'code': code,
+    'state': Uri.parse(loginUrl).queryParameters['state'] ?? '',
+  },
+).toString();
+
+/// An OAuth response returning the browser with [code].
+Future<Object?> Function(String) _returnsCode(String code) =>
+    (loginUrl) async => _callbackFor(loginUrl, code);
 
 const _tokens = [
   'old-sealed-token',
@@ -90,30 +114,83 @@ class _Harness {
   /// The bearer token each logout request carried.
   final List<String?> logoutTokens = [];
 
-  /// Points the fake OAuth flow at [respond], recording each requested URL.
-  void answerOAuth(Future<Object?> Function() respond) {
+  /// Points the fake OAuth flow at [respond], recording each requested URL
+  /// and passing it to [respond].
+  void answerOAuth(Future<Object?> Function(String loginUrl) respond) {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(_oauthChannel, (call) async {
           if (call.method != 'authenticate') {
             return null;
           }
           final args = call.arguments as Map<Object?, Object?>;
-          oauthUrls.add(args['url']! as String);
-          return respond();
+          final url = args['url']! as String;
+          oauthUrls.add(url);
+          return respond(url);
         });
   }
 
-  /// Holds the OAuth flow open until [release] is called with a callback
-  /// URL; the returned future completes once the flow has been requested.
+  /// Holds the OAuth flow open until [release] is completed with a one-time
+  /// code; the returned future completes once the flow has been requested.
   Future<void> holdOAuth(Completer<String> release) {
     final reached = Completer<void>();
-    answerOAuth(() {
+    answerOAuth((loginUrl) {
       if (!reached.isCompleted) {
         reached.complete();
       }
-      return release.future;
+      return release.future.then((code) => _callbackFor(loginUrl, code));
     });
     return reached.future;
+  }
+
+  /// Answers the token endpoint from [_redemptions] (400 invalid_grant for
+  /// any other code) and the restored-session probe `/api/me` with 200.
+  void answerTokenEndpoint() {
+    dio.interceptors.add(
+      InterceptorsWrapper(
+        onRequest: (options, handler) {
+          if (options.uri.path == '/api/me') {
+            handler.resolve(
+              Response<Map<String, dynamic>>(
+                requestOptions: options,
+                statusCode: 200,
+                data: {'did': 'did:plc:alice'},
+              ),
+            );
+            return;
+          }
+          if (options.uri.path != _tokenPath) {
+            handler.next(options);
+            return;
+          }
+          final data = options.data;
+          final body = data is Map
+              ? data
+              : jsonDecode('$data') as Map<String, dynamic>;
+          final redemption = _redemptions[body['code']];
+          if (redemption == null) {
+            handler.reject(
+              DioException(
+                requestOptions: options,
+                type: DioExceptionType.badResponse,
+                response: Response<Map<String, dynamic>>(
+                  requestOptions: options,
+                  statusCode: 400,
+                  data: {'error': 'invalid_grant'},
+                ),
+              ),
+            );
+            return;
+          }
+          handler.resolve(
+            Response<Map<String, dynamic>>(
+              requestOptions: options,
+              statusCode: 200,
+              data: redemption,
+            ),
+          );
+        },
+      ),
+    );
   }
 
   /// Answers backend requests by path: `/oauth/refresh` with [refreshStatus]
@@ -219,13 +296,17 @@ class _Harness {
 
 typedef CovesSessionSnapshot = (String, String, String, String?);
 
-/// Signs in through the fake OAuth flow with [initialCallback] as
-/// [signInInput].
-Future<_Harness> _signedIn({
-  String signInInput = 'alice.test',
-  String initialCallback = _aliceCallback,
-}) async {
-  FlutterSecureStorage.setMockInitialValues({});
+/// Starts signed in as Alice (`old-sealed-token`), restored from storage,
+/// with [handle] as the session's handle.
+Future<_Harness> _signedIn({String? handle = 'alice.test'}) async {
+  FlutterSecureStorage.setMockInitialValues({
+    'coves_session_${EnvironmentConfig.current.environment.name}': CovesSession(
+      token: 'old-sealed-token',
+      did: 'did:plc:alice',
+      sessionId: 'old-session-id',
+      handle: handle,
+    ).toJsonString(),
+  });
   final storage = _ArmableWriteStorage();
   final dio = Dio();
   final service = CovesAuthService.createTestInstance(
@@ -237,12 +318,25 @@ Future<_Harness> _signedIn({
     storage,
     service,
     AuthProvider(authService: service),
-  )..answerOAuth(() async => initialCallback);
-  await harness.provider.signIn(signInInput);
+  )..answerTokenEndpoint();
+  await harness.provider.initialize();
+  await pumpEventQueue();
   expect(harness.provider.isAuthenticated, true);
   expect(harness.provider.session?.token, 'old-sealed-token');
   return harness;
 }
+
+/// Waits for [writeReached], failing if [reauth] finishes first (it then
+/// never stored a session, and waiting would hang).
+Future<void> _writeReachedBefore(
+  Future<void> writeReached,
+  Future<ReauthenticationResult> reauth,
+) => Future.any([
+  writeReached,
+  reauth.then<void>(
+    (result) => fail('reauthenticate finished ($result) before storing'),
+  ),
+]);
 
 /// Runs [body] while capturing print and debugPrint output into [logs].
 Future<void> _capturingLogs(
@@ -286,7 +380,7 @@ void main() {
       final logs = <String>[];
       await _capturingLogs(logs, () async {
         final harness = await _signedIn();
-        harness.answerOAuth(() async => _aliceNewCallback);
+        harness.answerOAuth(_returnsCode(_aliceNewCode));
 
         final result = await harness.reauthenticate();
 
@@ -356,7 +450,7 @@ void main() {
         final refresh = harness.provider.refreshToken();
         await refreshWriteReached;
 
-        harness.answerOAuth(() async => _aliceNewCallback);
+        harness.answerOAuth(_returnsCode(_aliceNewCode));
         final result = await harness.reauthenticate();
         expect(result, ReauthenticationResult.success);
 
@@ -390,12 +484,9 @@ void main() {
     test('signs in by DID when the session has no handle', () async {
       final logs = <String>[];
       await _capturingLogs(logs, () async {
-        final harness = await _signedIn(
-          signInInput: 'did:plc:alice',
-          initialCallback: _aliceNoHandleCallback,
-        );
+        final harness = await _signedIn(handle: null);
         expect(harness.provider.session?.handle, null);
-        harness.answerOAuth(() async => _aliceNewCallback);
+        harness.answerOAuth(_returnsCode(_aliceNewCode));
 
         final result = await harness.reauthenticate();
 
@@ -412,34 +503,41 @@ void main() {
   group('AuthProvider.reauthenticate non-success outcomes', () {
     // (name, OAuth response, fail the storage write, expected result)
     final rows =
-        <(String, Future<Object?> Function(), bool, ReauthenticationResult)>[
+        <
+          (
+            String,
+            Future<Object?> Function(String),
+            bool,
+            ReauthenticationResult,
+          )
+        >[
           (
             'cancel',
-            () async => throw PlatformException(code: 'CANCELED'),
+            (_) async => throw PlatformException(code: 'CANCELED'),
             false,
             ReauthenticationResult.cancelled,
           ),
           (
             'other platform failure',
-            () async => throw PlatformException(code: 'NETWORK_ERROR'),
+            (_) async => throw PlatformException(code: 'NETWORK_ERROR'),
             false,
             ReauthenticationResult.failed,
           ),
           (
-            'callback missing token',
-            () async => _missingTokenCallback,
+            'code rejected by the token endpoint',
+            _returnsCode(_rejectedCode),
             false,
-            ReauthenticationResult.failed,
+            ReauthenticationResult.codeRejected,
           ),
           (
             'different DID',
-            () async => _malloryCallback,
+            _returnsCode(_malloryCode),
             false,
             ReauthenticationResult.differentAccount,
           ),
           (
-            'storage write fails after same-DID callback',
-            () async => _aliceNewCallback,
+            'storage write fails after same-DID redemption',
+            _returnsCode(_aliceNewCode),
             true,
             ReauthenticationResult.failed,
           ),
@@ -500,7 +598,7 @@ void main() {
         await flowReached;
         expect(await harness.provider.refreshToken(), true);
         expect(harness.provider.session?.sessionId, 'old-session-id');
-        release.complete(_aliceNewCallback);
+        release.complete(_aliceNewCode);
 
         expect(await reauth, ReauthenticationResult.success);
         await harness.expectSessionEverywhere('new-sealed-token');
@@ -520,7 +618,7 @@ void main() {
         final reauth = harness.reauthenticate();
         await flowReached;
         expect(await harness.provider.refreshToken(), false);
-        release.complete(_aliceNewCallback);
+        release.complete(_aliceNewCode);
 
         expect(await reauth, ReauthenticationResult.failed);
         await harness.expectSignedOutEverywhere();
@@ -539,7 +637,7 @@ void main() {
         final reauth = harness.reauthenticate();
         await flowReached;
         await harness.provider.signOut();
-        release.complete(_aliceNewCallback);
+        release.complete(_aliceNewCode);
 
         expect(await reauth, ReauthenticationResult.failed);
         await harness.expectSignedOutEverywhere();
@@ -556,11 +654,11 @@ void main() {
       await _capturingLogs(logs, () async {
         final harness = await _signedIn()
           ..answerBackend()
-          ..answerOAuth(() async => _aliceNewCallback);
+          ..answerOAuth(_returnsCode(_aliceNewCode));
         final reauthWriteReached = harness.storage.gateNextWrite();
 
         final reauth = harness.reauthenticate();
-        await reauthWriteReached;
+        await _writeReachedBefore(reauthWriteReached, reauth);
         expect(await harness.provider.refreshToken(), true);
         harness.storage.releaseGate();
 
@@ -576,11 +674,11 @@ void main() {
       await _capturingLogs(logs, () async {
         final harness = await _signedIn()
           ..answerBackend()
-          ..answerOAuth(() async => _aliceNewCallback);
+          ..answerOAuth(_returnsCode(_aliceNewCode));
         final reauthWriteReached = harness.storage.gateNextWrite();
 
         final reauth = harness.reauthenticate();
-        await reauthWriteReached;
+        await _writeReachedBefore(reauthWriteReached, reauth);
         final signOut = harness.provider.signOut();
         await pumpEventQueue();
         harness.storage.releaseGate();
@@ -603,11 +701,11 @@ void main() {
       await _capturingLogs(logs, () async {
         final harness = await _signedIn()
           ..answerBackend(refreshStatus: 401)
-          ..answerOAuth(() async => _aliceNewCallback);
+          ..answerOAuth(_returnsCode(_aliceNewCode));
         final reauthWriteReached = harness.storage.gateNextWrite();
 
         final reauth = harness.reauthenticate();
-        await reauthWriteReached;
+        await _writeReachedBefore(reauthWriteReached, reauth);
         expect(await harness.provider.refreshToken(), false);
         harness.storage.releaseGate();
 
@@ -629,7 +727,7 @@ void main() {
         final refresh = harness.service.refreshToken();
         await refreshWriteReached;
 
-        harness.answerOAuth(() async => _aliceNewCallback);
+        harness.answerOAuth(_returnsCode(_aliceNewCode));
         expect(await harness.reauthenticate(), ReauthenticationResult.success);
         harness.storage.armed = true;
         harness.storage.releaseGate();

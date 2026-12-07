@@ -3,8 +3,10 @@ import 'package:coves_flutter/providers/auth_provider.dart';
 import 'package:coves_flutter/providers/community_guidelines_provider.dart';
 import 'package:coves_flutter/providers/eula_provider.dart';
 import 'package:coves_flutter/providers/multi_feed_provider.dart';
+import 'package:coves_flutter/providers/sign_in_progress_tracker.dart';
 import 'package:coves_flutter/services/coves_api_service.dart';
 import 'package:coves_flutter/services/post_change_broadcast.dart';
+import 'package:coves_flutter/utils/pending_link_destination.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -50,6 +52,12 @@ void main() {
           ),
           ChangeNotifierProvider<CommunityGuidelinesProvider>(
             create: (_) => FakeGuidelinesProvider(),
+          ),
+          Provider<PendingLinkDestination>(
+            create: (_) => PendingLinkDestination(),
+          ),
+          ChangeNotifierProvider<SignInProgressTracker>(
+            create: (_) => SignInProgressTracker(),
           ),
           Provider<CovesApiService>(
             create: (_) => CovesApiService(

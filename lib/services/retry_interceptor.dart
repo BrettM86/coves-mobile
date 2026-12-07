@@ -37,6 +37,11 @@ class RetryInterceptor extends Interceptor {
   /// Key used in request extras to track retry count
   static const _retryCountKey = 'retryCount';
 
+  /// Request extra that, set to true, keeps this interceptor from retrying
+  /// the request at all (for example a single-use code that a second
+  /// delivery could only fail to redeem).
+  static const noRetryKey = 'noRetry';
+
   final Dio dio;
   final int maxRetries;
   final Duration initialDelay;
@@ -113,8 +118,13 @@ class RetryInterceptor extends Interceptor {
   /// - Bad certificate - security issue
   /// - Response transformation timeout - local processing failure
   /// - Other unknown errors, and dead-socket errors on mutating methods
+  /// - Requests that set [noRetryKey]
   /// - Ambiguous failures on mutating methods - see below
   bool _shouldRetry(DioException err) {
+    if (err.requestOptions.extra[noRetryKey] == true) {
+      return false;
+    }
+
     // Never retry mutating requests (POST etc.) when the failure is
     // ambiguous about whether the server already processed the request:
     // - receiveTimeout: the request was fully sent; only the response

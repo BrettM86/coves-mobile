@@ -11,6 +11,7 @@ import 'package:coves_flutter/models/post_embed_input.dart';
 import 'package:coves_flutter/providers/auth_provider.dart';
 import 'package:coves_flutter/providers/block_provider.dart';
 import 'package:coves_flutter/providers/comments_provider.dart';
+import 'package:coves_flutter/providers/sign_in_progress_tracker.dart';
 import 'package:coves_flutter/providers/vote_provider.dart';
 import 'package:coves_flutter/screens/compose/reply_screen.dart';
 import 'package:coves_flutter/services/coves_api_service.dart';
@@ -110,6 +111,10 @@ class ReplyScreenHarness {
           ChangeNotifierProvider<VoteProvider>.value(value: vote),
           ChangeNotifierProvider<BlockProvider>.value(value: blockProvider),
           Provider<CovesApiService>.value(value: api),
+          // The sign-in-again dialog reads it.
+          ChangeNotifierProvider<SignInProgressTracker>(
+            create: (_) => SignInProgressTracker(),
+          ),
         ],
         child: MaterialApp(
           theme: AppTheme.dark,

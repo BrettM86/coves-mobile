@@ -12,6 +12,7 @@ import '../../constants/app_colors.dart';
 import '../../constants/signup_constants.dart';
 import '../../constants/web_client_paths.dart';
 import '../../providers/auth_provider.dart';
+import '../../providers/sign_in_progress_tracker.dart';
 import '../../providers/signup_controller.dart';
 import '../../services/signup_api_service.dart';
 import '../../widgets/turnstile_challenge.dart';
@@ -137,9 +138,11 @@ class _SignupScreenState extends State<SignupScreen> {
     _ownsApi = widget.api == null;
     _api = widget.api ?? SignupApiService();
     final authProvider = Provider.of<AuthProvider>(context, listen: false);
+    // Links opened during the sign-in wait for it, as on the login screen.
+    final signInTracker = context.read<SignInProgressTracker>();
     _controller = SignupController(
       api: _api,
-      signIn: authProvider.signIn,
+      signIn: (handle) => signInTracker.track(authProvider.signIn(handle)),
       handleSuffix: EnvironmentConfig.current.handleSuffix,
       now: widget.now,
     )..addListener(_onControllerChanged);

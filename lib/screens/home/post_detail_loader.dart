@@ -30,6 +30,14 @@ import 'post_detail_screen.dart';
 /// Injectable for testing; defaults to [CovesApiService.getPost].
 typedef PostFetcher = Future<PostGetResult> Function(String uri);
 
+/// A post named by its author (handle or DID) and record key, as a post
+/// link carries it.
+typedef PostLink = ({String owner, String rkey});
+
+/// A comment named by its author (handle or DID) and record key, as a
+/// comment link carries it.
+typedef CommentLink = ({String commenter, String commentRkey});
+
 /// Post Detail Loader
 ///
 /// Cold-loads a post by AT-URI and renders [PostDetailScreen] once fetched.
@@ -47,21 +55,43 @@ typedef PostFetcher = Future<PostGetResult> Function(String uri);
 /// - Removed by moderation: a tombstone that offers an admin "Restore post"
 ///   when the server grants it to the session that requested the post
 /// - Fetch failure: error state with retry
+/// - Link author not found ([PostDetailLoader.byOwner] only)
 class PostDetailLoader extends StatefulWidget {
   const PostDetailLoader({
-    required this.postUri,
+    required String this.postUri,
     this.fetchPost,
     this.focusCommentUri,
     this.loadedPost,
     super.key,
-  });
+  }) : postLink = null,
+       commentLink = null;
+
+  /// Opens a post link: resolves the link's owner when it is a handle, then
+  /// asks for the `postv2` and the legacy `post` at-URI in one request and
+  /// shows whichever exists. With [commentLink] the post opens focused on
+  /// that comment, or without focus when its author can't be found.
+  const PostDetailLoader.byOwner({
+    required PostLink this.postLink,
+    this.commentLink,
+    super.key,
+  }) : postUri = null,
+       fetchPost = null,
+       focusCommentUri = null,
+       loadedPost = null;
+
+  /// The post a link names, when the loader was opened by owner.
+  final PostLink? postLink;
+
+  /// The comment a link focuses, when the loader was opened by owner.
+  final CommentLink? commentLink;
 
   /// The post the opening surface already loaded, with the session it was
   /// loaded under; shown without a fetch.
   final PostDetailRouteExtra? loadedPost;
 
-  /// Decoded AT-URI of the post to load (must start with `at://`)
-  final String postUri;
+  /// Decoded AT-URI of the post to load (must start with `at://`); null
+  /// when opened by owner.
+  final String? postUri;
 
   /// Optional AT-URI of a comment to scroll to and highlight once loaded.
   final String? focusCommentUri;
@@ -97,6 +127,18 @@ class _PostDetailLoaderState extends State<PostDetailLoader> {
   /// Monotonic id so a stale in-flight fetch can't overwrite a newer one
   int _requestId = 0;
 
+  /// The at-URI a by-owner load found, null until then.
+  String? _linkedPostUri;
+
+  /// The comment a by-owner load focuses, once its author is resolved.
+  String? _linkedCommentUri;
+
+  /// A by-owner load could not find the link's post author.
+  bool _authorNotFound = false;
+
+  /// The post's at-URI; null while a by-owner load has not found it.
+  String? get _postUri => widget.postUri ?? _linkedPostUri;
+
   @override
   void initState() {
     super.initState();
@@ -110,7 +152,9 @@ class _PostDetailLoaderState extends State<PostDetailLoader> {
     // The router can reuse this State for a different /post/:postUri -
     // re-validate and refetch. Direct field mutation is safe here: the
     // framework always rebuilds this State after didUpdateWidget returns.
-    if (oldWidget.postUri != widget.postUri) {
+    if (oldWidget.postUri != widget.postUri ||
+        oldWidget.postLink != widget.postLink ||
+        oldWidget.commentLink != widget.commentLink) {
       _showLoadedPostOrLoad();
     }
   }
@@ -148,10 +192,20 @@ class _PostDetailLoaderState extends State<PostDetailLoader> {
     _result = null;
     _error = null;
     _handedOverPost = null;
+    _linkedPostUri = null;
+    _linkedCommentUri = null;
+    _authorNotFound = false;
+
+    final postLink = widget.postLink;
+    if (postLink != null) {
+      _fetchByOwner(postLink, widget.commentLink);
+      return;
+    }
+    final postUri = widget.postUri!;
 
     // Invalid AT-URIs can never resolve - skip the network call entirely
-    if (!widget.postUri.startsWith('at://')) {
-      _result = PostGetNotFound(widget.postUri);
+    if (!postUri.startsWith('at://')) {
+      _result = PostGetNotFound(postUri);
       return;
     }
 
@@ -178,7 +232,7 @@ class _PostDetailLoaderState extends State<PostDetailLoader> {
     // Capture the request id and URI: if the widget moves to a new URI
     // while this fetch is in flight, its result must be discarded
     final requestId = _requestId;
-    final postUri = widget.postUri;
+    final postUri = widget.postUri!;
 
     try {
       // Stamped when the request starts: an answer landing after the session
@@ -216,6 +270,103 @@ class _PostDetailLoaderState extends State<PostDetailLoader> {
       setState(() => _error = e);
     }
   }
+
+  /// Loads the post [postLink] names: resolves its owner and, after the
+  /// post is found, [commentLink]'s author. A 400 or 404 for the owner is
+  /// the author-not-found state, and a 400 from getPosts is not found. Any
+  /// ApiException for the commenter opens the post without focus. Any other
+  /// failure is the retry state, and retry resolves again.
+  Future<void> _fetchByOwner(
+    PostLink postLink,
+    CommentLink? commentLink,
+  ) async {
+    final requestId = _requestId;
+    bool isStale() => !mounted || requestId != _requestId;
+    try {
+      final sessionKey = context.read<ViewerAuthorityProvider>().sessionKey;
+      final api = context.read<CovesApiService>();
+      final String ownerDid;
+      try {
+        ownerDid = await _didFor(api, postLink.owner);
+      } on ApiException catch (e) {
+        if (!_isUnknownHandle(e)) {
+          rethrow;
+        }
+        if (!isStale()) {
+          setState(() => _authorNotFound = true);
+        }
+        return;
+      }
+      if (isStale()) {
+        return;
+      }
+      final uris = [
+        'at://$ownerDid/social.coves.community.postv2/${postLink.rkey}',
+        'at://$ownerDid/social.coves.community.post/${postLink.rkey}',
+      ];
+      final List<PostGetResult> results;
+      try {
+        results = await api.getPosts(uris: uris);
+      } on ApiException catch (e) {
+        // A 400 means the URI is invalid; retrying can never succeed.
+        if (e.statusCode != 400) {
+          rethrow;
+        }
+        if (!isStale()) {
+          setState(() {
+            _result = PostGetNotFound(uris.first);
+            _linkedPostUri = uris.first;
+          });
+        }
+        return;
+      }
+      if (isStale()) {
+        return;
+      }
+      // Answers come in request order; the first that is not "not found"
+      // is the post.
+      final index = results.indexWhere((r) => r is! PostGetNotFound);
+      final postUri = uris[index < 0 ? 0 : index];
+      final result = index < 0 ? PostGetNotFound(postUri) : results[index];
+
+      String? commentUri;
+      if (commentLink != null && result is PostGetSuccess) {
+        try {
+          final commenterDid = await _didFor(api, commentLink.commenter);
+          commentUri =
+              'at://$commenterDid/social.coves.community.comment/'
+              '${commentLink.commentRkey}';
+        } on ApiException {
+          // Any failure to resolve the commenter opens the post unfocused.
+        }
+        if (isStale()) {
+          return;
+        }
+      }
+
+      _applyViewerVoteState(result);
+      setState(() {
+        _result = result;
+        _linkedPostUri = postUri;
+        _linkedCommentUri = commentUri;
+        _loadedUnderSessionKey = sessionKey;
+      });
+      // Deliberately broad, as in _fetch: every exit must set a state.
+      // ignore: avoid_catches_without_on_clauses
+    } catch (e) {
+      if (!isStale()) {
+        setState(() => _error = e);
+      }
+    }
+  }
+
+  /// [actor]'s DID: itself when it is one, else its handle resolved.
+  static Future<String> _didFor(CovesApiService api, String actor) async =>
+      actor.startsWith('did:') ? actor : api.resolveHandle(handle: actor);
+
+  /// The handle is unknown or invalid, which retrying won't change.
+  static bool _isUnknownHandle(ApiException error) =>
+      error.statusCode == 400 || error.statusCode == 404;
 
   /// Seeds VoteProvider from a cold-loaded post's viewer state so a
   /// deep-linked post the user already voted on renders a lit heart.
@@ -297,7 +448,7 @@ class _PostDetailLoaderState extends State<PostDetailLoader> {
             onPressed: () => context.push(
               Uri(
                 path: '/modlog',
-                queryParameters: {'subject': widget.postUri},
+                queryParameters: {'subject': _postUri},
               ).toString(),
             ),
           ),
@@ -313,7 +464,7 @@ class _PostDetailLoaderState extends State<PostDetailLoader> {
     final authority = context.read<ViewerAuthorityProvider>();
     final sessionKey = authority.sessionKey;
     final messenger = ScaffoldMessenger.of(context);
-    final subjectUri = widget.postUri;
+    final subjectUri = _postUri!;
     final flow = AdminModerationFlow(apiService, authority: authority);
     // Anything that lands after the session changed belongs to the
     // previous account and is neither shown nor applied.
@@ -327,7 +478,7 @@ class _PostDetailLoaderState extends State<PostDetailLoader> {
     }
 
     void reload() {
-      if (mounted && widget.postUri == subjectUri && !sessionChanged()) {
+      if (mounted && _postUri == subjectUri && !sessionChanged()) {
         setState(_startLoad);
       }
     }
@@ -404,17 +555,43 @@ class _PostDetailLoaderState extends State<PostDetailLoader> {
 
   @override
   Widget build(BuildContext context) {
+    return PopScope(
+      // Route-relative and dependency-registering: dialogs or sheets above
+      // this route must not count, and the value must refresh when they close.
+      canPop: ModalRoute.canPopOf(context) ?? false,
+      onPopInvokedWithResult: (didPop, _) {
+        // Re-check instead of inferring from !didPop alone: a pop blocked by
+        // another PopScope on a route with history must not jump to the feed.
+        if (didPop || !mounted || (ModalRoute.canPopOf(context) ?? false)) {
+          return;
+        }
+        context.go('/feed');
+      },
+      child: _buildContent(context),
+    );
+  }
+
+  Widget _buildContent(BuildContext context) {
     final result = _result;
     final error = _error;
     final handedOverPost = _handedOverPost;
+    final focusCommentUri = widget.focusCommentUri ?? _linkedCommentUri;
 
     if (handedOverPost != null) {
       return PostDetailScreen(
         post: handedOverPost,
         sessionStamp: _loadedUnderSessionKey,
         initialImageIndex: _handedOverImageIndex,
-        focusCommentUri: widget.focusCommentUri,
+        focusCommentUri: focusCommentUri,
         onPostRemoved: _reloadAfterRemoval,
+      );
+    }
+
+    if (_authorNotFound) {
+      return NotFoundError(
+        title: 'Author Not Found',
+        message: "This link's author could not be found",
+        onBackPressed: _goBack,
       );
     }
 
@@ -437,7 +614,7 @@ class _PostDetailLoaderState extends State<PostDetailLoader> {
         return PostDetailScreen(
           post: FeedViewPost(post: post),
           sessionStamp: _loadedUnderSessionKey,
-          focusCommentUri: widget.focusCommentUri,
+          focusCommentUri: focusCommentUri,
           onPostRemoved: _reloadAfterRemoval,
         );
       case PostGetModerated(
