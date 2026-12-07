@@ -9,6 +9,7 @@ import 'package:coves_flutter/models/moderation_subject_state.dart';
 import 'package:coves_flutter/models/post.dart';
 import 'package:coves_flutter/models/post_get_result.dart';
 import 'package:coves_flutter/models/user_profile.dart';
+import 'package:coves_flutter/models/viewer_authority.dart';
 import 'package:coves_flutter/providers/multi_feed_provider.dart';
 import 'package:coves_flutter/providers/viewer_authority_provider.dart';
 import 'package:coves_flutter/providers/vote_provider.dart';
@@ -131,7 +132,8 @@ class _LoadedSurfaces {
 
   void stub() {
     when(api.deletePost(uri: _removedUri)).thenAnswer((_) async {});
-    when(api.getViewerAuthority()).thenAnswer((_) async => true);
+    when(api.getViewerAuthority())
+        .thenAnswer((_) async => const ViewerAuthority(instanceAdmin: true));
     stubNoBlueskyProfileImport(api);
     stubNoFirstSignIn(api);
     when(api.getUnreadCount()).thenAnswer((_) async => 0);
@@ -407,8 +409,9 @@ void main() {
       moderatedUri: _adminPostUri,
       carriesRemoveToken: () => auth.did != _nonAdminDid,
     )..stub();
-    when(api.getViewerAuthority())
-        .thenAnswer((_) async => auth.did != _nonAdminDid);
+    when(api.getViewerAuthority()).thenAnswer(
+      (_) async => ViewerAuthority(instanceAdmin: auth.did != _nonAdminDid),
+    );
   }
 
   Future<void> expectRemoveOffered(

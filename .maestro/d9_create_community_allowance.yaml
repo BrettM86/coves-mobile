@@ -1,0 +1,40 @@
+# Section D — the user-facing "Create a community" screen shows the viewer's
+# weekly creation allowance from social.coves.community.getCreationAllowance.
+# - A viewer under a per-account limit sees "You can create N more
+#   communit(y|ies) this week." above the Create button, and the form stays
+#   usable while it loads.
+# Assumes a signed-in NON-admin session: instance admins are exempt from the
+# limit and get no limit fields, so the line never shows for mari. Sign in
+# as notifier.local.coves.dev / password (a1_login_session with that handle),
+# and run a1_login_session afterwards to restore mari for the rest of the
+# suite. Needs a backend with getCreationAllowance (coves f35c0dd6 or later).
+# Creates nothing.
+# Tagged `standalone`, which config.yaml's excludeTags keeps out of workspace
+# runs — being absent from flowsOrder does NOT stop a flow from running.
+appId: social.coves.dev
+tags:
+  - standalone
+---
+- retry:
+    maxRetries: 2
+    commands:
+      - launchApp:
+          stopApp: true
+      - extendedWaitUntil:
+          visible: "Discover feed.*"
+          timeout: 30000
+- waitForAnimationToEnd:
+    timeout: 5000
+- retry:
+    maxRetries: 2
+    commands:
+      - tapOn: "Communities"
+      - tapOn: "Create community"
+      - extendedWaitUntil:
+          visible: "Create a community"
+          timeout: 15000
+- extendedWaitUntil:
+    visible: "You can create \\d+ more communit(y|ies) this week\\."
+    timeout: 15000
+- takeScreenshot: build/maestro/d9_create_community_allowance
+- tapOn: "Back"

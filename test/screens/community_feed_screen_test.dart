@@ -7,6 +7,7 @@ import 'dart:async';
 
 import 'package:coves_flutter/models/community.dart';
 import 'package:coves_flutter/models/post.dart';
+import 'package:coves_flutter/models/viewer_authority.dart';
 import 'package:coves_flutter/providers/auth_provider.dart';
 import 'package:coves_flutter/providers/block_provider.dart';
 import 'package:coves_flutter/providers/community_subscription_provider.dart';
@@ -275,7 +276,8 @@ void main() {
 
   testWidgets('a reload that fails after an account change is not retried '
       'until the user taps Retry', (tester) async {
-    when(mockApiService.getViewerAuthority()).thenAnswer((_) async => false);
+    when(mockApiService.getViewerAuthority())
+        .thenAnswer((_) async => const ViewerAuthority(instanceAdmin: false));
     when(mockApiService.getCommunity(community: anyNamed('community')))
         .thenAnswer(
           (_) async => CommunityView(
@@ -701,7 +703,8 @@ void main() {
       when(
         mockApiService.subscribeToCommunity(community: anyNamed('community')),
       ).thenAnswer((_) async => 'at://did:plc:viewer/subscription/1');
-      when(mockApiService.getViewerAuthority()).thenAnswer((_) async => false);
+      when(mockApiService.getViewerAuthority())
+          .thenAnswer((_) async => const ViewerAuthority(instanceAdmin: false));
 
       await pumpFeedScreen(
         tester,

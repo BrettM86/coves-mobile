@@ -7,6 +7,7 @@ import 'package:coves_flutter/models/moderation_action.dart';
 import 'package:coves_flutter/models/moderation_subject_state.dart';
 import 'package:coves_flutter/models/post.dart';
 import 'package:coves_flutter/models/post_get_result.dart';
+import 'package:coves_flutter/models/viewer_authority.dart';
 import 'package:coves_flutter/providers/viewer_authority_provider.dart';
 import 'package:coves_flutter/providers/vote_provider.dart';
 import 'package:coves_flutter/screens/home/post_detail_loader.dart';
@@ -138,7 +139,8 @@ MockCovesApiService _adminApi({
   Future<ModerationMutationResult> Function()? restore,
 }) {
   final api = MockCovesApiService();
-  when(api.getViewerAuthority()).thenAnswer((_) async => true);
+  when(api.getViewerAuthority())
+      .thenAnswer((_) async => const ViewerAuthority(instanceAdmin: true));
   when(api.getModerationSubjectState(any))
       .thenAnswer((_) async => _removedState);
   _answerRestore(api, restore ?? () async => _restoredAnswer);

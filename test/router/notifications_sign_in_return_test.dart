@@ -3,6 +3,7 @@ import 'dart:ui' show Tristate;
 import 'package:coves_flutter/constants/app_theme.dart';
 import 'package:coves_flutter/main.dart';
 import 'package:coves_flutter/models/notification.dart';
+import 'package:coves_flutter/models/viewer_authority.dart';
 import 'package:coves_flutter/providers/multi_feed_provider.dart';
 import 'package:coves_flutter/screens/auth/login_screen.dart';
 import 'package:coves_flutter/screens/home/main_shell_screen.dart';
@@ -23,7 +24,8 @@ class _RouterHarness {
   _RouterHarness() {
     feeds = IdleFeedProvider(auth, apiService: api);
     router = createRouter(auth, eula, guidelines);
-    when(api.getViewerAuthority()).thenAnswer((_) async => false);
+    when(api.getViewerAuthority())
+        .thenAnswer((_) async => const ViewerAuthority(instanceAdmin: false));
     when(api.getUnreadCount()).thenAnswer((_) async => 1);
     stubNoBlueskyProfileImport(api);
     stubNoFirstSignIn(api);

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:coves_flutter/constants/app_theme.dart';
 import 'package:coves_flutter/models/comment.dart';
 import 'package:coves_flutter/models/moderation.dart';
+import 'package:coves_flutter/models/viewer_authority.dart';
 import 'package:coves_flutter/providers/auth_provider.dart';
 import 'package:coves_flutter/providers/block_provider.dart';
 import 'package:coves_flutter/providers/viewer_authority_provider.dart';
@@ -52,7 +53,8 @@ Future<void> _editSnapshotOnlyComment(
 }) async {
   final api = MockCovesApiService();
   final commentService = MockCommentService();
-  when(api.getViewerAuthority()).thenAnswer((_) async => false);
+  when(api.getViewerAuthority())
+      .thenAnswer((_) async => const ViewerAuthority(instanceAdmin: false));
   // The viewer wrote the edited row.
   final auth = FakeAuthProvider(
     signedInDid: edited.authorDid,

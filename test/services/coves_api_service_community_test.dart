@@ -482,4 +482,100 @@ void main() {
       }
     });
   });
+
+  group('CovesApiService - getCreationAllowance', () {
+    const path = '/xrpc/social.coves.community.getCreationAllowance';
+    late Dio dio;
+    late DioAdapter dioAdapter;
+    late CovesApiService apiService;
+
+    setUp(() {
+      dio = Dio(BaseOptions(baseUrl: 'https://api.test.coves.social'));
+      dioAdapter = DioAdapter(dio: dio);
+      apiService = CovesApiService(
+        sessionKeyOf: () => (did: 'did:plc:test', sessionId: 'session-1'),
+        dio: dio,
+        tokenGetter: () async => 'test-token',
+      );
+    });
+
+    tearDown(() {
+      apiService.dispose();
+    });
+
+    test('GETs the endpoint and parses a full response', () async {
+      dioAdapter.onGet(
+        path,
+        (server) => server.reply(200, {
+          'canCreate': false,
+          'limit': 4,
+          'remaining': 0,
+          'nextAvailableAt': '2026-12-13T23:04:00.000Z',
+        }),
+      );
+
+      final allowance = await apiService.getCreationAllowance();
+
+      expect(allowance.canCreate, isFalse);
+      expect(allowance.limit, 4);
+      expect(allowance.remaining, 0);
+      expect(
+        allowance.nextAvailableAt!.isAtSameMomentAs(
+          DateTime.utc(2026, 12, 13, 23, 4),
+        ),
+        isTrue,
+      );
+    });
+
+    test(
+      'a response with only canCreate leaves the limit fields null',
+      () async {
+        dioAdapter.onGet(
+          path,
+          (server) => server.reply(200, {'canCreate': true}),
+        );
+
+        final allowance = await apiService.getCreationAllowance();
+
+        expect(allowance.canCreate, isTrue);
+        expect(allowance.limit, isNull);
+        expect(allowance.remaining, isNull);
+        expect(allowance.nextAvailableAt, isNull);
+      },
+    );
+
+    test('wrong-typed optional fields parse as null', () async {
+      dioAdapter.onGet(
+        path,
+        (server) => server.reply(200, {
+          'canCreate': true,
+          'limit': '4',
+          'remaining': '3',
+          'nextAvailableAt': 1765667040,
+        }),
+      );
+
+      final allowance = await apiService.getCreationAllowance();
+
+      expect(allowance.canCreate, isTrue);
+      expect(allowance.limit, isNull);
+      expect(allowance.remaining, isNull);
+      expect(allowance.nextAvailableAt, isNull);
+    });
+
+    test('401 throws AuthenticationException', () async {
+      dioAdapter.onGet(
+        path,
+        (server) => server.reply(401, {
+          'error': 'AuthRequired',
+          'message': 'Authentication required',
+        }),
+      );
+
+      expect(
+        () => apiService.getCreationAllowance(),
+        throwsA(isA<AuthenticationException>()),
+      );
+    });
+  });
 }

@@ -48,6 +48,38 @@ class ViewerAuthorityProvider with ChangeNotifier {
   bool get isInstanceAdmin => _status == ViewerAuthorityStatus.instanceAdmin;
   bool get isRevoked => _status == ViewerAuthorityStatus.revoked;
 
+  /// Whether the server refused this session a community create with
+  /// `CommunityCreationRestricted`.
+  bool _communityCreationRestricted = false;
+
+  /// Whether to offer community creation to the viewer: any signed-in
+  /// account, until the server refuses this session with
+  /// `CommunityCreationRestricted`.
+  ///
+  /// The client cannot see the instance's `COMMUNITY_CREATION` policy, so it
+  /// offers creation to everyone and lets the server decide; on an
+  /// admin-only instance a non-admin learns that on their first attempt.
+  bool get canCreateCommunity =>
+      _signedInDid != null && !_communityCreationRestricted;
+
+  /// Records that the server refused this session a community create with
+  /// `CommunityCreationRestricted`, so the entry point hides until the
+  /// account changes.
+  ///
+  /// [sessionKey] is the [sessionKey] read when the create was sent. A
+  /// refusal that arrives after the account changed belongs to the previous
+  /// session and is ignored, since nothing would clear it for the new one.
+  void markCommunityCreationRestricted({required Object? sessionKey}) {
+    if (_isDisposed ||
+        _signedInDid == null ||
+        _communityCreationRestricted ||
+        sessionKey != this.sessionKey) {
+      return;
+    }
+    _communityCreationRestricted = true;
+    notifyListeners();
+  }
+
   /// Identifies the signed-in session: null when signed out, kept across
   /// token refreshes and authority reloads, and new on every account change
   /// (including the same account signing in again). Opaque: compare keys
@@ -109,6 +141,7 @@ class ViewerAuthorityProvider with ChangeNotifier {
 
     _fetchGeneration++;
     _signedInDid = did;
+    _communityCreationRestricted = false;
     _sessionKey = _keyForUpcomingSession(did);
     _upcomingSessionKey = null;
     final status = did == null
@@ -129,12 +162,12 @@ class ViewerAuthorityProvider with ChangeNotifier {
   Future<void> _fetchAuthority() async {
     final generation = ++_fetchGeneration;
     try {
-      final isAdmin = await _apiService.getViewerAuthority();
+      final authority = await _apiService.getViewerAuthority();
       if (_isDisposed || generation != _fetchGeneration) {
         return;
       }
       _setStatus(
-        isAdmin
+        authority.instanceAdmin
             ? ViewerAuthorityStatus.instanceAdmin
             : ViewerAuthorityStatus.notAdmin,
       );

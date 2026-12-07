@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:coves_flutter/constants/app_theme.dart';
 import 'package:coves_flutter/models/bluesky_profile_import.dart';
+import 'package:coves_flutter/models/viewer_authority.dart';
 import 'package:coves_flutter/providers/viewer_authority_provider.dart';
 import 'package:coves_flutter/services/api_exceptions.dart';
 import 'package:coves_flutter/widgets/bluesky_profile_import_dialog.dart';
@@ -143,7 +144,8 @@ void main() {
   setUp(() {
     auth = FakeAuthProvider(signedInDid: 'did:plc:me');
     apiService = MockCovesApiService();
-    when(apiService.getViewerAuthority()).thenAnswer((_) async => false);
+    when(apiService.getViewerAuthority())
+        .thenAnswer((_) async => const ViewerAuthority(instanceAdmin: false));
     viewerAuthority = ViewerAuthorityProvider(
       apiService: apiService,
       authProvider: auth,

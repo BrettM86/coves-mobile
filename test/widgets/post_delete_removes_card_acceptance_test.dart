@@ -27,6 +27,7 @@ import 'package:coves_flutter/constants/app_theme.dart';
 import 'package:coves_flutter/models/community.dart';
 import 'package:coves_flutter/models/post.dart';
 import 'package:coves_flutter/models/user_profile.dart';
+import 'package:coves_flutter/models/viewer_authority.dart';
 import 'package:coves_flutter/providers/auth_provider.dart';
 import 'package:coves_flutter/providers/block_provider.dart';
 import 'package:coves_flutter/providers/community_subscription_provider.dart';
@@ -238,7 +239,8 @@ void main() {
     );
     apiService = MockCovesApiService();
     when(apiService.deletePost(uri: anyNamed('uri'))).thenAnswer((_) async {});
-    when(apiService.getViewerAuthority()).thenAnswer((_) async => false);
+    when(apiService.getViewerAuthority())
+        .thenAnswer((_) async => const ViewerAuthority(instanceAdmin: false));
     stubNoBlueskyProfileImport(apiService);
     stubNoFirstSignIn(apiService);
     when(apiService.getUnreadCount()).thenAnswer((_) async => 0);

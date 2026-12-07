@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:coves_flutter/models/viewer_authority.dart';
 import 'package:coves_flutter/providers/viewer_authority_provider.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mockito/mockito.dart';
@@ -30,7 +31,8 @@ void main() {
 
   test('S1 the session key follows the signed-in session, '
       'not token refreshes or authority reloads', () async {
-    when(api.getViewerAuthority()).thenAnswer((_) async => true);
+    when(api.getViewerAuthority())
+        .thenAnswer((_) async => const ViewerAuthority(instanceAdmin: true));
     final provider = createProvider();
     await pumpEventQueue();
     expect(provider.status, ViewerAuthorityStatus.instanceAdmin);
@@ -70,7 +72,9 @@ void main() {
       'with the new key before any authority answer lands', () async {
     final answers = [Completer<bool>(), Completer<bool>()];
     var call = 0;
-    when(api.getViewerAuthority()).thenAnswer((_) => answers[call++].future);
+    when(api.getViewerAuthority()).thenAnswer(
+      (_) async => ViewerAuthority(instanceAdmin: await answers[call++].future),
+    );
     final provider = createProvider();
     expect(provider.status, ViewerAuthorityStatus.loading);
     final aliceKey = provider.sessionKey;
@@ -97,7 +101,8 @@ void main() {
 
   test('S1 sessionKey describes the current account even to an auth '
       "listener that runs before the provider's own", () async {
-    when(api.getViewerAuthority()).thenAnswer((_) async => true);
+    when(api.getViewerAuthority())
+        .thenAnswer((_) async => const ViewerAuthority(instanceAdmin: true));
 
     ViewerAuthorityProvider? authority;
     final earlyReadings = <Object?>[];

@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:coves_flutter/constants/app_theme.dart';
 import 'package:coves_flutter/main.dart';
 import 'package:coves_flutter/models/post_get_result.dart';
+import 'package:coves_flutter/models/viewer_authority.dart';
 import 'package:coves_flutter/providers/auth_provider.dart';
 import 'package:coves_flutter/providers/multi_feed_provider.dart';
 import 'package:coves_flutter/screens/auth/login_screen.dart';
@@ -69,7 +70,8 @@ class _SignupNavigationHarness {
   _SignupNavigationHarness() {
     feeds = IdleFeedProvider(auth, apiService: api);
     router = createRouter(auth, eula, guidelines);
-    when(api.getViewerAuthority()).thenAnswer((_) async => false);
+    when(api.getViewerAuthority())
+        .thenAnswer((_) async => const ViewerAuthority(instanceAdmin: false));
     when(api.getUnreadCount()).thenAnswer((_) async => 0);
     stubNoBlueskyProfileImport(api);
     stubNoFirstSignIn(api);

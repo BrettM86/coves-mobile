@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:coves_flutter/models/moderation.dart';
 import 'package:coves_flutter/models/moderation_action.dart';
 import 'package:coves_flutter/models/moderation_subject_state.dart';
+import 'package:coves_flutter/models/viewer_authority.dart';
 import 'package:coves_flutter/providers/viewer_authority_provider.dart';
 import 'package:coves_flutter/services/api_exceptions.dart';
 import 'package:coves_flutter/widgets/moderation/moderation_action_sheet.dart';
@@ -224,7 +225,8 @@ Future<void> _pumpLogAs(
       expect(authority.status, ViewerAuthorityStatus.revoked);
     case _Viewer.signedOut || _Viewer.notAdmin:
       final signedIn = viewer == _Viewer.notAdmin;
-      when(api.getViewerAuthority()).thenAnswer((_) async => false);
+      when(api.getViewerAuthority())
+          .thenAnswer((_) async => const ViewerAuthority(instanceAdmin: false));
       final auth = FakeAuthProvider(
         signedInDid: signedIn ? 'did:plc:member' : null,
       );

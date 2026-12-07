@@ -18,6 +18,7 @@ import '../models/post_embed_input.dart';
 import '../models/post_get_result.dart';
 import '../models/upload_image_response.dart';
 import '../models/user_profile.dart';
+import '../models/viewer_authority.dart';
 import 'api_exceptions.dart';
 import 'auth_interceptor.dart';
 import 'coves_http.dart';
@@ -819,16 +820,17 @@ class CovesApiService {
     );
   }
 
-  Future<bool> getViewerAuthority() {
+  Future<ViewerAuthority> getViewerAuthority() {
     return _request(
       operation: 'fetch viewer authority',
       send: () => _dio.get('/xrpc/social.coves.actor.getViewerAuthority'),
       parse: (data) {
-        final authority = _asJsonMap(data)['instanceAdmin'];
-        if (authority is! bool) {
+        final json = _asJsonMap(data);
+        try {
+          return ViewerAuthority.fromJson(json);
+        } on FormatException {
           throw ApiException('Invalid viewer authority response');
         }
-        return authority;
       },
     );
   }
@@ -1057,6 +1059,23 @@ class CovesApiService {
         },
       ),
       parse: (data) => CreateCommunityResponse.fromJson(_asJsonMap(data)),
+    );
+  }
+
+  /// Get the signed-in viewer's community creation allowance
+  ///
+  /// Reports whether the viewer can create a community now and, when a
+  /// per-account limit applies, the limit, how many creates remain, and
+  /// when the next one frees up.
+  ///
+  /// Throws:
+  /// - [AuthenticationException] if not authenticated (401)
+  /// - [NetworkException] for connection issues
+  Future<CommunityCreationAllowance> getCreationAllowance() {
+    return _request(
+      operation: 'fetch community creation allowance',
+      send: () => _dio.get('/xrpc/social.coves.community.getCreationAllowance'),
+      parse: (data) => CommunityCreationAllowance.fromJson(_asJsonMap(data)),
     );
   }
 

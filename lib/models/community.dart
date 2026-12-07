@@ -251,6 +251,36 @@ class SelfLabel {
   final String val;
 }
 
+/// Response from GET /xrpc/social.coves.community.getCreationAllowance
+class CommunityCreationAllowance {
+  const CommunityCreationAllowance({
+    required this.canCreate,
+    this.limit,
+    this.remaining,
+    this.nextAvailableAt,
+  });
+
+  /// Lenient: a missing or wrong-typed optional field parses as null.
+  factory CommunityCreationAllowance.fromJson(Map<String, dynamic> json) {
+    final limit = json['limit'];
+    final remaining = json['remaining'];
+    final nextAvailableAt = json['nextAvailableAt'];
+    return CommunityCreationAllowance(
+      canCreate: json['canCreate'] == true,
+      limit: limit is int ? limit : null,
+      remaining: remaining is int ? remaining : null,
+      nextAvailableAt: nextAvailableAt is String
+          ? DateTime.tryParse(nextAvailableAt)
+          : null,
+    );
+  }
+
+  final bool canCreate;
+  final int? limit;
+  final int? remaining;
+  final DateTime? nextAvailableAt;
+}
+
 /// Response from POST /xrpc/social.coves.community.create
 class CreateCommunityResponse {
   const CreateCommunityResponse({

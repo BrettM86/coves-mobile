@@ -1,5 +1,6 @@
 import 'package:coves_flutter/models/moderation_action.dart';
 import 'package:coves_flutter/models/moderation_subject_state.dart';
+import 'package:coves_flutter/models/viewer_authority.dart';
 import 'package:coves_flutter/providers/viewer_authority_provider.dart';
 import 'package:coves_flutter/services/admin_moderation_flow.dart';
 import 'package:coves_flutter/services/coves_api_service.dart';
@@ -59,7 +60,8 @@ void main() {
       // The flow belongs to a signed-in admin session for its whole life.
       final auth = FakeAuthProvider(signedInDid: 'did:plc:admin');
       final authorityApi = MockCovesApiService();
-      when(authorityApi.getViewerAuthority()).thenAnswer((_) async => true);
+      when(authorityApi.getViewerAuthority())
+          .thenAnswer((_) async => const ViewerAuthority(instanceAdmin: true));
       authority = ViewerAuthorityProvider(
         apiService: authorityApi,
         authProvider: auth,

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:coves_flutter/models/notification.dart';
+import 'package:coves_flutter/models/viewer_authority.dart';
 import 'package:coves_flutter/providers/notifications_list_provider.dart';
 import 'package:coves_flutter/providers/viewer_authority_provider.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -39,7 +40,8 @@ class _Harness {
       responses.add(response);
       return response.future;
     });
-    when(api.getViewerAuthority()).thenAnswer((_) async => false);
+    when(api.getViewerAuthority())
+        .thenAnswer((_) async => const ViewerAuthority(instanceAdmin: false));
     authority = ViewerAuthorityProvider(apiService: api, authProvider: auth);
     provider = NotificationsListProvider(
       apiService: api,

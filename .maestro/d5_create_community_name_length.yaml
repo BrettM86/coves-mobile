@@ -34,6 +34,8 @@ appId: social.coves.dev
     maxRetries: 2
     commands:
       - tapOn: "Communities"
+      # Admin tools moved behind the Communities header action
+      - tapOn: "Admin tools"
       - extendedWaitUntil:
           visible: "Admin Tools"
           timeout: 15000

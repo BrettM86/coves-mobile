@@ -4,6 +4,7 @@ import 'package:coves_flutter/constants/app_theme.dart';
 import 'package:coves_flutter/models/comment.dart';
 import 'package:coves_flutter/models/moderation_action.dart';
 import 'package:coves_flutter/models/moderation_subject_state.dart';
+import 'package:coves_flutter/models/viewer_authority.dart';
 import 'package:coves_flutter/providers/auth_provider.dart';
 import 'package:coves_flutter/providers/block_provider.dart';
 import 'package:coves_flutter/providers/comments_provider.dart';
@@ -64,7 +65,8 @@ void main() {
 
   setUp(() {
     api = MockCovesApiService();
-    when(api.getViewerAuthority()).thenAnswer((_) async => true);
+    when(api.getViewerAuthority())
+        .thenAnswer((_) async => const ViewerAuthority(instanceAdmin: true));
   });
 
   void answerRestore(Future<ModerationMutationResult> Function() answer) {

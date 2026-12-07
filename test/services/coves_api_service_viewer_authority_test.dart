@@ -49,7 +49,7 @@ void main() {
           responseBody = body;
 
           final answer = await service.getViewerAuthority();
-          expect(answer, expected);
+          expect(answer.instanceAdmin, expected);
           expect(requests, hasLength(1));
           expect(requests.single.method, 'GET');
           expect(

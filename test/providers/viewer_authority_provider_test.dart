@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:coves_flutter/models/viewer_authority.dart';
 import 'package:coves_flutter/providers/viewer_authority_provider.dart';
 import 'package:coves_flutter/services/api_exceptions.dart';
 import 'package:coves_flutter/services/coves_api_service.dart';
@@ -118,7 +119,9 @@ void main() {
 
     test('B4 sign-in loads once and exposes a non-admin answer', () async {
       final answer = Completer<bool>();
-      when(api.getViewerAuthority()).thenAnswer((_) => answer.future);
+      when(api.getViewerAuthority()).thenAnswer(
+        (_) async => ViewerAuthority(instanceAdmin: await answer.future),
+      );
       createProvider();
 
       auth.setSignedInDid('did:plc:alice');
@@ -136,7 +139,8 @@ void main() {
     });
 
     test('B4 sign-out clears known authority without a new request', () async {
-      when(api.getViewerAuthority()).thenAnswer((_) async => true);
+      when(api.getViewerAuthority())
+          .thenAnswer((_) async => const ViewerAuthority(instanceAdmin: true));
       auth.setSignedInDid('did:plc:alice');
       createProvider();
       await pumpEventQueue();
@@ -150,8 +154,10 @@ void main() {
     });
 
     test('B4 DID change reloads authority for the new account', () async {
-      when(api.getViewerAuthority())
-          .thenAnswer((_) async => auth.did == 'did:plc:alice');
+      when(api.getViewerAuthority()).thenAnswer(
+        (_) async =>
+            ViewerAuthority(instanceAdmin: auth.did == 'did:plc:alice'),
+      );
       auth.setSignedInDid('did:plc:alice');
       createProvider();
       await pumpEventQueue();
@@ -232,7 +238,11 @@ void main() {
         final secondAnswer = Completer<bool>();
         var requests = 0;
         when(api.getViewerAuthority()).thenAnswer(
-          (_) => requests++ == 0 ? firstAnswer.future : secondAnswer.future,
+          (_) async => ViewerAuthority(
+            instanceAdmin: await (requests++ == 0
+                ? firstAnswer.future
+                : secondAnswer.future),
+          ),
         );
         auth.setSignedInDid('did:plc:alice');
         createProvider();
@@ -296,7 +306,9 @@ void main() {
         (name: '503 failure', fails: true),
       ]) {
         final answer = Completer<bool>();
-        when(api.getViewerAuthority()).thenAnswer((_) => answer.future);
+        when(api.getViewerAuthority()).thenAnswer(
+          (_) async => ViewerAuthority(instanceAdmin: await answer.future),
+        );
         auth.setSignedInDid('did:plc:alice');
         createProvider(disposeInTest: true);
         expect(provider.status, ViewerAuthorityStatus.loading);
@@ -340,7 +352,7 @@ void main() {
             if (calls == 1) {
               throw error;
             }
-            return true;
+            return const ViewerAuthority(instanceAdmin: true);
           });
           auth.setSignedInDid('did:plc:alice');
           createProvider();
@@ -366,7 +378,8 @@ void main() {
       (false, ViewerAuthorityStatus.notAdmin),
     ]) {
       test('B6 known $expected ignores same-DID token refresh', () async {
-        when(api.getViewerAuthority()).thenAnswer((_) async => answer);
+        when(api.getViewerAuthority())
+            .thenAnswer((_) async => ViewerAuthority(instanceAdmin: answer));
         auth.setSignedInDid('did:plc:alice');
         createProvider();
         await pumpEventQueue();
@@ -387,7 +400,7 @@ void main() {
         if (calls == 1) {
           throw NetworkException('Offline');
         }
-        return true;
+        return const ViewerAuthority(instanceAdmin: true);
       });
       auth.setSignedInDid('did:plc:alice');
       createProvider();
@@ -442,7 +455,7 @@ void main() {
         var calls = 0;
         when(api.getViewerAuthority()).thenAnswer((_) async {
           calls++;
-          return calls == 1;
+          return ViewerAuthority(instanceAdmin: calls == 1);
         });
         auth.setSignedInDid('did:plc:alice');
         createProvider();
@@ -470,7 +483,8 @@ void main() {
     });
 
     test('B7 revocation notifies and removes admin authority', () async {
-      when(api.getViewerAuthority()).thenAnswer((_) async => true);
+      when(api.getViewerAuthority())
+          .thenAnswer((_) async => const ViewerAuthority(instanceAdmin: true));
       auth.setSignedInDid('did:plc:alice');
       createProvider();
       await pumpEventQueue();
@@ -490,7 +504,7 @@ void main() {
         when(api.getViewerAuthority()).thenAnswer((_) async {
           calls++;
           if (calls == 1) {
-            return true;
+            return const ViewerAuthority(instanceAdmin: true);
           }
           throw NetworkException('Offline');
         });
@@ -521,7 +535,7 @@ void main() {
         var calls = 0;
         when(api.getViewerAuthority()).thenAnswer((_) async {
           calls++;
-          return calls == 1 || answer;
+          return ViewerAuthority(instanceAdmin: calls == 1 || answer);
         });
         auth.setSignedInDid('did:plc:alice');
         createProvider();
@@ -538,8 +552,10 @@ void main() {
     }
 
     test('B7 DID change leaves revoked and fetches new authority', () async {
-      when(api.getViewerAuthority())
-          .thenAnswer((_) async => auth.did == 'did:plc:alice');
+      when(api.getViewerAuthority()).thenAnswer(
+        (_) async =>
+            ViewerAuthority(instanceAdmin: auth.did == 'did:plc:alice'),
+      );
       auth.setSignedInDid('did:plc:alice');
       createProvider();
       await pumpEventQueue();
@@ -560,7 +576,9 @@ void main() {
     test(
       'B7 sign-out and new sign-in leave revoked and fetch authority',
       () async {
-        when(api.getViewerAuthority()).thenAnswer((_) async => true);
+        when(
+          api.getViewerAuthority(),
+        ).thenAnswer((_) async => const ViewerAuthority(instanceAdmin: true));
         auth.setSignedInDid('did:plc:alice');
         createProvider();
         await pumpEventQueue();

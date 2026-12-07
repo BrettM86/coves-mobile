@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:coves_flutter/constants/app_theme.dart';
 import 'package:coves_flutter/models/notification.dart';
+import 'package:coves_flutter/models/viewer_authority.dart';
 import 'package:coves_flutter/providers/auth_provider.dart';
 import 'package:coves_flutter/providers/notification_preferences_change_signal.dart';
 import 'package:coves_flutter/screens/home/notifications_screen.dart';
@@ -40,7 +41,8 @@ class NotificationsScreenHarness {
       ],
     );
     when(api.getUnreadCount()).thenAnswer((_) async => 0);
-    when(api.getViewerAuthority()).thenAnswer((_) async => false);
+    when(api.getViewerAuthority())
+        .thenAnswer((_) async => const ViewerAuthority(instanceAdmin: false));
     when(api.updateNotificationsSeen(seenAt: anyNamed('seenAt')))
         .thenAnswer((_) async {});
     when(api.listNotifications(cursor: anyNamed('cursor'))).thenAnswer((call) {

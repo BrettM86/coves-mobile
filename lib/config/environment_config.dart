@@ -31,6 +31,7 @@ class EnvironmentConfig {
     required this.handleResolverUrl,
     required this.plcDirectoryUrl,
     required this.streamableApiUrl,
+    required this.communityHandleDomain,
     required this.handleSuffix,
   });
   final Environment environment;
@@ -43,6 +44,12 @@ class EnvironmentConfig {
   final String handleResolverUrl;
   final String plcDirectoryUrl;
   final String streamableApiUrl;
+
+  /// Domain new community handles are minted under (`c-<name>.<domain>`),
+  /// shown as the `@instance` half of a community's address. Set by the
+  /// AppView's instance domain, which is not the web origin: the local stack
+  /// serves the web client from 127.0.0.1 but mints `coves.social` handles.
+  final String communityHandleDomain;
 
   /// The suffix the app appends to a sign-up username to make the handle,
   /// including the leading dot. The AppView requires `.<instance domain>`,
@@ -60,6 +67,7 @@ class EnvironmentConfig {
         'https://bsky.social/xrpc/com.atproto.identity.resolveHandle',
     plcDirectoryUrl: 'https://plc.directory',
     streamableApiUrl: 'https://api.streamable.com',
+    communityHandleDomain: 'coves.social',
     handleSuffix: '.coves.social',
   );
 
@@ -90,6 +98,7 @@ class EnvironmentConfig {
         'http://localhost:3001/xrpc/com.atproto.identity.resolveHandle',
     plcDirectoryUrl: 'http://localhost:3002',
     streamableApiUrl: 'https://api.streamable.com',
+    communityHandleDomain: 'coves.social',
     handleSuffix: '.coves.social',
   );
 
@@ -110,6 +119,7 @@ class EnvironmentConfig {
         'http://127.0.0.1:1/xrpc/com.atproto.identity.resolveHandle',
     plcDirectoryUrl: 'http://127.0.0.1:1',
     streamableApiUrl: 'http://127.0.0.1:1',
+    communityHandleDomain: 'coves.social',
     handleSuffix: '.coves.social',
   );
 

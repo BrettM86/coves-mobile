@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:coves_flutter/constants/app_theme.dart';
 import 'package:coves_flutter/models/community.dart';
 import 'package:coves_flutter/models/post.dart';
+import 'package:coves_flutter/models/viewer_authority.dart';
 import 'package:coves_flutter/providers/auth_provider.dart';
 import 'package:coves_flutter/providers/block_provider.dart';
 import 'package:coves_flutter/providers/community_subscription_provider.dart';
@@ -33,7 +34,8 @@ void usePhoneViewport(WidgetTester tester) {
 
 /// Stubs a loaded community with one post for every sort.
 void stubLoaded(MockCovesApiService api) {
-  when(api.getViewerAuthority()).thenAnswer((_) async => false);
+  when(api.getViewerAuthority())
+      .thenAnswer((_) async => const ViewerAuthority(instanceAdmin: false));
   when(api.getCommunity(community: anyNamed('community')))
       .thenAnswer((_) async => buildFeedTestCommunity());
   when(
@@ -233,7 +235,8 @@ void main() {
       'and pops', (tester) async {
     final handle = tester.ensureSemantics();
     usePhoneViewport(tester);
-    when(api.getViewerAuthority()).thenAnswer((_) async => false);
+    when(api.getViewerAuthority())
+        .thenAnswer((_) async => const ViewerAuthority(instanceAdmin: false));
     when(api.getCommunity(community: anyNamed('community')))
         .thenAnswer((_) => Completer<CommunityView>().future);
     when(

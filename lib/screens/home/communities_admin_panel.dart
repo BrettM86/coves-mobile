@@ -16,13 +16,6 @@ import '../../widgets/icons/back_icon.dart';
 import 'community_avatar_upload_page.dart';
 import 'create_community_form.dart';
 
-/// Admin handles that can create communities
-const Set<String> kAdminHandles = {
-  'coves.social',
-  'alex.local.coves.dev', // Local development account
-  'mari.local.coves.dev', // Local development account
-};
-
 /// Admin panel pages
 enum AdminPage { menu, createCommunity, changeProfilePic }
 
@@ -375,11 +368,9 @@ class _CommunitiesAdminPanelState extends State<CommunitiesAdminPanel> {
 
   @override
   Widget build(BuildContext context) {
-    // NOTE: system back is handled at the shell level (MainShellScreen): on
-    // this tab it switches to Home, and the open admin page stays in the
-    // IndexedStack. Use the in-app Back arrow to return to the menu.
-    // The pages below are deliberately NOT Navigator routes: real routes
-    // would let system back pop them and change that.
+    // NOTE: the panel is pushed as the /admin/communities route, so system
+    // back pops the whole panel. The pages below are deliberately NOT
+    // Navigator routes; use the in-app Back arrow to return to the menu.
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(
@@ -393,6 +384,12 @@ class _CommunitiesAdminPanelState extends State<CommunitiesAdminPanel> {
                 icon: const BackIcon(),
                 tooltip: 'Back',
                 onPressed: _navigateBack,
+              )
+            : Navigator.canPop(context)
+            ? IconButton(
+                icon: const BackIcon(),
+                tooltip: 'Back',
+                onPressed: () => Navigator.pop(context),
               )
             : null,
       ),

@@ -16,6 +16,7 @@ import 'package:coves_flutter/models/comment.dart';
 import 'package:coves_flutter/models/liked_item.dart';
 import 'package:coves_flutter/models/post.dart';
 import 'package:coves_flutter/models/user_profile.dart';
+import 'package:coves_flutter/models/viewer_authority.dart';
 import 'package:coves_flutter/screens/home/profile_screen.dart';
 import 'package:coves_flutter/widgets/comment_card.dart';
 import 'package:coves_flutter/widgets/post_card.dart';
@@ -97,7 +98,8 @@ void main() {
       signedInHandle: myHandle,
     );
     apiService = MockCovesApiService();
-    when(apiService.getViewerAuthority()).thenAnswer((_) async => false);
+    when(apiService.getViewerAuthority())
+        .thenAnswer((_) async => const ViewerAuthority(instanceAdmin: false));
     for (final (did, handle) in [(myDid, myHandle), (otherDid, otherHandle)]) {
       when(apiService.getProfile(actor: did))
           .thenAnswer((_) async => UserProfile(did: did, handle: handle));

@@ -208,6 +208,26 @@ void main() {
     });
   });
 
+  group('validate - the reserved c- prefix', () {
+    final prefixError = CommunityNameValidator.validate('c-sharp');
+
+    test('a name starting with c- is rejected with its own message', () {
+      expect(prefixError, isNotNull);
+      expect(prefixError, isNot(charsetError));
+      expect(prefixError, isNot(lengthError));
+      expect(prefixError, contains(CommunityNameValidator.handlePrefix));
+    });
+
+    test('the check runs on the normalized name', () {
+      expect(CommunityNameValidator.validate('  C-Sharp '), prefixError);
+    });
+
+    test('c without the hyphen, or c- later in the name, is fine', () {
+      expect(CommunityNameValidator.validate('csharp'), isNull);
+      expect(CommunityNameValidator.validate('abc-def'), isNull);
+    });
+  });
+
   group('validate - precedence between the rules', () {
     test('length beats charset when an input violates both', () {
       // Over the limit AND containing an underscore: the length rule is
