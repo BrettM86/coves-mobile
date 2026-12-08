@@ -37,7 +37,9 @@ class CommunityDisplayHandle {
 /// explicitly via the optional `origin` field on `CommunityRef` /
 /// `CommunityView`; until it does, the origin is derived from the atProto
 /// DNS handle:
-/// - DNS format (new): `c-gaming.coves.social`
+/// - DNS format (current): `gaming.coves.social`, the community's own name
+///   as the first label
+/// - DNS format (older): `c-gaming.coves.social`
 /// - DNS format (legacy): `gaming.community.coves.social`
 /// - Tidepool-bridged: `comicstrips.lemmy-world.tdpl.io`
 class CommunityHandleUtils {
@@ -48,6 +50,8 @@ class CommunityHandleUtils {
   /// [origin], when non-empty, is authoritative and pairs directly with
   /// [name]. Otherwise the instance is derived from [handle]:
   /// - `c-<n>.<domain>` → `(n, domain)`
+  /// - `<name>.<domain>` (first label equals [name], three labels or more)
+  ///   → `(name, domain)`
   /// - `<n>.community.<domain>` → `(n, domain)`
   /// - exactly four labels `<n>.<inst>.tdpl.io` → `(n, <inst>.tdpl.io)`.
   ///   This is an honest-but-imperfect fallback: the true origin (e.g.
@@ -90,6 +94,16 @@ class CommunityHandleUtils {
     if (parts.length == 4 &&
         parts[2] == _tidepoolSuffix[0] &&
         parts[3] == _tidepoolSuffix[1]) {
+      return CommunityDisplayHandle(
+        name: parts[0],
+        instance: parts.sublist(1).join('.'),
+      );
+    }
+
+    // Current format: <name>.<domain>, where the first label is the
+    // community's own name. Three labels or more, so a two-label custom
+    // domain such as `nba.com` is not read as `nba@com`.
+    if (parts.length >= 3 && parts[0] == name.toLowerCase()) {
       return CommunityDisplayHandle(
         name: parts[0],
         instance: parts.sublist(1).join('.'),

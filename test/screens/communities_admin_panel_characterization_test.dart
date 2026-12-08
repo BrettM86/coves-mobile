@@ -162,13 +162,13 @@ void main() {
       expect(find.text('Name is required'), findsNothing);
     });
 
-    testWidgets('A2 a 17-character name is rejected', (tester) async {
+    testWidgets('A2 a 19-character name is rejected', (tester) async {
       await openCreateForm(tester);
-      await fillForm(tester, name: 'a' * 17);
+      await fillForm(tester, name: 'a' * 19);
 
       await tapCreate(tester);
 
-      expect(find.text('Name must be 16 characters or less'), findsOneWidget);
+      expect(find.text('Name must be 18 characters or less'), findsOneWidget);
       verifyNever(
         mockApiService.createCommunity(
           name: anyNamed('name'),
@@ -395,20 +395,20 @@ void main() {
     testWidgets('A10 the handle preview tracks the name field and lowercases '
         'it', (tester) async {
       await openCreateForm(tester);
-      expect(find.text('@c-{name}.coves.social'), findsOneWidget);
+      expect(find.text('@{name}.coves.social'), findsOneWidget);
 
       await tester.enterText(nameField(), 'worldnews');
       await tester.pumpAndSettle();
-      expect(find.text('@c-worldnews.coves.social'), findsOneWidget);
+      expect(find.text('@worldnews.coves.social'), findsOneWidget);
 
       // Same lowercasing the validator and the create call apply.
       await tester.enterText(nameField(), 'MyCove');
       await tester.pumpAndSettle();
-      expect(find.text('@c-mycove.coves.social'), findsOneWidget);
+      expect(find.text('@mycove.coves.social'), findsOneWidget);
 
       await tester.enterText(nameField(), '');
       await tester.pumpAndSettle();
-      expect(find.text('@c-{name}.coves.social'), findsOneWidget);
+      expect(find.text('@{name}.coves.social'), findsOneWidget);
     });
 
     testWidgets('A12 the three fields share one listener: typing in '

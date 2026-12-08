@@ -8,9 +8,10 @@ library;
 
 /// Validates and normalizes a community name.
 abstract final class CommunityNameValidator {
-  /// Prefix the community handle puts before the name: the handle's first
-  /// label is `<handlePrefix><name>`.
-  static const String handlePrefix = 'c-';
+  /// Prefix a name may not start with. Older communities hold
+  /// `c-<name>` handles, and clients strip one leading `c-` to show them, so
+  /// a community named `c-sharp` would read as the older community `sharp`.
+  static const String reservedPrefix = 'c-';
 
   /// Longest first handle label the PDS accepts, in characters.
   ///
@@ -21,16 +22,21 @@ abstract final class CommunityNameValidator {
   /// so it is the one that binds.
   static const int pdsHandleLabelMaxLength = 18;
 
+  /// Shortest first handle label the PDS accepts, in characters.
+  static const int pdsHandleLabelMinLength = 3;
+
   /// Longest accepted name, in characters.
   ///
-  /// The name shares the handle's first label with [handlePrefix], so its
-  /// budget is [pdsHandleLabelMaxLength] minus the prefix length.
-  static const int maxLength = pdsHandleLabelMaxLength - handlePrefix.length;
+  /// The handle is `<name>.<domain>`, so the name is the whole first label.
+  static const int maxLength = pdsHandleLabelMaxLength;
+
+  /// Shortest accepted name, in characters.
+  static const int minLength = pdsHandleLabelMinLength;
 
   /// DNS-valid community names: lowercase alphanumerics, interior hyphens.
   ///
   /// Anchored, and the optional middle group forbids a leading or trailing
-  /// hyphen while still accepting a single-character name.
+  /// hyphen.
   static final RegExp _dnsNameRegex = RegExp(
     r'^[a-z0-9]([a-z0-9-]*[a-z0-9])?$',
   );
@@ -70,11 +76,15 @@ abstract final class CommunityNameValidator {
           '(stored lowercase)';
     }
 
-    // The backend reserves the prefix: it namespaces community handles, and
-    // clients strip one leading `c-` to show them, so `c-sharp` would
-    // display as the different community `sharp`.
-    if (name.startsWith(handlePrefix)) {
-      return 'Name cannot start with "$handlePrefix"';
+    if (name.length < minLength) {
+      return 'Name must be at least $minLength characters';
+    }
+
+    // The backend reserves the prefix: older communities hold `c-<name>`
+    // handles, and clients strip one leading `c-` to show them, so `c-sharp`
+    // would display as the different community `sharp`.
+    if (name.startsWith(reservedPrefix)) {
+      return 'Name cannot start with "$reservedPrefix"';
     }
 
     return null;

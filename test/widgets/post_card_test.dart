@@ -173,7 +173,7 @@ void main() {
           community: CommunityRef(
             did: 'did:plc:community',
             name: 'weird',
-            handle: 'weird.example.org',
+            handle: 'odd.example.org',
           ),
           createdAt: DateTime(2024),
           indexedAt: DateTime(2024),
@@ -184,7 +184,7 @@ void main() {
 
       await tester.pumpWidget(createTestWidget(post));
 
-      expect(find.text('weird.example.org'), findsOneWidget);
+      expect(find.text('odd.example.org'), findsOneWidget);
     });
 
     testWidgets('formats large stats through the canonical formatter', (

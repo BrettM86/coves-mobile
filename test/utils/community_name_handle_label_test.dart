@@ -1,33 +1,42 @@
-// The name budget is the PDS handle-label cap (18 characters before the
-// first dot) minus the handle prefix, because the created handle label is
-// `<handlePrefix><name>`. 16/17/18 are literals on purpose so a wrong
-// constant cannot pass its own regression test.
+// The handle is `<name>.<domain>`, so the name is the whole first handle
+// label, which the PDS bounds at 3 to 18 characters. 2/3/18/19 are literals
+// on purpose so a wrong constant cannot pass its own regression test.
 
 import 'package:coves_flutter/utils/community_name_validator.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   group('CommunityNameValidator handle label budget', () {
-    test('handlePrefix is the c- prefix the created handle label carries', () {
-      expect(CommunityNameValidator.handlePrefix, 'c-');
+    test('reservedPrefix is the c- prefix older community handles carry', () {
+      expect(CommunityNameValidator.reservedPrefix, 'c-');
     });
 
-    test('maxLength is 16', () {
-      expect(CommunityNameValidator.maxLength, 16);
+    test('maxLength is 18 and minLength is 3', () {
+      expect(CommunityNameValidator.maxLength, 18);
+      expect(CommunityNameValidator.minLength, 3);
     });
 
-    test('a 17-character name is rejected with a message naming 16', () {
-      final error = CommunityNameValidator.validate('a' * 17);
+    test('a 19-character name is rejected with a message naming 18', () {
+      final error = CommunityNameValidator.validate('a' * 19);
 
       expect(error, isNotNull);
-      expect(error, contains('16'));
+      expect(error, contains('18'));
     });
 
-    test('a 16-character name is accepted and makes an 18-character label', () {
-      final name = 'a' * 16;
-
-      expect(CommunityNameValidator.validate(name), isNull);
+    test('an 18-character name is accepted', () {
+      expect(CommunityNameValidator.validate('a' * 18), isNull);
       expect(CommunityNameValidator.pdsHandleLabelMaxLength, 18);
+    });
+
+    test('a 2-character name is rejected with a message naming 3', () {
+      final error = CommunityNameValidator.validate('ab');
+
+      expect(error, isNotNull);
+      expect(error, contains('3'));
+    });
+
+    test('a 3-character name is accepted', () {
+      expect(CommunityNameValidator.validate('abc'), isNull);
     });
   });
 }
