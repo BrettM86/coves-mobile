@@ -32,6 +32,7 @@ import '../utils/share_link.dart';
 import '../utils/web_link_builder.dart';
 import 'animated_vote_count.dart';
 import 'block_action_helpers.dart';
+import 'bot_badge.dart';
 import 'comment_text_sheet.dart';
 import 'icons/animated_heart_icon.dart';
 import 'icons/downvote_icon.dart';
@@ -389,6 +390,8 @@ class _CommentCardState extends State<CommentCard> {
                                             ),
                                           ),
                                         ),
+                                        if (author.aggregator)
+                                          const BotBadge(size: 13),
                                       ],
                                     ),
                                   ),

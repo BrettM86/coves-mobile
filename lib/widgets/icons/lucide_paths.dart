@@ -283,6 +283,19 @@ abstract final class LucidePaths {
   /// Taken from lucide-static 1.64.0.
   static const List<String> heading = ['M18 20V4', 'M6 12H18', 'M6 20V4'];
 
+  /// `bot` — an aggregator (automated) account, after its name
+  ///
+  /// The body `rect` (x4 y8, 16x12, rx2) is written as a rounded-rectangle
+  /// path, as in [lock].
+  static const List<String> bot = [
+    'M12 8V4H8',
+    'M6 8h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2z',
+    'M2 14h2',
+    'M20 14h2',
+    'M15 13v2',
+    'M9 13v2',
+  ];
+
   /// `square-code` — the composer's Code block button
   ///
   /// The `rect` (x3 y3, 18x18, rx2) is written as a rounded-rectangle path,

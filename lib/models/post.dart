@@ -419,6 +419,7 @@ class AuthorView {
     required this.handle,
     this.displayName,
     this.avatar,
+    this.aggregator = false,
   });
 
   factory AuthorView.fromJson(Map<String, dynamic> json) {
@@ -427,12 +428,17 @@ class AuthorView {
       handle: json['handle'] as String,
       displayName: json['displayName'] as String?,
       avatar: json['avatar'] as String?,
+      aggregator: json['aggregator'] == true,
     );
   }
   final String did;
   final String handle;
   final String? displayName;
   final String? avatar;
+
+  /// Whether the account is a registered Coves aggregator (an automated
+  /// account); the appview omits the key otherwise.
+  final bool aggregator;
 }
 
 class CommunityRef {

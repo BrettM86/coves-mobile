@@ -5,6 +5,7 @@ import '../constants/app_colors.dart';
 import '../utils/date_time_utils.dart';
 import '../utils/display_utils.dart';
 import '../utils/image_decode_size.dart';
+import 'bot_badge.dart';
 import 'icons/lucide_icon_painter.dart';
 import 'icons/lucide_paths.dart';
 import 'user_avatar.dart';
@@ -57,6 +58,7 @@ class CompactPostCard extends StatelessWidget {
     this.authorHandle,
     this.authorDid,
     this.authorAvatarUrl,
+    this.authorIsAggregator = false,
     this.createdAt,
     this.title,
     this.score,
@@ -73,6 +75,10 @@ class CompactPostCard extends StatelessWidget {
   /// circle.
   final String? authorDid;
   final String? authorAvatarUrl;
+
+  /// Whether the author is an aggregator (an automated account), marked by a
+  /// [BotBadge] after the handle.
+  final bool authorIsAggregator;
   final DateTime? createdAt;
   final DateTime currentTime;
   final String? title;
@@ -119,6 +125,7 @@ class CompactPostCard extends StatelessWidget {
                           handle: handle,
                           did: authorDid ?? '',
                           avatarUrl: authorAvatarUrl,
+                          aggregator: authorIsAggregator,
                           time: createdAt == null
                               ? null
                               : DateTimeUtils.formatTimeAgo(
@@ -159,12 +166,14 @@ class _Meta extends StatelessWidget {
     required this.handle,
     required this.did,
     required this.avatarUrl,
+    required this.aggregator,
     this.time,
   });
 
   final String? handle;
   final String did;
   final String? avatarUrl;
+  final bool aggregator;
   final String? time;
 
   @override
@@ -189,6 +198,7 @@ class _Meta extends StatelessWidget {
               style: _handleStyle,
             ),
           ),
+          if (aggregator) const BotBadge(size: 12),
           if (time != null) const SizedBox(width: _metaGap),
         ],
         if (time != null) Text(time, style: _metaStyle),

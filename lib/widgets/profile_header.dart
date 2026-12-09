@@ -9,6 +9,7 @@ import '../models/user_profile.dart';
 import '../utils/date_time_utils.dart';
 import '../utils/display_utils.dart';
 import '../utils/image_decode_size.dart';
+import 'bot_badge.dart';
 import 'separated_selection_area.dart';
 import 'user_avatar.dart';
 
@@ -206,8 +207,17 @@ class ProfileHeader extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _HandleText(
-          text: profile?.handle != null ? '@${profile!.handle}' : 'Loading...',
+        Row(
+          children: [
+            Flexible(
+              child: _HandleText(
+                text: profile?.handle != null
+                    ? '@${profile!.handle}'
+                    : 'Loading...',
+              ),
+            ),
+            if (profile?.aggregator ?? false) const BotBadge(size: 18),
+          ],
         ),
         if (profile?.did != null) ...[
           const SizedBox(height: 4),

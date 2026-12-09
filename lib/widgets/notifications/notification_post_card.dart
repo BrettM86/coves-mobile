@@ -77,6 +77,7 @@ CompactPostCard notificationPostCard(
     authorHandle: rootPost.author?.handle,
     authorDid: rootPost.author?.did,
     authorAvatarUrl: rootPost.author?.avatar,
+    authorIsAggregator: rootPost.author?.aggregator ?? false,
     createdAt: createdAt == null ? null : DateTime.tryParse(createdAt),
     title: rootPost.title,
     score: rootPost.stats?.score,

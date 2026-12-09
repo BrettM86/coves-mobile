@@ -50,6 +50,7 @@ class NotificationActor {
     this.handle,
     this.displayName,
     this.avatar,
+    this.aggregator = false,
   });
 
   factory NotificationActor.fromJson(Map<String, dynamic> json) =>
@@ -60,12 +61,17 @@ class NotificationActor {
             ? json['displayName'] as String
             : null,
         avatar: json['avatar'] is String ? json['avatar'] as String : null,
+        aggregator: json['aggregator'] == true,
       );
 
   final String did;
   final String? handle;
   final String? displayName;
   final String? avatar;
+
+  /// Whether the account is a registered Coves aggregator (an automated
+  /// account).
+  final bool aggregator;
 
   String get name => displayName ?? handle ?? 'Unknown user';
 

@@ -1,12 +1,16 @@
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:coves_flutter/models/notification.dart';
+import 'package:coves_flutter/widgets/bot_badge.dart';
 import 'package:coves_flutter/widgets/compact_post_card.dart';
 import 'package:coves_flutter/widgets/icons/lucide_paths.dart';
+import 'package:coves_flutter/widgets/notifications/notification_reply_card.dart';
 import 'package:coves_flutter/widgets/user_avatar.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../test_helpers/lucide_glyph_finder.dart';
+import '../test_helpers/reply_notification_fixture.dart';
 import '../test_helpers/semantics_helpers.dart';
 import '../test_helpers/theme_pump.dart';
 
@@ -31,6 +35,7 @@ Future<void> _pumpCard(
   String? thumbnailUrl = _thumbnailUrl,
   String? thumbnailAlt,
   String? placeholder,
+  bool authorIsAggregator = false,
 }) async {
   tester.view.physicalSize = const Size(1170, 2532);
   tester.view.devicePixelRatio = 3;
@@ -41,6 +46,7 @@ Future<void> _pumpCard(
     CompactPostCard(
       authorHandle: authorHandle,
       authorAvatarUrl: authorAvatarUrl,
+      authorIsAggregator: authorIsAggregator,
       createdAt: omitCreatedAt ? null : (createdAt ?? _createdAt),
       currentTime: _currentTime,
       title: title,
@@ -290,5 +296,73 @@ void main() {
       expect(_inCard(find.text('1.2K')), findsOneWidget);
       expect(_inCard(find.text(_title)), findsNothing);
     });
+
+    testWidgets('an aggregator author shows one bot badge', (tester) async {
+      await _pumpCard(tester, authorIsAggregator: true);
+
+      expect(_inCard(find.text('@poster.example')), findsOneWidget);
+      expect(_inCard(find.byType(BotBadge)), findsOneWidget);
+    });
+
+    testWidgets('by default the author shows no bot badge', (tester) async {
+      await _pumpCard(tester);
+
+      expect(_inCard(find.text('@poster.example')), findsOneWidget);
+      expect(_inCard(find.byType(BotBadge)), findsNothing);
+    });
   });
+
+  testWidgets(
+    'a reply notification root post by an aggregator shows a bot badge '
+    'in its post card',
+    (tester) async {
+      tester.view.physicalSize = const Size(1170, 2532);
+      tester.view.devicePixelRatio = 3;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final notification = NotificationView.tryFromJson(
+        replyNotificationWire(
+          rootPost: {
+            'uri': 'at://did:plc:bot/social.coves.community.postv2/3kpost',
+            'cid': 'bafyroot',
+            'title': _title,
+            'author': {
+              'did': 'did:plc:bot',
+              'handle': 'tldr-bot.coves.social',
+              'aggregator': true,
+            },
+          },
+          record: {
+            'uri': 'at://did:plc:alice/social.coves.community.comment/3kreply',
+            'cid': 'bafyrecord',
+            'excerpt': 'Thanks for the summary.',
+            'createdAt': '2026-10-01T12:00:00.000Z',
+          },
+          // The replier is a person, so any badge comes from the root post.
+          author: {'did': 'did:plc:alice', 'handle': 'alice.test'},
+        ),
+      );
+      expect(notification, isNotNull, reason: 'wire fixture must parse');
+      await pumpUnderAppTheme(
+        tester,
+        NotificationReplyCard(
+          notification: notification!,
+          onTap: () {},
+          onSensitiveContentToggle: () {},
+          currentTime: _currentTime,
+        ),
+      );
+
+      expect(_inCard(find.text('@tldr-bot.coves.social')), findsOneWidget);
+      expect(_inCard(find.byType(BotBadge)), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(NotificationReplyCard),
+          matching: find.byType(BotBadge),
+        ),
+        findsOneWidget,
+      );
+    },
+  );
 }

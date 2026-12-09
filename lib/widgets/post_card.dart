@@ -13,6 +13,7 @@ import '../utils/image_decode_size.dart';
 import '../utils/image_layout.dart';
 import '../utils/post_detail_route.dart';
 import 'bluesky_post_card.dart';
+import 'bot_badge.dart';
 import 'community_avatar.dart';
 import 'community_software_logo.dart';
 import 'external_link_bar.dart';
@@ -327,12 +328,23 @@ class _PostCardContent extends StatelessWidget {
                           TappableAuthor(
                             authorDid: post.post.author.did,
                             padding: const EdgeInsets.symmetric(vertical: 2),
-                            child: Text(
-                              '@${post.post.author.handle}',
-                              style: const TextStyle(
-                                color: AppColors.textSecondary,
-                                fontSize: 12,
-                              ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Flexible(
+                                  child: Text(
+                                    '@${post.post.author.handle}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      color: AppColors.textSecondary,
+                                      fontSize: 12,
+                                    ),
+                                  ),
+                                ),
+                                if (post.post.author.aggregator)
+                                  const BotBadge(size: 12),
+                              ],
                             ),
                           ),
                         ],
@@ -721,30 +733,36 @@ class _PostCardContent extends StatelessWidget {
       child: Row(
         children: [
           // Author avatar and handle (tappable for profile navigation)
-          TappableAuthor(
-            authorDid: author.did,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                // Author avatar (circular, small)
-                UserAvatar(
-                  name: author.displayName ?? author.handle,
-                  did: author.did,
-                  avatarUrl: author.avatar,
-                  size: 20,
-                ),
-                const SizedBox(width: 8),
-
-                // Author handle
-                Text(
-                  '@${author.handle}',
-                  style: const TextStyle(
-                    color: AppColors.textPrimary,
-                    fontSize: 13,
+          Flexible(
+            child: TappableAuthor(
+              authorDid: author.did,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  // Author avatar (circular, small)
+                  UserAvatar(
+                    name: author.displayName ?? author.handle,
+                    did: author.did,
+                    avatarUrl: author.avatar,
+                    size: 20,
                   ),
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ],
+                  const SizedBox(width: 8),
+
+                  // Author handle
+                  Flexible(
+                    child: Text(
+                      '@${author.handle}',
+                      style: const TextStyle(
+                        color: AppColors.textPrimary,
+                        fontSize: 13,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  if (author.aggregator) const BotBadge(size: 13),
+                ],
+              ),
             ),
           ),
 

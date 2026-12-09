@@ -13,6 +13,7 @@ import '../utils/url_display.dart';
 import '../utils/url_launcher.dart';
 import '../utils/url_policy.dart';
 import 'bluesky_post_card.dart';
+import 'bot_badge.dart';
 import 'external_link_bar.dart';
 import 'image_viewer.dart';
 import 'label_attribution.dart';
@@ -321,6 +322,7 @@ class _DetailedPostViewState extends State<DetailedPostView> {
                 ),
               ),
             ),
+            if (author.aggregator) const BotBadge(size: 13),
 
             // Dot separator, decorative so not announced
             Padding(

@@ -18,6 +18,7 @@ class UserProfile {
     DateTime? createdAt,
     ProfileStats? stats,
     ProfileViewerState? viewer,
+    bool aggregator = false,
   }) {
     if (!did.startsWith('did:')) {
       throw ArgumentError.value(did, 'did', 'Must start with "did:" prefix');
@@ -32,6 +33,7 @@ class UserProfile {
       createdAt: createdAt,
       stats: stats,
       viewer: viewer,
+      aggregator: aggregator,
     );
   }
 
@@ -46,6 +48,7 @@ class UserProfile {
     this.createdAt,
     this.stats,
     this.viewer,
+    this.aggregator = false,
   });
 
   factory UserProfile.fromJson(Map<String, dynamic> json) {
@@ -78,6 +81,7 @@ class UserProfile {
       viewer: json['viewer'] != null
           ? ProfileViewerState.fromJson(json['viewer'] as Map<String, dynamic>)
           : null,
+      aggregator: json['aggregator'] == true,
     );
   }
 
@@ -90,6 +94,10 @@ class UserProfile {
   final DateTime? createdAt;
   final ProfileStats? stats;
   final ProfileViewerState? viewer;
+
+  /// Whether the account is a registered Coves aggregator (an automated
+  /// account); the appview omits the key otherwise.
+  final bool aggregator;
 
   /// Returns display name if available, otherwise handle, otherwise DID
   String get displayNameOrHandle => displayName ?? handle ?? did;
@@ -111,6 +119,7 @@ class UserProfile {
     DateTime? createdAt,
     ProfileStats? stats,
     ProfileViewerState? viewer,
+    bool? aggregator,
   }) {
     return UserProfile(
       did: did ?? this.did,
@@ -122,6 +131,7 @@ class UserProfile {
       createdAt: createdAt ?? this.createdAt,
       stats: stats ?? this.stats,
       viewer: viewer ?? this.viewer,
+      aggregator: aggregator ?? this.aggregator,
     );
   }
 
@@ -135,6 +145,7 @@ class UserProfile {
     if (createdAt != null) 'createdAt': createdAt!.toIso8601String(),
     if (stats != null) 'stats': stats!.toJson(),
     if (viewer != null) 'viewer': viewer!.toJson(),
+    if (aggregator) 'aggregator': true,
   };
 
   @override
@@ -150,7 +161,8 @@ class UserProfile {
           banner == other.banner &&
           createdAt == other.createdAt &&
           stats == other.stats &&
-          viewer == other.viewer;
+          viewer == other.viewer &&
+          aggregator == other.aggregator;
 
   @override
   int get hashCode => Object.hash(
@@ -163,6 +175,7 @@ class UserProfile {
     createdAt,
     stats,
     viewer,
+    aggregator,
   );
 }
 

@@ -5,6 +5,7 @@ import '../../models/notification.dart';
 import '../../utils/community_handle_utils.dart';
 import '../../utils/date_time_utils.dart';
 import '../../utils/moderation_copy.dart';
+import '../bot_badge.dart';
 import '../community_avatar.dart';
 import '../sensitive_content.dart';
 import '../user_avatar.dart';
@@ -187,6 +188,7 @@ class NotificationReplyCard extends StatelessWidget {
         rootPost.title,
       if (!rootIsLive) rootPlaceholder,
       if (showsBubble) authorName,
+      if (showsBubble && (author?.aggregator ?? false)) botBadgeLabel,
       if (showsBubble) notificationLabelText(excerpt),
       time,
     ].whereType<String>().join(', ');
@@ -407,11 +409,18 @@ class _ReplyBubble extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        author.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: _authorStyle,
+                      Row(
+                        children: [
+                          Flexible(
+                            child: Text(
+                              author.name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: _authorStyle,
+                            ),
+                          ),
+                          if (author.aggregator) const BotBadge(),
+                        ],
                       ),
                       if (author.handleLine case final handleLine?)
                         Text(
