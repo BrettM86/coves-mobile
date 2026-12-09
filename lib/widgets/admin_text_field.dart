@@ -16,6 +16,7 @@ class AdminTextField extends StatelessWidget {
     required this.hint,
     this.helperText,
     this.errorText,
+    this.suffixIcon,
     this.maxLines = 1,
     this.maxLength,
     this.enabled = true,
@@ -39,6 +40,9 @@ class AdminTextField extends StatelessWidget {
 
   /// Validation message. Non-null also turns the borders red.
   final String? errorText;
+
+  /// Optional trailing widget inside the input (e.g. an availability mark).
+  final Widget? suffixIcon;
 
   /// Number of visible lines; more than one makes the field multiline.
   final int maxLines;
@@ -87,7 +91,9 @@ class AdminTextField extends StatelessWidget {
             helperMaxLines: 3,
             counterStyle: const TextStyle(color: AppColors.textSecondary),
             errorText: errorText,
+            errorMaxLines: 3,
             errorStyle: const TextStyle(color: Colors.red),
+            suffixIcon: suffixIcon,
             filled: true,
             fillColor: AppColors.backgroundSecondary,
             border: OutlineInputBorder(

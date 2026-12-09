@@ -247,4 +247,40 @@ void main() {
       expect(CommunityNameValidator.validate(' ' * 100), requiredMessage);
     });
   });
+
+  group('firstInvalidChar and invalidSymbolMessage', () {
+    test('returns null when every character is a letter, digit or hyphen', () {
+      expect(
+        CommunityNameValidator.firstInvalidChar('world-news-2026'),
+        isNull,
+      );
+      expect(CommunityNameValidator.firstInvalidChar('  WorldNews  '), isNull);
+      expect(CommunityNameValidator.firstInvalidChar('-leading-'), isNull);
+      expect(CommunityNameValidator.firstInvalidChar(''), isNull);
+    });
+
+    test('returns the first disallowed symbol in the normalized name', () {
+      expect(CommunityNameValidator.firstInvalidChar('!world'), '!');
+      expect(CommunityNameValidator.firstInvalidChar('world!@#'), '!');
+      expect(CommunityNameValidator.firstInvalidChar('world_news'), '_');
+      expect(CommunityNameValidator.firstInvalidChar('world news'), ' ');
+    });
+
+    test('returns a full astral code point for an emoji', () {
+      expect(CommunityNameValidator.firstInvalidChar('world😀'), '😀');
+    });
+
+    test('returns a whole grapheme cluster for multi-code-point symbols', () {
+      expect(CommunityNameValidator.firstInvalidChar('world🇺🇸'), '🇺🇸');
+      expect(CommunityNameValidator.firstInvalidChar('hi👍🏽'), '👍🏽');
+      expect(CommunityNameValidator.firstInvalidChar('cafe\u0301'), 'e\u0301');
+    });
+
+    test('formats the symbol error message matching coves-frontend', () {
+      expect(
+        CommunityNameValidator.invalidSymbolMessage('!'),
+        'Cannot contain "!". Use lowercase letters, numbers and hyphens.',
+      );
+    });
+  });
 }

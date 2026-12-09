@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:developer' as developer;
 
 import 'package:flutter/material.dart';
@@ -21,6 +22,11 @@ const int kCommunityDisplayNameMaxLength = 128;
 
 /// Longest description the create lexicon accepts, in graphemes.
 const int kCommunityDescriptionMaxLength = 1000;
+
+/// Debounce before querying whether a typed community name is already taken.
+const Duration _kAvailabilityDebounce = Duration(milliseconds: 300);
+
+enum _NameAvailability { idle, available, taken }
 
 /// The user-facing "Create a community" screen, pushed from the Communities
 /// tab, which offers it to every signed-in viewer.
@@ -48,6 +54,23 @@ class _CreateCommunityScreenState extends State<CreateCommunityScreen> {
   bool _isSubmitting = false;
   bool _isRestricted = false;
 
+  /// Live availability verdict for [_checkedName].
+  _NameAvailability _nameAvailability = _NameAvailability.idle;
+  String? _checkedName;
+
+  /// Normalized name the server rejected with `NameTaken` on submit.
+  String? _takenName;
+
+  /// Normalized name the last name-field edit produced, so an edit that only
+  /// changes case or surrounding whitespace keeps the current verdict.
+  String _lastNormalizedName = '';
+
+  /// Debounce timer for live availability lookups.
+  Timer? _availabilityTimer;
+
+  /// Counts availability lookups so only the newest one's result applies.
+  int _availabilityGeneration = 0;
+
   /// The viewer's creation allowance, or null until it loads or when it
   /// cannot be loaded (the form then behaves as if there were no limit).
   CommunityCreationAllowance? _allowance;
@@ -71,6 +94,7 @@ class _CreateCommunityScreenState extends State<CreateCommunityScreen> {
 
   @override
   void dispose() {
+    _availabilityTimer?.cancel();
     for (final controller in _controllers) {
       controller.dispose();
     }
@@ -116,6 +140,16 @@ class _CreateCommunityScreenState extends State<CreateCommunityScreen> {
       _displayNameController.text.trim().isNotEmpty &&
       _descriptionController.text.trim().isNotEmpty;
 
+  bool get _isNameTaken {
+    final normalized = CommunityNameValidator.normalize(_nameController.text);
+    if (normalized.isEmpty) {
+      return false;
+    }
+    return _takenName == normalized ||
+        (_checkedName == normalized &&
+            _nameAvailability == _NameAvailability.taken);
+  }
+
   String get _addressPreview {
     final name = CommunityNameValidator.normalize(_nameController.text);
     return '!${name.isEmpty ? 'name' : name}'
@@ -127,25 +161,148 @@ class _CreateCommunityScreenState extends State<CreateCommunityScreen> {
       return;
     }
     _lastText[controller] = controller.text;
+    if (controller != _nameController) {
+      setState(() {
+        _formError = null;
+      });
+      return;
+    }
+
+    final raw = _nameController.text;
+    final normalized = CommunityNameValidator.normalize(raw);
+    if (normalized == _lastNormalizedName) {
+      // Case or whitespace only: the name sent to the server is unchanged,
+      // so the verdict, error and any pending lookup all still apply.
+      setState(() {
+        _formError = null;
+      });
+      return;
+    }
+    _lastNormalizedName = normalized;
+
+    _availabilityTimer?.cancel();
+    final generation = ++_availabilityGeneration;
+
+    if (CommunityNameValidator.firstInvalidChar(raw) != null) {
+      setState(() {
+        _formError = null;
+        _nameError = _nameRuleError(raw);
+        _checkedName = null;
+        _nameAvailability = _NameAvailability.idle;
+      });
+      return;
+    }
+
+    if (_takenName == normalized && normalized.isNotEmpty) {
+      setState(() {
+        _formError = null;
+        _nameError = ErrorMessage.communityNameTakenMessage;
+        _checkedName = normalized;
+        _nameAvailability = _NameAvailability.taken;
+      });
+      return;
+    }
+
     setState(() {
-      // A name error describes the name as it was; editing clears it, as
-      // does any edit after a failed submit.
-      _nameError = null;
       _formError = null;
+      _nameError = null;
+      _checkedName = null;
+      _nameAvailability = _NameAvailability.idle;
+    });
+
+    if (normalized.isEmpty) {
+      return;
+    }
+    _availabilityTimer = Timer(_kAvailabilityDebounce, () {
+      // Rules a name can break mid-typing (a trailing hyphen, the reserved
+      // prefix) show once typing pauses, instead of waiting for submit.
+      final ruleError = _nameRuleError(raw);
+      if (ruleError != null) {
+        setState(() => _nameError = ruleError);
+        return;
+      }
+      unawaited(_checkNameAvailability(normalized, generation));
     });
   }
 
+  /// The rule [rawName] breaks, or null when it is acceptable. A disallowed
+  /// symbol is named, unless the name is also too long.
+  String? _nameRuleError(String rawName) {
+    final error = CommunityNameValidator.validate(rawName);
+    if (error == null) {
+      return null;
+    }
+    final invalidChar = CommunityNameValidator.firstInvalidChar(rawName);
+    final normalized = CommunityNameValidator.normalize(rawName);
+    return invalidChar != null &&
+            normalized.length <= CommunityNameValidator.maxLength
+        ? CommunityNameValidator.invalidSymbolMessage(invalidChar)
+        : error;
+  }
+
+  Future<void> _checkNameAvailability(
+    String normalizedName,
+    int generation,
+  ) async {
+    final api = context.read<CovesApiService>();
+    try {
+      await api.getCommunity(community: normalizedName);
+      if (!mounted || generation != _availabilityGeneration) {
+        return;
+      }
+      setState(() {
+        _checkedName = normalizedName;
+        _nameAvailability = _NameAvailability.taken;
+        _nameError = ErrorMessage.communityNameTakenMessage;
+      });
+    } on NotFoundException catch (e) {
+      if (!mounted || generation != _availabilityGeneration) {
+        return;
+      }
+      // Only a coded not-found means the name is free. A 404 without a code
+      // more likely came from a proxy or a missing route, so it stays
+      // inconclusive rather than showing a false "available". A name another
+      // account is still creating also reads as not found; submit's
+      // NameTaken covers that case.
+      final isCommunityNotFound =
+          e.errorCode == 'NotFound' || e.errorCode == 'CommunityNotFound';
+      if (!isCommunityNotFound) {
+        return;
+      }
+      setState(() {
+        _checkedName = normalizedName;
+        _nameAvailability = _NameAvailability.available;
+      });
+    } on ApiException {
+      // The lookup is advisory and the verdict stays idle; submit still
+      // enforces uniqueness.
+    } on Object catch (error, stackTrace) {
+      // CovesApiService wraps HTTP and parse failures as ApiException, so
+      // anything else here is a bug; log it, and the verdict stays idle.
+      developer.log(
+        'community name availability lookup failed',
+        name: 'CreateCommunityScreen',
+        error: error,
+        stackTrace: stackTrace,
+      );
+    }
+  }
+
   Future<void> _submit() async {
-    if (!_isFormComplete || _isSubmitting) {
+    if (!_isFormComplete || _isSubmitting || _isNameTaken) {
       return;
     }
-    final nameError = CommunityNameValidator.validate(_nameController.text);
+    final nameError = _nameRuleError(_nameController.text);
     if (nameError != null) {
       setState(() => _nameError = nameError);
       return;
     }
 
     FocusScope.of(context).unfocus();
+    // Drop any pending availability lookup so it cannot flag the name we are
+    // about to create.
+    _availabilityTimer?.cancel();
+    _availabilityGeneration++;
     setState(() {
       _isSubmitting = true;
       _formError = null;
@@ -179,7 +336,7 @@ class _CreateCommunityScreenState extends State<CreateCommunityScreen> {
         await _handleTooManyCommunities(e);
         return;
       }
-      _handleFailure(e, sessionKey: sessionKey);
+      _handleFailure(e, sessionKey: sessionKey, submittedName: normalizedName);
       return;
     } on Object catch (e, stackTrace) {
       developer.log(
@@ -243,7 +400,11 @@ class _CreateCommunityScreenState extends State<CreateCommunityScreen> {
     });
   }
 
-  void _handleFailure(ApiException error, {required Object? sessionKey}) {
+  void _handleFailure(
+    ApiException error, {
+    required Object? sessionKey,
+    required String submittedName,
+  }) {
     final message = ErrorMessage.createCommunity(error);
     switch (error.errorCode) {
       case ErrorMessage.communityCreationRestrictedCode:
@@ -257,6 +418,9 @@ class _CreateCommunityScreenState extends State<CreateCommunityScreen> {
       case ErrorMessage.communityNameTakenCode:
         setState(() {
           _isSubmitting = false;
+          _takenName = submittedName;
+          _checkedName = submittedName;
+          _nameAvailability = _NameAvailability.taken;
           _nameError = message;
         });
       default:
@@ -351,8 +515,42 @@ class _CreateCommunityScreenState extends State<CreateCommunityScreen> {
     return _LimitNotice(message: message);
   }
 
+  Widget? _buildNameSuffixIcon() {
+    final normalized = CommunityNameValidator.normalize(_nameController.text);
+    if (normalized.isEmpty) {
+      return null;
+    }
+    if (_isNameTaken) {
+      // The field's errorText already announces the taken message.
+      return const ExcludeSemantics(
+        child: Icon(
+          Icons.close,
+          key: ValueKey('create-community-name-taken'),
+          color: AppColors.error,
+          size: 20,
+        ),
+      );
+    }
+    if (_nameError == null &&
+        _checkedName == normalized &&
+        _nameAvailability == _NameAvailability.available) {
+      return Semantics(
+        liveRegion: true,
+        label: 'That name is available.',
+        child: const Icon(
+          Icons.check,
+          key: ValueKey('create-community-name-available'),
+          color: AppColors.success,
+          size: 20,
+        ),
+      );
+    }
+    return null;
+  }
+
   Widget _buildForm() {
-    final canSubmit = _isFormComplete && !_isSubmitting && !_isAtLimit;
+    final canSubmit =
+        _isFormComplete && !_isSubmitting && !_isAtLimit && !_isNameTaken;
     return SingleChildScrollView(
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
@@ -369,10 +567,8 @@ class _CreateCommunityScreenState extends State<CreateCommunityScreen> {
             controller: _nameController,
             label: 'Name',
             hint: 'worldnews',
-            helperText:
-                "Lowercase letters, numbers and hyphens. Can't be changed "
-                'later.',
             errorText: _nameError,
+            suffixIcon: _buildNameSuffixIcon(),
             maxLength: CommunityNameValidator.maxLength,
             enabled: !_isSubmitting,
             autocorrect: false,

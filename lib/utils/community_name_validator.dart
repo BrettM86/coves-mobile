@@ -6,6 +6,8 @@
 /// answer.
 library;
 
+import 'package:characters/characters.dart';
+
 /// Validates and normalizes a community name.
 abstract final class CommunityNameValidator {
   /// Prefix the community handle puts before the name: the handle's first
@@ -35,12 +37,33 @@ abstract final class CommunityNameValidator {
     r'^[a-z0-9]([a-z0-9-]*[a-z0-9])?$',
   );
 
+  /// A single character allowed in a community name.
+  static final RegExp _allowedCharRegex = RegExp(r'^[a-z0-9-]$');
+
   /// The stored and transmitted form of [rawName]: trimmed, then lowercased.
   ///
   /// The single definition of the transformation [validate] applies, so
   /// validation, the handle preview and the create request cannot drift
   /// apart.
   static String normalize(String rawName) => rawName.trim().toLowerCase();
+
+  /// The first character in the normalized [rawName] that is not a lowercase
+  /// ASCII letter, digit, or hyphen, or null when every character is allowed.
+  ///
+  /// Walks grapheme clusters, so a flag, a skin-toned or ZWJ emoji, or a
+  /// letter with a combining accent is returned whole.
+  static String? firstInvalidChar(String rawName) {
+    for (final character in normalize(rawName).characters) {
+      if (!_allowedCharRegex.hasMatch(character)) {
+        return character;
+      }
+    }
+    return null;
+  }
+
+  /// Error message naming the disallowed [char], matching coves-frontend.
+  static String invalidSymbolMessage(String char) =>
+      'Cannot contain "$char". Use lowercase letters, numbers and hyphens.';
 
   /// Returns null when [rawName] is acceptable, or the user-facing error
   /// message explaining why it is not.

@@ -272,7 +272,7 @@ abstract final class ErrorMessage {
   /// Messages for the `social.coves.community.create` error codes.
   static const createCommunityMessages = <String, String>{
     communityCreationRestrictedCode: communityCreationRestrictedMessage,
-    communityNameTakenCode: 'That name is already taken.',
+    communityNameTakenCode: communityNameTakenMessage,
     tooManyCommunitiesCode:
         "You've reached the limit on communities you can create.",
   };
@@ -287,6 +287,9 @@ abstract final class ErrorMessage {
 
   /// The 409 code for a community name that is already in use.
   static const communityNameTakenCode = 'NameTaken';
+
+  /// Shown when a community name is already taken.
+  static const communityNameTakenMessage = 'That name is already taken.';
 
   /// The code for a create refused at the per-account creation limit.
   static const tooManyCommunitiesCode = 'TooManyCommunities';

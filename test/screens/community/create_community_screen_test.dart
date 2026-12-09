@@ -42,6 +42,10 @@ void main() {
     when(api.getCreationAllowance()).thenAnswer(
       (_) async => const CommunityCreationAllowance(canCreate: true),
     );
+    // Live availability lookups are inconclusive unless a test says
+    // otherwise, so no test depends on the screen swallowing a missing stub.
+    when(api.getCommunity(community: anyNamed('community')))
+        .thenThrow(NetworkException('offline'));
   });
 
   tearDown(() => auth.dispose());
@@ -490,6 +494,276 @@ void main() {
           const TextSelection.collapsed(offset: 2);
       await pumpFrames(tester);
       expect(find.text('That name is already taken.'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('create-community-name-taken')),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('omits the static name helper copy', (tester) async {
+      await pumpApp(tester, initialLocation: '/communities/create');
+      expect(find.textContaining("Can't be changed later"), findsNothing);
+    });
+
+    testWidgets('entering an invalid symbol shows the symbol error immediately '
+        'without checking availability', (tester) async {
+      await pumpApp(tester, initialLocation: '/communities/create');
+      final nameField = find.byType(TextField).first;
+      await tester.enterText(nameField, '!world');
+      await tester.pump();
+
+      expect(
+        find.text(
+          'Cannot contain "!". Use lowercase letters, numbers and hyphens.',
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('create-community-name-available')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const ValueKey('create-community-name-taken')),
+        findsNothing,
+      );
+
+      // Even after the debounce window, no availability lookup fires.
+      await tester.pump(const Duration(milliseconds: 400));
+      verifyNever(api.getCommunity(community: anyNamed('community')));
+
+      // Removing the invalid symbol clears the error.
+      await tester.enterText(nameField, 'world');
+      await pumpFrames(tester);
+      expect(find.textContaining('Cannot contain'), findsNothing);
+    });
+
+    testWidgets('shows a green checkmark when a community name is available', (
+      tester,
+    ) async {
+      when(api.getCommunity(community: 'gardening')).thenThrow(
+        NotFoundException('Community not found', errorCode: 'NotFound'),
+      );
+      await pumpApp(tester, initialLocation: '/communities/create');
+      await fillForm(tester, name: 'Gardening');
+
+      // Nothing shown before the debounce fires.
+      expect(
+        find.byKey(const ValueKey('create-community-name-available')),
+        findsNothing,
+      );
+      verifyNever(api.getCommunity(community: anyNamed('community')));
+
+      await tester.pump(const Duration(milliseconds: 350));
+      await pumpFrames(tester);
+
+      verify(api.getCommunity(community: 'gardening')).called(1);
+      final mark = find.byKey(
+        const ValueKey('create-community-name-available'),
+      );
+      expect(mark, findsOneWidget);
+      expect(tester.widget<Icon>(mark).icon, Icons.check);
+      expect(
+        find.byKey(const ValueKey('create-community-name-taken')),
+        findsNothing,
+      );
+      expect(
+        tester.widget<ElevatedButton>(submitButton()).onPressed,
+        isNotNull,
+      );
+    });
+
+    testWidgets('shows a red X and disables Create when a community name is '
+        'already taken', (tester) async {
+      when(api.getCommunity(community: 'worldnews')).thenAnswer(
+        (_) async => CommunityView(
+          did: _did,
+          handle: 'c-worldnews.coves.social',
+          name: 'worldnews',
+        ),
+      );
+      when(api.getCommunity(community: 'worldnews2')).thenThrow(
+        NotFoundException('Not found', errorCode: 'CommunityNotFound'),
+      );
+
+      await pumpApp(tester, initialLocation: '/communities/create');
+      await fillForm(tester);
+      await tester.pump(const Duration(milliseconds: 350));
+      await pumpFrames(tester);
+
+      final takenMark = find.byKey(
+        const ValueKey('create-community-name-taken'),
+      );
+      expect(takenMark, findsOneWidget);
+      expect(tester.widget<Icon>(takenMark).icon, Icons.close);
+      expect(find.text('That name is already taken.'), findsOneWidget);
+      expect(tester.widget<ElevatedButton>(submitButton()).onPressed, isNull);
+
+      // Editing to an available name replaces the X with a checkmark.
+      await tester.enterText(find.byType(TextField).first, 'worldnews2');
+      await tester.pump(const Duration(milliseconds: 350));
+      await pumpFrames(tester);
+
+      expect(takenMark, findsNothing);
+      expect(
+        find.byKey(const ValueKey('create-community-name-available')),
+        findsOneWidget,
+      );
+      expect(find.text('That name is already taken.'), findsNothing);
+      expect(
+        tester.widget<ElevatedButton>(submitButton()).onPressed,
+        isNotNull,
+      );
+    });
+
+    testWidgets('ignores a stale availability verdict after the name changes', (
+      tester,
+    ) async {
+      final firstLookup = Completer<CommunityView>();
+      when(api.getCommunity(community: 'first'))
+          .thenAnswer((_) => firstLookup.future);
+      when(api.getCommunity(community: 'second'))
+          .thenThrow(NotFoundException('Not found', errorCode: 'NotFound'));
+
+      await pumpApp(tester, initialLocation: '/communities/create');
+      final nameField = find.byType(TextField).first;
+      await tester.enterText(nameField, 'first');
+      await tester.pump(const Duration(milliseconds: 350));
+
+      await tester.enterText(nameField, 'second');
+      await tester.pump(const Duration(milliseconds: 350));
+      await pumpFrames(tester);
+      expect(
+        find.byKey(const ValueKey('create-community-name-available')),
+        findsOneWidget,
+      );
+
+      // The stale lookup for 'first' resolves as taken; it must not overwrite
+      // 'second'.
+      firstLookup.complete(
+        CommunityView(did: _did, handle: 'c-first.coves.social', name: 'first'),
+      );
+      await pumpFrames(tester);
+
+      expect(
+        find.byKey(const ValueKey('create-community-name-available')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('create-community-name-taken')),
+        findsNothing,
+      );
+    });
+
+    testWidgets('a 404 without an error code does not show the checkmark', (
+      tester,
+    ) async {
+      when(api.getCommunity(community: 'worldnews'))
+          .thenThrow(NotFoundException('Not Found'));
+
+      await pumpApp(tester, initialLocation: '/communities/create');
+      await fillForm(tester);
+      await tester.pump(const Duration(milliseconds: 350));
+      await pumpFrames(tester);
+
+      verify(api.getCommunity(community: 'worldnews')).called(1);
+      expect(
+        find.byKey(const ValueKey('create-community-name-available')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const ValueKey('create-community-name-taken')),
+        findsNothing,
+      );
+    });
+
+    testWidgets('a case or whitespace edit keeps a taken verdict without a '
+        'new lookup', (tester) async {
+      when(api.getCommunity(community: 'worldnews')).thenAnswer(
+        (_) async => CommunityView(
+          did: _did,
+          handle: 'c-worldnews.coves.social',
+          name: 'worldnews',
+        ),
+      );
+
+      await pumpApp(tester, initialLocation: '/communities/create');
+      await fillForm(tester);
+      await tester.pump(const Duration(milliseconds: 350));
+      await pumpFrames(tester);
+      verify(api.getCommunity(community: 'worldnews')).called(1);
+
+      final nameField = find.byType(TextField).first;
+      for (final variant in ['worldnews ', 'WorldNews']) {
+        await tester.enterText(nameField, variant);
+        await tester.pump();
+        expect(
+          find.byKey(const ValueKey('create-community-name-taken')),
+          findsOneWidget,
+        );
+        expect(find.text('That name is already taken.'), findsOneWidget);
+        expect(tester.widget<ElevatedButton>(submitButton()).onPressed, isNull);
+      }
+
+      await tester.pump(const Duration(milliseconds: 350));
+      await pumpFrames(tester);
+      verifyNever(api.getCommunity(community: anyNamed('community')));
+      expect(
+        find.byKey(const ValueKey('create-community-name-taken')),
+        findsOneWidget,
+      );
+    });
+
+    for (final (name, message) in [
+      (
+        '-world',
+        'Name must use letters, numbers, and hyphens only '
+            '(stored lowercase)',
+      ),
+      (
+        'world-',
+        'Name must use letters, numbers, and hyphens only '
+            '(stored lowercase)',
+      ),
+      ('c-sharp', 'Name cannot start with "c-"'),
+    ]) {
+      testWidgets('"$name" shows its rule error once typing pauses, without '
+          'a lookup', (tester) async {
+        await pumpApp(tester, initialLocation: '/communities/create');
+        await tester.enterText(find.byType(TextField).first, name);
+        await tester.pump();
+        expect(find.text(message), findsNothing);
+
+        await tester.pump(const Duration(milliseconds: 350));
+        await pumpFrames(tester);
+
+        expect(find.text(message), findsOneWidget);
+        verifyNever(api.getCommunity(community: anyNamed('community')));
+      });
+    }
+
+    testWidgets('availability lookup errors stay silent and allow submit', (
+      tester,
+    ) async {
+      when(api.getCommunity(community: 'worldnews'))
+          .thenThrow(NetworkException('Offline'));
+
+      await pumpApp(tester, initialLocation: '/communities/create');
+      await fillForm(tester);
+      await tester.pump(const Duration(milliseconds: 350));
+      await pumpFrames(tester);
+
+      expect(
+        find.byKey(const ValueKey('create-community-name-available')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const ValueKey('create-community-name-taken')),
+        findsNothing,
+      );
+      expect(
+        tester.widget<ElevatedButton>(submitButton()).onPressed,
+        isNotNull,
+      );
     });
   });
 
