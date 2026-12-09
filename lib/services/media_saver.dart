@@ -54,7 +54,8 @@ class GalMediaSaver implements MediaSaver {
   @override
   Future<void> saveImage(String url) async {
     try {
-      final granted = await Gal.hasAccess() || await Gal.requestAccess();
+      final granted =
+          await Gal.hasPermission() || await Gal.requestPermission();
       if (!granted) {
         throw const MediaSaveException(MediaSaveFailure.accessDenied);
       }
@@ -71,7 +72,7 @@ class GalMediaSaver implements MediaSaver {
       rethrow;
     } on GalException catch (error) {
       throw MediaSaveException(
-        error.type == GalExceptionType.accessDenied
+        error.type == GalExceptionType.permissionDenied
             ? MediaSaveFailure.accessDenied
             : MediaSaveFailure.saveFailed,
       );

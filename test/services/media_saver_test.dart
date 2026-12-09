@@ -18,15 +18,15 @@ const _downloadEvent = 'download';
 
 /// Answers the 'gal' method channel the way the native plugin would.
 ///
-/// Gal.putImageBytes calls requestAccess on the channel itself before
-/// 'putImageBytes', so requestAccess answers stay stable across calls.
+/// Gal.putImageBytes calls requestPermission on the channel itself before
+/// 'putImageBytes', so requestPermission answers stay stable across calls.
 class _FakeGalChannel {
   _FakeGalChannel(this.events);
 
   /// Shared with the cache manager so tests can check call order across both.
   final List<String> events;
-  bool hasAccessResult = false;
-  bool requestAccessResult = false;
+  bool hasPermissionResult = false;
+  bool requestPermissionResult = false;
   final Map<String, String> errorCodeByMethod = {};
 
   /// Thrown from the handler as-is rather than as a [PlatformException], the
@@ -39,7 +39,9 @@ class _FakeGalChannel {
 
   List<MethodCall> get accessCalls => calls
       .where(
-        (call) => call.method == 'hasAccess' || call.method == 'requestAccess',
+        (call) =>
+            call.method == 'hasPermission' ||
+            call.method == 'requestPermission',
       )
       .toList();
 
@@ -55,10 +57,10 @@ class _FakeGalChannel {
       throw PlatformException(code: errorCode, message: 'native failure');
     }
     switch (call.method) {
-      case 'hasAccess':
-        return hasAccessResult;
-      case 'requestAccess':
-        return requestAccessResult;
+      case 'hasPermission':
+        return hasPermissionResult;
+      case 'requestPermission':
+        return requestPermissionResult;
       default:
         return null;
     }
@@ -147,8 +149,8 @@ void main() {
   group('GalMediaSaver access', () {
     test('denied access request throws accessDenied without saving', () async {
       gal
-        ..hasAccessResult = false
-        ..requestAccessResult = false;
+        ..hasPermissionResult = false
+        ..requestPermissionResult = false;
 
       await expectLater(
         saver.saveImage(_imageUrl),
@@ -162,21 +164,21 @@ void main() {
       );
     });
 
-    // Gal.putImageBytes sends its own requestAccess after the download, so
+    // Gal.putImageBytes sends its own requestPermission after the download, so
     // only the calls before the download show what the saver itself asked.
     List<String> eventsBeforeDownload() =>
         events.takeWhile((event) => event != _downloadEvent).toList();
 
     test('granted access request saves the image', () async {
       gal
-        ..hasAccessResult = false
-        ..requestAccessResult = true;
+        ..hasPermissionResult = false
+        ..requestPermissionResult = true;
 
       await saver.saveImage(_imageUrl);
 
       expect(eventsBeforeDownload(), [
-        'hasAccess',
-        'requestAccess',
+        'hasPermission',
+        'requestPermission',
       ], reason: 'the saver checks access, then asks for it, then downloads');
       expect(events, contains(_downloadEvent));
       expect(gal.putCalls, hasLength(1));
@@ -188,14 +190,14 @@ void main() {
 
     test('existing access saves the image', () async {
       gal
-        ..hasAccessResult = true
-        ..requestAccessResult = true;
+        ..hasPermissionResult = true
+        ..requestPermissionResult = true;
 
       await saver.saveImage(_imageUrl);
 
       expect(eventsBeforeDownload(), [
-        'hasAccess',
-      ], reason: 'existing access must not prompt with requestAccess');
+        'hasPermission',
+      ], reason: 'existing access must not prompt with requestPermission');
       expect(events, contains(_downloadEvent));
       expect(gal.putCalls, hasLength(1));
     });
@@ -204,8 +206,8 @@ void main() {
   group('GalMediaSaver add-only camera roll save', () {
     test('puts exactly the cached bytes with no album', () async {
       gal
-        ..hasAccessResult = false
-        ..requestAccessResult = true;
+        ..hasPermissionResult = false
+        ..requestPermissionResult = true;
 
       await saver.saveImage(_imageUrl);
 
@@ -222,8 +224,8 @@ void main() {
     test('a local file URI saves the file bytes without the cache', () async {
       // An optimistic post's image is a local file until the post indexes.
       gal
-        ..hasAccessResult = true
-        ..requestAccessResult = true;
+        ..hasPermissionResult = true
+        ..requestPermissionResult = true;
       final localBytes = Uint8List.fromList([0x89, 0x50, 0x4E, 0x47, 1, 2]);
       final localFile = io.File('${temporaryDirectory.path}/local.png')
         ..writeAsBytesSync(localBytes);
@@ -237,8 +239,8 @@ void main() {
 
     test('a missing local file throws downloadFailed', () async {
       gal
-        ..hasAccessResult = true
-        ..requestAccessResult = true;
+        ..hasPermissionResult = true
+        ..requestPermissionResult = true;
 
       await expectLater(
         saver.saveImage(
@@ -251,8 +253,8 @@ void main() {
 
     test('asks for camera-roll access, never album access', () async {
       gal
-        ..hasAccessResult = false
-        ..requestAccessResult = true;
+        ..hasPermissionResult = false
+        ..requestPermissionResult = true;
 
       await saver.saveImage(_imageUrl);
 
@@ -269,8 +271,8 @@ void main() {
   group('GalMediaSaver download failures', () {
     setUp(() {
       gal
-        ..hasAccessResult = true
-        ..requestAccessResult = true;
+        ..hasPermissionResult = true
+        ..requestPermissionResult = true;
     });
 
     test('HTTP error from the cache manager throws downloadFailed', () async {
@@ -355,13 +357,13 @@ void main() {
   group('GalMediaSaver non-platform channel exceptions', () {
     setUp(() {
       gal
-        ..hasAccessResult = true
-        ..requestAccessResult = true;
+        ..hasPermissionResult = true
+        ..requestPermissionResult = true;
     });
 
     test('missing plugin checking access throws saveFailed', () async {
-      gal.exceptionByMethod['hasAccess'] = MissingPluginException(
-        'No implementation found for method hasAccess on channel gal',
+      gal.exceptionByMethod['hasPermission'] = MissingPluginException(
+        'No implementation found for method hasPermission on channel gal',
       );
 
       await expectLater(
@@ -385,8 +387,8 @@ void main() {
   });
 
   group('GalMediaSaver permission-stage plugin errors', () {
-    test('ACCESS_DENIED checking access throws accessDenied', () async {
-      gal.errorCodeByMethod['hasAccess'] = 'ACCESS_DENIED';
+    test('PERMISSION_DENIED checking access throws accessDenied', () async {
+      gal.errorCodeByMethod['hasPermission'] = 'PERMISSION_DENIED';
 
       await expectLater(
         saver.saveImage(_imageUrl),
@@ -395,9 +397,9 @@ void main() {
       expect(gal.putCalls, isEmpty);
     });
 
-    test('ACCESS_DENIED requesting access throws accessDenied', () async {
-      gal.hasAccessResult = false;
-      gal.errorCodeByMethod['requestAccess'] = 'ACCESS_DENIED';
+    test('PERMISSION_DENIED requesting access throws accessDenied', () async {
+      gal.hasPermissionResult = false;
+      gal.errorCodeByMethod['requestPermission'] = 'PERMISSION_DENIED';
 
       await expectLater(
         saver.saveImage(_imageUrl),
@@ -407,7 +409,7 @@ void main() {
     });
 
     test('UNEXPECTED checking access throws saveFailed', () async {
-      gal.errorCodeByMethod['hasAccess'] = 'UNEXPECTED';
+      gal.errorCodeByMethod['hasPermission'] = 'UNEXPECTED';
 
       await expectLater(
         saver.saveImage(_imageUrl),
@@ -417,8 +419,8 @@ void main() {
     });
 
     test('unknown code requesting access throws saveFailed', () async {
-      gal.hasAccessResult = false;
-      gal.errorCodeByMethod['requestAccess'] = 'SOMETHING_NEW';
+      gal.hasPermissionResult = false;
+      gal.errorCodeByMethod['requestPermission'] = 'SOMETHING_NEW';
 
       await expectLater(
         saver.saveImage(_imageUrl),
@@ -431,12 +433,12 @@ void main() {
   group('GalMediaSaver put errors', () {
     setUp(() {
       gal
-        ..hasAccessResult = true
-        ..requestAccessResult = true;
+        ..hasPermissionResult = true
+        ..requestPermissionResult = true;
     });
 
-    test('ACCESS_DENIED while saving throws accessDenied', () async {
-      gal.errorCodeByMethod['putImageBytes'] = 'ACCESS_DENIED';
+    test('PERMISSION_DENIED while saving throws accessDenied', () async {
+      gal.errorCodeByMethod['putImageBytes'] = 'PERMISSION_DENIED';
 
       await expectLater(
         saver.saveImage(_imageUrl),
