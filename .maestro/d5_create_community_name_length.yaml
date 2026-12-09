@@ -1,9 +1,9 @@
 # Section D — check 7 (admin panel, Create Community name length): the
-# community handle's first label is c-<name>, and the PDS caps that label at
-# 18 characters, so the client caps the name at 16 (18 minus the "c-" prefix).
-# - A 17-character name is rejected on submit with
-#   "Name must be 16 characters or less" and no request is sent.
-# - A 16-character name passes client validation, is submitted, and the PDS
+# community handle is <name>.coves.social, and the client caps the name at 24
+# characters (the backend limit and the patched PDS's everyday label cap).
+# - A 25-character name is rejected on submit with
+#   "Name must be 24 characters or less" and no request is sent.
+# - A 24-character name passes client validation, is submitted, and the PDS
 #   accepts it: the admin panel shows the "Community created" snackbar.
 # Assumes a signed-in admin session (a1_login_session as mari). Names are
 # unique per run (qa + epoch millis), so each run creates one throwaway
@@ -43,8 +43,8 @@ appId: social.coves.dev
 - extendedWaitUntil:
     visible: "Display Name"
     timeout: 10000
-# 17 characters: "qa" + 13-digit epoch millis + 2 x's
-- evalScript: ${output.d5Name = 'qa' + Date.now() + 'xx'}
+# 25 characters: "qa" + 13-digit epoch millis + 10 x's
+- evalScript: ${output.d5Name = 'qa' + Date.now() + 'xxxxxxxxxx'}
 - tapOn: "Global news and current events from around the world"
 - inputText: "QA d5 name-length check"
 - tapOn: "World News"
@@ -52,8 +52,8 @@ appId: social.coves.dev
 - tapOn: "worldnews"
 - inputText: ${output.d5Name}
 - pressKey: Enter
-- takeScreenshot: build/maestro/d5_17_filled
-# Submit the 17-character name: rejected client-side. "Create Community"
+- takeScreenshot: build/maestro/d5_25_filled
+# Submit the 25-character name: rejected client-side. "Create Community"
 # also matches the app bar title and the page heading, both above the
 # Description label; only the button is below it.
 - scrollUntilVisible:
@@ -65,18 +65,18 @@ appId: social.coves.dev
     text: "Create Community"
     below: "Description"
 - extendedWaitUntil:
-    visible: "Name must be 16 characters or less"
+    visible: "Name must be 24 characters or less"
     timeout: 10000
 - assertNotVisible: "Community created.*"
 - assertNotVisible: "Failed to create community.*"
-- takeScreenshot: build/maestro/d5_17_rejected
-# Replace with a 16-character name: passes client validation, is submitted
+- takeScreenshot: build/maestro/d5_25_rejected
+# Replace with a 24-character name: passes client validation, is submitted
 # and created. A plain tap can drop the cursor anywhere in the text, so an
 # eraseText there would not reliably shorten it (see f3). A long press
 # selects the whole name (one word, no separators); "Select all" is tapped
 # only if the toolbar offers it, since Flutter hides it when the selection
 # already covers the text.
-- evalScript: ${output.d5Name16 = output.d5Name.slice(0, 16)}
+- evalScript: ${output.d5Name24 = output.d5Name.slice(0, 24)}
 - scrollUntilVisible:
     element: "Name \\(unique identifier\\)"
     direction: UP
@@ -88,9 +88,9 @@ appId: social.coves.dev
     commands:
       - tapOn: "Select all"
 - eraseText
-- inputText: ${output.d5Name16}
+- inputText: ${output.d5Name24}
 - pressKey: Enter
-- assertNotVisible: "Name must be 16 characters or less"
+- assertNotVisible: "Name must be 24 characters or less"
 - scrollUntilVisible:
     element:
       text: "Create Community"
@@ -103,5 +103,5 @@ appId: social.coves.dev
     visible: "Community created.*"
     timeout: 30000
 - assertNotVisible: "Failed to create community.*"
-- assertNotVisible: "Name must be 16 characters or less"
-- takeScreenshot: build/maestro/d5_16_created
+- assertNotVisible: "Name must be 24 characters or less"
+- takeScreenshot: build/maestro/d5_24_created

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:coves_flutter/constants/app_theme.dart';
 import 'package:coves_flutter/models/community.dart';
+import 'package:coves_flutter/models/signup.dart';
 import 'package:coves_flutter/models/viewer_authority.dart';
 import 'package:coves_flutter/providers/auth_provider.dart';
 import 'package:coves_flutter/providers/community_subscription_provider.dart';
@@ -10,6 +11,7 @@ import 'package:coves_flutter/screens/community/create_community_screen.dart';
 import 'package:coves_flutter/screens/home/communities_screen.dart';
 import 'package:coves_flutter/services/api_exceptions.dart';
 import 'package:coves_flutter/services/coves_api_service.dart';
+import 'package:coves_flutter/services/signup_api_service.dart';
 import 'package:coves_flutter/utils/community_name_validator.dart';
 import 'package:coves_flutter/utils/error_messages.dart';
 import 'package:flutter/material.dart';
@@ -24,9 +26,32 @@ import '../../test_helpers/test_mocks.dart';
 
 const _did = 'did:plc:newcommunity';
 
+const _available = HandleAvailabilityResult(available: true);
+const _taken = HandleAvailabilityResult(available: false, reason: 'taken');
+
+/// Answers the create screen's live handle availability checks and records
+/// the handles it was asked about.
+class _FakeAvailabilityApi implements SignupApiService {
+  final checkedHandles = <String>[];
+
+  /// Inconclusive unless a test says otherwise.
+  Future<HandleAvailabilityResult> Function(String handle) onCheck = (_) =>
+      Future.error(NetworkException('offline'));
+
+  @override
+  Future<HandleAvailabilityResult> checkHandleAvailability(String handle) {
+    checkedHandles.add(handle);
+    return onCheck(handle);
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 void main() {
   late MockCovesApiService api;
   late FakeAuthProvider auth;
+  late _FakeAvailabilityApi availability;
 
   setUp(() {
     api = MockCovesApiService();
@@ -42,10 +67,7 @@ void main() {
     when(api.getCreationAllowance()).thenAnswer(
       (_) async => const CommunityCreationAllowance(canCreate: true),
     );
-    // Live availability lookups are inconclusive unless a test says
-    // otherwise, so no test depends on the screen swallowing a missing stub.
-    when(api.getCommunity(community: anyNamed('community')))
-        .thenThrow(NetworkException('offline'));
+    availability = _FakeAvailabilityApi();
   });
 
   tearDown(() => auth.dispose());
@@ -78,7 +100,8 @@ void main() {
         ),
         GoRoute(
           path: '/communities/create',
-          builder: (_, _) => const CreateCommunityScreen(),
+          builder: (_, _) =>
+              CreateCommunityScreen(availabilityApi: availability),
         ),
         GoRoute(
           path: '/admin/communities',
@@ -403,7 +426,7 @@ void main() {
       uri: 'at://$_did/social.coves.community.profile/self',
       cid: 'bafy',
       did: _did,
-      handle: 'c-worldnews.example.org',
+      handle: 'worldnews.example.org',
     );
 
     testWidgets('success names the server handle and replaces the form', (
@@ -529,7 +552,7 @@ void main() {
 
       // Even after the debounce window, no availability lookup fires.
       await tester.pump(const Duration(milliseconds: 400));
-      verifyNever(api.getCommunity(community: anyNamed('community')));
+      expect(availability.checkedHandles, isEmpty);
 
       // Removing the invalid symbol clears the error.
       await tester.enterText(nameField, 'world');
@@ -540,9 +563,7 @@ void main() {
     testWidgets('shows a green checkmark when a community name is available', (
       tester,
     ) async {
-      when(api.getCommunity(community: 'gardening')).thenThrow(
-        NotFoundException('Community not found', errorCode: 'NotFound'),
-      );
+      availability.onCheck = (_) async => _available;
       await pumpApp(tester, initialLocation: '/communities/create');
       await fillForm(tester, name: 'Gardening');
 
@@ -551,12 +572,12 @@ void main() {
         find.byKey(const ValueKey('create-community-name-available')),
         findsNothing,
       );
-      verifyNever(api.getCommunity(community: anyNamed('community')));
+      expect(availability.checkedHandles, isEmpty);
 
       await tester.pump(const Duration(milliseconds: 350));
       await pumpFrames(tester);
 
-      verify(api.getCommunity(community: 'gardening')).called(1);
+      expect(availability.checkedHandles, ['gardening.coves.social']);
       final mark = find.byKey(
         const ValueKey('create-community-name-available'),
       );
@@ -572,18 +593,10 @@ void main() {
       );
     });
 
-    testWidgets('shows a red X and disables Create when a community name is '
-        'already taken', (tester) async {
-      when(api.getCommunity(community: 'worldnews')).thenAnswer(
-        (_) async => CommunityView(
-          did: _did,
-          handle: 'c-worldnews.coves.social',
-          name: 'worldnews',
-        ),
-      );
-      when(api.getCommunity(community: 'worldnews2')).thenThrow(
-        NotFoundException('Not found', errorCode: 'CommunityNotFound'),
-      );
+    testWidgets('shows a red X and disables Create when the handle is '
+        'already taken, by a community or a user', (tester) async {
+      availability.onCheck = (handle) async =>
+          handle == 'worldnews.coves.social' ? _taken : _available;
 
       await pumpApp(tester, initialLocation: '/communities/create');
       await fillForm(tester);
@@ -618,11 +631,10 @@ void main() {
     testWidgets('ignores a stale availability verdict after the name changes', (
       tester,
     ) async {
-      final firstLookup = Completer<CommunityView>();
-      when(api.getCommunity(community: 'first'))
-          .thenAnswer((_) => firstLookup.future);
-      when(api.getCommunity(community: 'second'))
-          .thenThrow(NotFoundException('Not found', errorCode: 'NotFound'));
+      final firstLookup = Completer<HandleAvailabilityResult>();
+      availability.onCheck = (handle) => handle == 'first.coves.social'
+          ? firstLookup.future
+          : Future.value(_available);
 
       await pumpApp(tester, initialLocation: '/communities/create');
       final nameField = find.byType(TextField).first;
@@ -639,9 +651,7 @@ void main() {
 
       // The stale lookup for 'first' resolves as taken; it must not overwrite
       // 'second'.
-      firstLookup.complete(
-        CommunityView(did: _did, handle: 'c-first.coves.social', name: 'first'),
-      );
+      firstLookup.complete(_taken);
       await pumpFrames(tester);
 
       expect(
@@ -654,18 +664,17 @@ void main() {
       );
     });
 
-    testWidgets('a 404 without an error code does not show the checkmark', (
-      tester,
-    ) async {
-      when(api.getCommunity(community: 'worldnews'))
-          .thenThrow(NotFoundException('Not Found'));
+    testWidgets('an unavailable verdict other than taken shows no '
+        'indicator', (tester) async {
+      availability.onCheck = (_) async =>
+          const HandleAvailabilityResult(available: false, reason: 'invalid');
 
       await pumpApp(tester, initialLocation: '/communities/create');
       await fillForm(tester);
       await tester.pump(const Duration(milliseconds: 350));
       await pumpFrames(tester);
 
-      verify(api.getCommunity(community: 'worldnews')).called(1);
+      expect(availability.checkedHandles, ['worldnews.coves.social']);
       expect(
         find.byKey(const ValueKey('create-community-name-available')),
         findsNothing,
@@ -678,19 +687,14 @@ void main() {
 
     testWidgets('a case or whitespace edit keeps a taken verdict without a '
         'new lookup', (tester) async {
-      when(api.getCommunity(community: 'worldnews')).thenAnswer(
-        (_) async => CommunityView(
-          did: _did,
-          handle: 'c-worldnews.coves.social',
-          name: 'worldnews',
-        ),
-      );
+      availability.onCheck = (_) async => _taken;
 
       await pumpApp(tester, initialLocation: '/communities/create');
       await fillForm(tester);
       await tester.pump(const Duration(milliseconds: 350));
       await pumpFrames(tester);
-      verify(api.getCommunity(community: 'worldnews')).called(1);
+      expect(availability.checkedHandles, ['worldnews.coves.social']);
+      availability.checkedHandles.clear();
 
       final nameField = find.byType(TextField).first;
       for (final variant in ['worldnews ', 'WorldNews']) {
@@ -706,7 +710,7 @@ void main() {
 
       await tester.pump(const Duration(milliseconds: 350));
       await pumpFrames(tester);
-      verifyNever(api.getCommunity(community: anyNamed('community')));
+      expect(availability.checkedHandles, isEmpty);
       expect(
         find.byKey(const ValueKey('create-community-name-taken')),
         findsOneWidget,
@@ -737,15 +741,14 @@ void main() {
         await pumpFrames(tester);
 
         expect(find.text(message), findsOneWidget);
-        verifyNever(api.getCommunity(community: anyNamed('community')));
+        expect(availability.checkedHandles, isEmpty);
       });
     }
 
     testWidgets('availability lookup errors stay silent and allow submit', (
       tester,
     ) async {
-      when(api.getCommunity(community: 'worldnews'))
-          .thenThrow(NetworkException('Offline'));
+      availability.onCheck = (_) => Future.error(NetworkException('Offline'));
 
       await pumpApp(tester, initialLocation: '/communities/create');
       await fillForm(tester);

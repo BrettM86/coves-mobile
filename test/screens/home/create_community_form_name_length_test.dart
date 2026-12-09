@@ -1,9 +1,9 @@
 // Acceptance test for the community-name length budget, observed through
 // the create form rather than the validator.
 //
-// The backend mints the handle `c-<name>.coves.social`, so the handle's
-// first label is `c-` plus the name. The PDS caps that label at 18
-// characters, which leaves 16 for the name. The literals 16/17/18 are
+// The backend mints the handle `<name>.coves.social`, so the handle's
+// first label is the name. Coves caps the name at 24 characters, the
+// patched PDS's label cap. The literals 24/25 are
 // deliberate: deriving them from CommunityNameValidator.maxLength would let
 // a wrong constant pass its own regression test.
 
@@ -15,8 +15,8 @@ import 'package:flutter_test/flutter_test.dart';
 import '../../test_helpers/theme_pump.dart';
 
 void main() {
-  testWidgets('a 17-character name is rejected with the 16 limit, and a '
-      '16-character name is submitted with an 18-character handle label', (
+  testWidgets('a 25-character name is rejected with the 24 limit, and a '
+      '24-character name is submitted with a 24-character handle label', (
     tester,
   ) async {
     final nameController = TextEditingController();
@@ -64,8 +64,8 @@ void main() {
     await tester.enterText(displayNameField, 'World News');
     await tester.enterText(descriptionField, 'Global news');
 
-    // Given a 17-character name.
-    await tester.enterText(nameField, 'a' * 17);
+    // Given a 25-character name.
+    await tester.enterText(nameField, 'a' * 25);
     await tester.pumpAndSettle();
     expect(
       tester.widget<ElevatedButton>(createButton).onPressed,
@@ -76,22 +76,22 @@ void main() {
     // When Create is tapped.
     await tapCreate();
 
-    // Then nothing is submitted and the name field names the 16 limit.
+    // Then nothing is submitted and the name field names the 24 limit.
     expect(
       submitCount,
       0,
       reason:
-          'c- plus a 17-character name is a 19-character handle label, '
-          'which exceeds the PDS cap of 18',
+          'a 25-character name is a 25-character handle label, '
+          'which exceeds the PDS cap of 24',
     );
     expect(
-      find.descendant(of: nameField, matching: find.textContaining('16')),
+      find.descendant(of: nameField, matching: find.textContaining('24')),
       findsOneWidget,
-      reason: 'the rendered name error must state 16 as the limit',
+      reason: 'the rendered name error must state 24 as the limit',
     );
 
-    // Given a 16-character name.
-    await tester.enterText(nameField, 'a' * 16);
+    // Given a 24-character name.
+    await tester.enterText(nameField, 'a' * 24);
     await tester.pumpAndSettle();
 
     // When Create is tapped.
@@ -100,13 +100,13 @@ void main() {
     // Then it is submitted exactly once.
     expect(submitCount, 1);
 
-    // And the previewed handle's first label is exactly the PDS cap of 18.
+    // And the previewed handle's first label is exactly the PDS cap of 24.
     final handlePreview = find.byWidgetPredicate(
       (widget) => widget is Text && (widget.data?.startsWith('@') ?? false),
     );
     expect(handlePreview, findsOneWidget);
     final handle = tester.widget<Text>(handlePreview).data!;
     final firstLabel = handle.substring(1).split('.').first;
-    expect(firstLabel, 'c-${'a' * 16}');
+    expect(firstLabel, 'a' * 24);
   });
 }

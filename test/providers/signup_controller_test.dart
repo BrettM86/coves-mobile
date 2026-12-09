@@ -1449,7 +1449,7 @@ void main() {
   });
 
   group('frontend design alignment', () {
-    test('client-side handle checks reject disallowed characters and >18 '
+    test('client-side handle checks reject disallowed characters and >24 '
         'chars without calling the API', () {
       fakeAsync((async) {
         final h = _Harness();
@@ -1469,11 +1469,18 @@ void main() {
         expect(h.controller.canContinueAccount, isFalse);
         expect(h.api.callsTo('check'), isEmpty);
 
-        h.controller.setUsername('a' * 19);
+        h.controller.setUsername('a' * 25);
         async.elapse(const Duration(milliseconds: 500));
         expect(h.controller.availability, AvailabilityState.tooLong);
         expect(h.controller.canContinueAccount, isFalse);
         expect(h.api.callsTo('check'), isEmpty);
+
+        // 24 characters is the backend and PDS limit, so it is checked.
+        h.controller.setUsername('a' * 24);
+        expect(h.controller.availability, AvailabilityState.checking);
+        async.elapse(const Duration(milliseconds: 500));
+        expect(h.api.callsTo('check'), hasLength(1));
+        expect(h.api.callsTo('check').single['handle'], startsWith('a' * 24));
       });
     });
 

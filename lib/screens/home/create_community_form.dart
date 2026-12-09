@@ -82,11 +82,10 @@ class _CreateCommunityFormState extends State<CreateCommunityForm> {
   /// from what is actually sent.
   String get _handlePreview {
     final name = CommunityNameValidator.normalize(_nameController.text);
-    const prefix = CommunityNameValidator.handlePrefix;
     if (name.isEmpty) {
-      return '@$prefix{name}.coves.social';
+      return '@{name}.coves.social';
     }
-    return '@$prefix$name.coves.social';
+    return '@$name.coves.social';
   }
 
   // LISTENING IS NOT OWNING.

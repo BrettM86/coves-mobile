@@ -11,6 +11,7 @@ import '../../models/community.dart';
 import '../../providers/viewer_authority_provider.dart';
 import '../../services/api_exceptions.dart';
 import '../../services/coves_api_service.dart';
+import '../../services/signup_api_service.dart';
 import '../../utils/community_handle_utils.dart';
 import '../../utils/community_name_validator.dart';
 import '../../utils/error_messages.dart';
@@ -38,7 +39,11 @@ enum _NameAvailability { idle, available, taken }
 ///
 /// On success it replaces itself with the new community's feed.
 class CreateCommunityScreen extends StatefulWidget {
-  const CreateCommunityScreen({super.key});
+  const CreateCommunityScreen({super.key, this.availabilityApi});
+
+  /// Answers the live name check; the screen makes and closes its own when
+  /// null.
+  final SignupApiService? availabilityApi;
 
   @override
   State<CreateCommunityScreen> createState() => _CreateCommunityScreenState();
@@ -71,6 +76,10 @@ class _CreateCommunityScreenState extends State<CreateCommunityScreen> {
   /// Counts availability lookups so only the newest one's result applies.
   int _availabilityGeneration = 0;
 
+  /// Asks the backend whether a handle is free, as sign-up does.
+  late final SignupApiService _availabilityApi;
+  late final bool _ownsAvailabilityApi;
+
   /// The viewer's creation allowance, or null until it loads or when it
   /// cannot be loaded (the form then behaves as if there were no limit).
   CommunityCreationAllowance? _allowance;
@@ -85,6 +94,8 @@ class _CreateCommunityScreenState extends State<CreateCommunityScreen> {
   @override
   void initState() {
     super.initState();
+    _ownsAvailabilityApi = widget.availabilityApi == null;
+    _availabilityApi = widget.availabilityApi ?? SignupApiService();
     for (final controller in _controllers) {
       _lastText[controller] = controller.text;
       controller.addListener(() => _onControllerChanged(controller));
@@ -95,6 +106,9 @@ class _CreateCommunityScreenState extends State<CreateCommunityScreen> {
   @override
   void dispose() {
     _availabilityTimer?.cancel();
+    if (_ownsAvailabilityApi) {
+      _availabilityApi.dispose();
+    }
     for (final controller in _controllers) {
       controller.dispose();
     }
@@ -214,8 +228,9 @@ class _CreateCommunityScreenState extends State<CreateCommunityScreen> {
       return;
     }
     _availabilityTimer = Timer(_kAvailabilityDebounce, () {
-      // Rules a name can break mid-typing (a trailing hyphen, the reserved
-      // prefix) show once typing pauses, instead of waiting for submit.
+      // Rules a name can break mid-typing (too short, a trailing hyphen,
+      // the reserved prefix) show once typing pauses, instead of waiting for
+      // submit.
       final ruleError = _nameRuleError(raw);
       if (ruleError != null) {
         setState(() => _nameError = ruleError);
@@ -244,40 +259,39 @@ class _CreateCommunityScreenState extends State<CreateCommunityScreen> {
     String normalizedName,
     int generation,
   ) async {
-    final api = context.read<CovesApiService>();
+    // The community's handle is <name>.<domain>, shared with user accounts,
+    // so the handle check (the web form's) sees names users hold and
+    // PDS-reserved names, which a community lookup would call free. The
+    // deny list can still pass; submit shows the server's refusal.
+    final handle =
+        '$normalizedName.${EnvironmentConfig.current.communityHandleDomain}';
     try {
-      await api.getCommunity(community: normalizedName);
+      final result = await _availabilityApi.checkHandleAvailability(handle);
       if (!mounted || generation != _availabilityGeneration) {
+        return;
+      }
+      final _NameAvailability verdict;
+      if (result.available) {
+        verdict = _NameAvailability.available;
+      } else if (result.reason == 'taken') {
+        verdict = _NameAvailability.taken;
+      } else {
+        // Any other refusal (an invalid handle, say) shows no indicator;
+        // submit reports the server's reason.
         return;
       }
       setState(() {
         _checkedName = normalizedName;
-        _nameAvailability = _NameAvailability.taken;
-        _nameError = ErrorMessage.communityNameTakenMessage;
-      });
-    } on NotFoundException catch (e) {
-      if (!mounted || generation != _availabilityGeneration) {
-        return;
-      }
-      // Only a coded not-found means the name is free. A 404 without a code
-      // more likely came from a proxy or a missing route, so it stays
-      // inconclusive rather than showing a false "available". A name another
-      // account is still creating also reads as not found; submit's
-      // NameTaken covers that case.
-      final isCommunityNotFound =
-          e.errorCode == 'NotFound' || e.errorCode == 'CommunityNotFound';
-      if (!isCommunityNotFound) {
-        return;
-      }
-      setState(() {
-        _checkedName = normalizedName;
-        _nameAvailability = _NameAvailability.available;
+        _nameAvailability = verdict;
+        if (verdict == _NameAvailability.taken) {
+          _nameError = ErrorMessage.communityNameTakenMessage;
+        }
       });
     } on ApiException {
       // The lookup is advisory and the verdict stays idle; submit still
       // enforces uniqueness.
     } on Object catch (error, stackTrace) {
-      // CovesApiService wraps HTTP and parse failures as ApiException, so
+      // SignupApiService wraps HTTP and parse failures as ApiException, so
       // anything else here is a bug; log it, and the verdict stays idle.
       developer.log(
         'community name availability lookup failed',

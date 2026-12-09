@@ -293,8 +293,8 @@ still use the top of Discover.
 4. Join → button state flips, feed reflects membership; leave → reverts.
 5. See-all screen paginates; admin panel opens without crash (if accessible).
 6. Community chips/tappable-community navigate correctly from feed posts.
-7. Create a community from the admin panel: a 17-character name shows
-   "Name must be 16 characters or less" and is not sent; a 16-character
+7. Create a community from the admin panel: a 25-character name shows
+   "Name must be 24 characters or less" and is not sent; a 24-character
    name is created.
 
 **Static checks**: `flutter test test/screens test/widgets`.

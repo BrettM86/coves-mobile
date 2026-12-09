@@ -191,9 +191,11 @@ void main() {
       expect(CommunityNameValidator.validate('  worldnews  '), isNull);
     });
 
-    test('a single character is valid', () {
-      expect(CommunityNameValidator.validate('a'), isNull);
-      expect(CommunityNameValidator.validate('7'), isNull);
+    test('three characters is the shortest valid name', () {
+      expect(CommunityNameValidator.validate('abc'), isNull);
+      expect(CommunityNameValidator.validate('7of'), isNull);
+      expect(CommunityNameValidator.validate('ab'), isNotNull);
+      expect(CommunityNameValidator.validate('7'), isNotNull);
     });
 
     test('a digits-only name is valid', () {
@@ -215,7 +217,7 @@ void main() {
       expect(prefixError, isNotNull);
       expect(prefixError, isNot(charsetError));
       expect(prefixError, isNot(lengthError));
-      expect(prefixError, contains(CommunityNameValidator.handlePrefix));
+      expect(prefixError, contains(CommunityNameValidator.reservedPrefix));
     });
 
     test('the check runs on the normalized name', () {

@@ -6,8 +6,10 @@ abstract final class SignupConstants {
   /// The shortest password card 1 accepts.
   static const passwordMinLength = 8;
 
-  /// The PDS's limit on the username in front of the domain.
-  static const usernameMaxLength = 18;
+  /// Longest username in front of the domain: the backend's limit, equal
+  /// to the patched PDS's everyday handle label cap and web's
+  /// USERNAME_MAX_LENGTH.
+  static const usernameMaxLength = 24;
 
   /// How long Resend stays off after a code is sent.
   static const resendCooldown = Duration(seconds: 60);

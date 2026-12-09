@@ -45,7 +45,7 @@ class EnvironmentConfig {
   final String plcDirectoryUrl;
   final String streamableApiUrl;
 
-  /// Domain new community handles are minted under (`c-<name>.<domain>`),
+  /// Domain new community handles are minted under (`<name>.<domain>`),
   /// shown as the `@instance` half of a community's address. Set by the
   /// AppView's instance domain, which is not the web origin: the local stack
   /// serves the web client from 127.0.0.1 but mints `coves.social` handles.

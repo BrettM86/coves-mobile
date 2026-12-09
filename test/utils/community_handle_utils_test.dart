@@ -109,6 +109,29 @@ void main() {
         );
       });
 
+      test('derives from a bare handle whose first label is the name', () {
+        expect(
+          CommunityHandleUtils.resolveDisplayHandle(
+            name: 'Gaming',
+            handle: 'gaming.coves.social',
+          ),
+          const CommunityDisplayHandle(
+            name: 'gaming',
+            instance: 'coves.social',
+          ),
+        );
+        expect(
+          CommunityHandleUtils.resolveDisplayHandle(
+            name: 'gaming',
+            handle: 'gaming.dev.coves.social',
+          ),
+          const CommunityDisplayHandle(
+            name: 'gaming',
+            instance: 'dev.coves.social',
+          ),
+        );
+      });
+
       test('does not apply the tdpl.io rule to other label counts', () {
         expect(
           CommunityHandleUtils.resolveDisplayHandle(
@@ -139,11 +162,21 @@ void main() {
         );
       });
 
+      test('an empty name never matches an empty first label', () {
+        expect(
+          CommunityHandleUtils.resolveDisplayHandle(
+            name: '',
+            handle: '.coves.social',
+          ),
+          null,
+        );
+      });
+
       test('returns null for unrecognised handle formats', () {
         for (final handle in const [
-          'gaming.coves.social',
+          'news.coves.social',
           'gaming.community',
-          'gaming.other.coves.social',
+          'gaming.com',
           'c-gaming.social',
         ]) {
           expect(

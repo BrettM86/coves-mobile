@@ -62,10 +62,10 @@ void main() {
         CommunityView(
           did: 'did:plc:c',
           name: 'weird',
-          handle: 'weird.example.org',
+          handle: 'odd.example.org',
         ),
       );
-      expect(find.text('weird.example.org'), findsOneWidget);
+      expect(find.text('odd.example.org'), findsOneWidget);
       expect(find.text(''), findsNothing);
     });
 
