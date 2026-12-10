@@ -1,7 +1,8 @@
 # Releasing Coves
 
 > **This is for maintainers publishing the official Coves builds.** You do not
-> need any of it to build or run Coves from source -- see the README for that.
+> need any of it to build or run Coves from source -- see [README.md](README.md)
+> for that.
 > Every step below requires access to the project's own store accounts and
 > signing identity. A fork that wants to publish its own builds needs its own
 > Apple and Google Play accounts, its own signing keys, and its own bundle

@@ -40,7 +40,7 @@ the build helper explicitly selects project `bin/pod` even without mise's PATH.
 Use mise to also select the pinned Flutter and Ruby versions:
 
 ```sh
-mise exec -- tool/release 1.4.0 --dry-run
+mise exec -- tool/release <version> --dry-run
 mise exec -- flutter test
 mise exec -- bundle exec ruby test/tool/release_test.rb
 mise exec -- bundle exec ruby test/tool/fastlane_flutter_test.rb
@@ -50,7 +50,7 @@ mise exec -- maestro test .maestro/a1_login_session.yaml
 
 The release dry run still requires store credentials and signing configuration;
 it builds but does not upload. Maestro flows require a running app, a device,
-and real backend infrastructure; see [the QA guide](QA_LOOP.md).
+and a local backend stack.
 Install Git hooks explicitly with `mise exec -- lefthook install` when wanted.
 
 Keep `mise.lock`, `pubspec.lock`, `Gemfile.lock`, `ios/Podfile.lock`, and both tracked
@@ -67,7 +67,7 @@ upgrade directly from an older installation. Establish the supported upgrade
 path before raising this constraint, then verify session retention on physical
 Android and iOS devices. See the [upstream changelog](https://pub.dev/packages/flutter_secure_storage/changelog).
 
-## Native verification for this refresh
+## Native verification
 
 Before release, test on physical Android and iOS devices:
 
@@ -75,19 +75,9 @@ Before release, test on physical Android and iOS devices:
 - HTTPS and custom-scheme deep links, including an OAuth callback into a cold app.
 - Avatar and banner cropping: save, cancel, locked aspect ratios, and dark theme.
 - Android cropper toolbar, system bars, and controls under edge-to-edge display.
-- Feed/detail navigation and back behavior after the go_router upgrade.
+- Feed/detail navigation and back behavior.
 
-The Android auth migration sets empty task affinity on exported activities as
-recommended by [flutter_web_auth_2](https://pub.dev/packages/flutter_web_auth_2).
-The existing custom cropper theme is retained; there is no v9 edge-to-edge opt-out
-resource to remove. iOS resolves cropper and browser-auth plugins through Swift
-Package Manager. The cropper's compatible native dependency resolved to
-TOCropViewController 3.2.0; Sentry Cocoa remains at the plugin's exact 8.58.4 pin.
-
-Empty task affinity prevents task-affinity hijacking; it does not make the
-`social.coves` URI scheme exclusive to this app. Browser fallback paths can
-still deliver callbacks through a public intent filter. Treat callback-scheme
-hijacking as a separate open security issue; this dependency upgrade does not
-resolve it. A backend-issued, short-lived, single-use code bound to the initiating
-client and redeemed over HTTPS would avoid putting a reusable session token in
-the callback. That protocol change needs coordinated backend and mobile work.
+The Android auth configuration sets empty task affinity on exported activities as
+recommended by [flutter_web_auth_2](https://pub.dev/packages/flutter_web_auth_2),
+and the cropper uses the app's custom theme. On iOS, native plugins resolve
+through Swift Package Manager (pinned in the tracked `Package.resolved` files).
