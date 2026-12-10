@@ -9,6 +9,7 @@ import '../constants/app_colors.dart';
 import '../constants/moderation_constants.dart';
 import '../constants/threading_colors.dart';
 import '../models/comment.dart';
+import '../models/community_moderation.dart';
 import '../models/moderation.dart';
 import '../models/moderation_action.dart';
 import '../models/moderation_subject_state.dart';
@@ -18,8 +19,12 @@ import '../providers/block_provider.dart';
 import '../providers/comments_provider.dart';
 import '../providers/viewer_authority_provider.dart';
 import '../providers/vote_provider.dart';
+import '../services/acting_authority.dart';
 import '../services/admin_moderation_flow.dart';
 import '../services/admin_tools_gate.dart';
+import '../services/api_exceptions.dart';
+import '../services/community_moderation_flow.dart';
+import '../services/community_record_catch_up.dart';
 import '../services/coves_api_service.dart';
 import '../services/moderation_errors.dart';
 import '../utils/copy_link.dart';
@@ -44,6 +49,13 @@ import 'label_attribution.dart';
 import 'media/media_aspect.dart';
 import 'media/media_surface.dart';
 import 'media/native_image_embed.dart';
+import 'moderation/acting_authority_sheet.dart';
+import 'moderation/community_ban_sheet.dart';
+import 'moderation/community_failure_decision.dart';
+import 'moderation/community_label_action.dart';
+import 'moderation/community_removal_sheet.dart';
+import 'moderation/community_restore_sheet.dart';
+import 'moderation/edited_version_hold.dart';
 import 'moderation/moderation_action_sheet.dart';
 import 'moderation/moderation_failure_decision.dart';
 import 'report_dialog.dart';
@@ -161,6 +173,9 @@ class _CommentCardState extends State<CommentCard> {
 
   /// The options button, which the share popover anchors on.
   final GlobalKey _menuTriggerKey = GlobalKey();
+
+  /// The comment version a community NSFW mark must re-read before sending.
+  final _editedVersionHold = EditedVersionHold();
 
   /// The uri whose sensitive content the reader chose to reveal, if any.
   ///
@@ -450,6 +465,7 @@ class _CommentCardState extends State<CommentCard> {
                                 contentLabels:
                                     comment.moderation?.contentLabels ??
                                     const [],
+                                community: widget.parentPost?.community,
                               ),
                             ),
                             const SizedBox(height: 8),
@@ -684,8 +700,10 @@ class _CommentCardState extends State<CommentCard> {
 
   /// The moderation entries of the comment menu: block and report for another
   /// user's comment, edit (when [CommentCard.onEdit] is set) and delete for
-  /// the viewer's own, and on either the admin tools [allowedAdminTools]
-  /// holds (remove, mark NSFW, remove the NSFW label).
+  /// the viewer's own, the admin NSFW label tools [allowedAdminTools] holds
+  /// on either, one remove on either when [allowedAdminTools] holds remove or
+  /// [communityRemove] says the community tool is allowed, and a community
+  /// ban of another user's comment's author when [communityBan] says so.
   ///
   /// A signed-out viewer gets block and report, which ask them to sign in.
   ///
@@ -699,32 +717,62 @@ class _CommentCardState extends State<CommentCard> {
     AuthProvider authProvider,
     BlockProvider blockProvider, {
     required Set<ModerationCapability> allowedAdminTools,
+    required bool communityRemove,
+    required bool communityBan,
+    required bool communityLabel,
+    required bool communityRetractLabel,
   }) {
     final author = comment.author;
     if (comment.isTombstoned || author == null) {
       return const [];
     }
 
+    // A viewer who may remove with both authorities gets the admin row,
+    // whose sheet lets them act as either.
+    final adminRemove = allowedAdminTools.contains(ModerationCapability.remove);
+    final showRemove = adminRemove || communityRemove;
     final removeItem = MenuItemButton(
-      onPressed: () => _removeComment(context),
+      onPressed: () => _runModeration(
+        context,
+        admin: adminRemove ? _prepareAdminRemoval(context) : null,
+        community: communityRemove ? _prepareCommunityRemoval(context) : null,
+      ),
       leadingIcon: const Icon(
         Icons.delete_outline,
         size: 20,
         color: Colors.red,
       ),
-      child: const Text('Remove comment', style: TextStyle(color: Colors.red)),
+      child: Text(
+        adminRemove ? 'Remove comment' : 'Remove',
+        style: const TextStyle(color: Colors.red),
+      ),
     );
-    final showRemove = allowedAdminTools.contains(ModerationCapability.remove);
+    // As with remove, a viewer who may change the label with both
+    // authorities gets one row, whose sheet lets them act as either.
+    final adminLabel = allowedAdminTools.contains(ModerationCapability.label);
+    final adminRetractLabel = allowedAdminTools.contains(
+      ModerationCapability.retractLabel,
+    );
     final labelItems = [
-      if (allowedAdminTools.contains(ModerationCapability.label))
+      if (adminLabel || communityLabel)
         MenuItemButton(
-          onPressed: () => _changeNsfwLabel(context, markNsfw: true),
+          onPressed: () => _runNsfwLabelChange(
+            context,
+            markNsfw: true,
+            admin: adminLabel,
+            community: communityLabel,
+          ),
           leadingIcon: const Icon(Icons.visibility_off_outlined, size: 20),
           child: const Text('Mark NSFW'),
         ),
-      if (allowedAdminTools.contains(ModerationCapability.retractLabel))
+      if (adminRetractLabel || communityRetractLabel)
         MenuItemButton(
-          onPressed: () => _changeNsfwLabel(context, markNsfw: false),
+          onPressed: () => _runNsfwLabelChange(
+            context,
+            markNsfw: false,
+            admin: adminRetractLabel,
+            community: communityRetractLabel,
+          ),
           leadingIcon: const Icon(Icons.visibility_outlined, size: 20),
           child: const Text('Remove NSFW label'),
         ),
@@ -775,108 +823,359 @@ class _CommentCardState extends State<CommentCard> {
       ),
       if (isSignedIn) ...labelItems,
       if (isSignedIn && showRemove) removeItem,
+      if (isSignedIn && communityBan)
+        MenuItemButton(
+          onPressed: () => runCommunityBan(
+            context,
+            // The menu offers community tools only with a known community.
+            communityDid: _communityDid!,
+            accountDid: authorDid,
+            accountLabel: '@$authorHandle',
+            reloadSubject: () async {
+              await widget.reloadAfterModeration?.call();
+            },
+          ),
+          leadingIcon: const Icon(Icons.block, size: 20, color: Colors.red),
+          child: const Text(
+            'Ban from community',
+            style: TextStyle(color: Colors.red),
+          ),
+        ),
     ];
   }
 
-  /// Opens the removal sheet for [comment] and applies its outcome: a
-  /// confirmed removal becomes the placeholder through the
-  /// [CommentsProvider] above the card, a changed or gone comment reloads
-  /// through [CommentCard.reloadAfterModeration].
-  Future<void> _removeComment(BuildContext context) async {
-    final apiService = context.read<CovesApiService>();
-    final commentsProvider = context.read<CommentsProvider>();
-    final authority = context.read<ViewerAuthorityProvider>();
-    final reload = widget.reloadAfterModeration;
+  /// The DID of the community [comment] belongs to, from the parent post;
+  /// null where the surface has no parent post, which offers no community
+  /// tools.
+  String? get _communityDid => widget.parentPost?.community.did;
+
+  /// Whether the community tool for [capability] is allowed on [comment],
+  /// watching the viewer's authority. Authority is looked up only for a
+  /// comment carrying a community moderation token.
+  bool _watchCommunityToolAllowed(
+    BuildContext context,
+    CommunityModerationCapability capability,
+  ) {
+    final capabilities =
+        comment.viewer?.communityModeration ??
+        const <CommunityModerationCapability>{};
+    if (_communityDid == null || !capabilities.contains(capability)) {
+      return false;
+    }
+    return communityToolAllowed(
+      capability: capability,
+      capabilities: capabilities,
+      loadedUnderSessionKey: widget.sessionStamp,
+      authority: context.watch<ViewerAuthorityProvider>(),
+    );
+  }
+
+  /// Opens the moderation sheet for [comment]: [admin] or [community] alone,
+  /// or with both one sheet whose Act-as control picks the authority,
+  /// Community by default when the viewer holds a role in the comment's
+  /// community.
+  Future<void> _runModeration(
+    BuildContext context, {
+    ModerationSheetBuilder? admin,
+    ModerationSheetBuilder? community,
+  }) async {
+    if (admin != null && community != null) {
+      final defaultAuthority = defaultActingAuthority(
+        context.read<CovesApiService>(),
+        viewerDid: context.read<AuthProvider>().did,
+        communityDid: _communityDid,
+      );
+      await showModerationSheet<void>(
+        context,
+        (_) => ActingAuthoritySheet(
+          defaultAuthority: defaultAuthority,
+          builder: (selected, control) => selected == ActingAuthority.admin
+              ? admin(actingAuthority: control)
+              : community(
+                  actingAuthority: control,
+                  awaitingAuthority: selected == null,
+                ),
+        ),
+      );
+      return;
+    }
+    final sheet = admin ?? community;
+    if (sheet != null) {
+      await showModerationSheet<void>(context, (_) => sheet());
+    }
+  }
+
+  /// Shows a floating message while the session open now is still current:
+  /// anything that lands after the session changed belongs to the previous
+  /// account and is not shown.
+  static void Function(String message) _sessionMessenger(
+    BuildContext context,
+    ViewerAuthorityProvider authority,
+  ) {
     final sessionKey = authority.sessionKey;
     final messenger = ScaffoldMessenger.of(context);
-    final subject = StrongRef(uri: comment.uri, cid: comment.cid);
-    final flow = AdminModerationFlow(apiService, authority: authority);
-    // Anything that lands after the session changed belongs to the previous
-    // account and is neither shown nor applied.
-    bool sessionChanged() => authority.sessionKey != sessionKey;
-    void showMessage(String message) {
-      if (messenger.mounted && !sessionChanged()) {
+    return (message) {
+      if (messenger.mounted && authority.sessionKey == sessionKey) {
         messenger.showSnackBar(
           SnackBar(content: Text(message), behavior: SnackBarBehavior.floating),
         );
       }
+    };
+  }
+
+  /// The admin removal sheet for [comment]: a confirmed removal becomes the
+  /// placeholder through the [CommentsProvider] above the card, a changed or
+  /// gone comment reloads through [CommentCard.reloadAfterModeration].
+  ModerationSheetBuilder _prepareAdminRemoval(BuildContext context) {
+    final apiService = context.read<CovesApiService>();
+    final commentsProvider = context.read<CommentsProvider>();
+    final authority = context.read<ViewerAuthorityProvider>();
+    final reload = widget.reloadAfterModeration;
+    final showMessage = _sessionMessenger(context, authority);
+    final subject = StrongRef(uri: comment.uri, cid: comment.cid);
+    final flow = AdminModerationFlow(apiService, authority: authority);
+
+    return ({actingAuthority, awaitingAuthority = false}) =>
+        ModerationActionSheet<ModerationFlowResult>(
+          title: 'Remove comment',
+          confirmLabel: 'Remove',
+          reasons: removalReasons,
+          failureMessage: "Couldn't remove this comment. Try again.",
+          authority: authority,
+          actingAuthority: actingAuthority,
+          awaitingAuthority: awaitingAuthority,
+          onSubmit: (reason, privateNote) async {
+            if (flow.retainedSubmission != null) {
+              return (await flow.retry())!;
+            }
+            return flow.submitRemoval(
+              subject: subject,
+              reason: reason,
+              privateNote: privateNote,
+            );
+          },
+          onResult: (outcome) async {
+            if (outcome is ModerationFlowSucceeded) {
+              commentsProvider.markCommentRemoved(
+                commentUri: subject.uri,
+                state: outcome.result.state,
+                action: outcome.result.action,
+              );
+              unawaited(commentsProvider.readBackRemovedComment(subject.uri));
+              showMessage(
+                outcome.result.outcome == ModerationMutationOutcome.applied
+                    ? 'Comment removed'
+                    : 'Comment was already removed',
+              );
+              return const ModerationSheetDecision();
+            }
+
+            return moderationFailureDecision(
+              outcome,
+              authority: authority,
+              showMessage: showMessage,
+              resolveStateConflict: (failure) {
+                final currentState = failure.currentState;
+                if (currentState?.moderation.state != ModerationState.removed) {
+                  return false;
+                }
+                commentsProvider.markCommentRemoved(
+                  commentUri: subject.uri,
+                  state: currentState!,
+                );
+                unawaited(commentsProvider.readBackRemovedComment(subject.uri));
+                showMessage('Someone else already removed this comment.');
+                return true;
+              },
+              reloadSubject: _reloadThenReport(
+                reload,
+                showMessage,
+                contentChangedMessage:
+                    'The author edited this comment. Review the new version '
+                    'before acting.',
+              ),
+            );
+          },
+        );
+  }
+
+  /// The community removal sheet for [comment]: a confirmed removal becomes
+  /// the community placeholder through the [CommentsProvider] above the
+  /// card; a lost role or a gone comment reloads through
+  /// [CommentCard.reloadAfterModeration].
+  ModerationSheetBuilder _prepareCommunityRemoval(BuildContext context) {
+    final apiService = context.read<CovesApiService>();
+    final commentsProvider = context.read<CommentsProvider>();
+    final authority = context.read<ViewerAuthorityProvider>();
+    final reload = widget.reloadAfterModeration;
+    final showMessage = _sessionMessenger(context, authority);
+    final commentUri = comment.uri;
+    // The menu offers the community tools only with a known community.
+    final communityDid = _communityDid!;
+    final flow = CommunityModerationFlow(apiService, authority: authority);
+
+    return ({actingAuthority, awaitingAuthority = false}) =>
+        CommunityRemovalSheet(
+          authority: authority,
+          actingAuthority: actingAuthority,
+          awaitingAuthority: awaitingAuthority,
+          contentKind: CommunityContentKind.comment,
+          onSubmit: (code, message) async {
+            if (flow.retainedSubmission != null) {
+              return (await flow.retry())!;
+            }
+            return flow.submitCommentRemoval(
+              commentUri: commentUri,
+              code: code,
+              message: message,
+            );
+          },
+          onResult: (outcome) async {
+            if (outcome is CommunityFlowSucceeded) {
+              commentsProvider.markCommentRemovedByCommunity(
+                commentUri: commentUri,
+                communityDid: communityDid,
+              );
+              unawaited(commentsProvider.readBackRemovedComment(commentUri));
+              showMessage(
+                outcome.result.alreadyApplied
+                    ? 'This comment was already removed from the community.'
+                    : 'Comment removed from the community.',
+              );
+              return const ModerationSheetDecision();
+            }
+            return communityFailureDecision(
+              outcome,
+              showMessage: showMessage,
+              reloadPost: () async {
+                await reload?.call();
+              },
+            );
+          },
+        );
+  }
+
+  /// Changes [comment]'s NSFW label: marks it ([markNsfw]) or retracts the
+  /// label, as a Coves admin ([admin]), as a community moderator
+  /// ([community]), or with both through one sheet whose Act-as control
+  /// picks the authority. A community mark alone takes one tap, with no
+  /// sheet.
+  Future<void> _runNsfwLabelChange(
+    BuildContext context, {
+    required bool markNsfw,
+    required bool admin,
+    required bool community,
+  }) async {
+    final communityAction = community
+        ? _prepareCommunityLabel(context, retract: !markNsfw)
+        : null;
+    final adminSheet = admin
+        ? _prepareAdminLabel(context, markNsfw: markNsfw)
+        : null;
+    if (communityAction != null && adminSheet != null) {
+      await runLabelChoosingAuthority(
+        context,
+        community: communityAction,
+        admin: adminSheet,
+        communityDid: _communityDid,
+      );
+    } else if (adminSheet != null) {
+      await showModerationSheet<void>(context, (_) => adminSheet());
+    } else if (communityAction != null) {
+      if (markNsfw) {
+        await runCommunityLabelOneTap(context, communityAction);
+      } else {
+        await showModerationSheet<void>(
+          context,
+          (_) => communityAction.sheet(),
+        );
+      }
+    }
+  }
+
+  /// The community NSFW label change of [comment] (see
+  /// [prepareCommunityLabel]).
+  ///
+  /// A settled change re-reads the comment alone and shows the server's copy
+  /// on this card and in the [CommentsProvider] tree above it. A failed read
+  /// leaves the shown comment and the thread as they are. A comment the
+  /// server no longer serves, and a failure whose recovery is to reload the
+  /// subject, reload through [CommentCard.reloadAfterModeration].
+  CommunityLabelAction _prepareCommunityLabel(
+    BuildContext context, {
+    required bool retract,
+  }) {
+    final commentsProvider = context.read<CommentsProvider>();
+    final authority = context.read<ViewerAuthorityProvider>();
+    final sessionKey = authority.sessionKey;
+    final reload = widget.reloadAfterModeration;
+    final commentUri = comment.uri;
+
+    Future<bool> reloadSurface() async {
+      if (reload == null) {
+        return false;
+      }
+      try {
+        return await reload();
+      } on Object {
+        return false;
+      }
     }
 
-    await ModerationActionSheet.show<ModerationFlowResult>(
-      context,
-      title: 'Remove comment',
-      confirmLabel: 'Remove',
-      reasons: removalReasons,
-      failureMessage: "Couldn't remove this comment. Try again.",
-      authority: authority,
-      onSubmit: (reason, privateNote) async {
-        if (flow.retainedSubmission != null) {
-          return (await flow.retry())!;
-        }
-        return flow.submitRemoval(
-          subject: subject,
-          reason: reason,
-          privateNote: privateNote,
-        );
-      },
-      onResult: (outcome) async {
-        if (outcome is ModerationFlowSucceeded) {
-          commentsProvider.markCommentRemoved(
-            commentUri: subject.uri,
-            state: outcome.result.state,
-            action: outcome.result.action,
-          );
-          unawaited(commentsProvider.readBackRemovedComment(subject.uri));
-          showMessage(
-            outcome.result.outcome == ModerationMutationOutcome.applied
-                ? 'Comment removed'
-                : 'Comment was already removed',
-          );
-          return const ModerationSheetDecision();
-        }
+    Future<bool> reread() async {
+      final ThreadViewComment? served;
+      try {
+        served = await commentsProvider.fetchCommentSnapshot(commentUri);
+      } on Exception {
+        return false;
+      }
+      // What lands after the session changed belongs to the previous
+      // account and is not applied.
+      if (authority.sessionKey != sessionKey) {
+        return true;
+      }
+      if (served == null) {
+        return reloadSurface();
+      }
+      if (mounted && comment.uri == commentUri) {
+        setState(() {
+          _labelledComment = served!.comment;
+          _forgetRevealUnlessSensitive();
+        });
+      }
+      commentsProvider.replaceServedComment(served.comment);
+      return true;
+    }
 
-        return moderationFailureDecision(
-          outcome,
-          authority: authority,
-          showMessage: showMessage,
-          resolveStateConflict: (failure) {
-            final currentState = failure.currentState;
-            if (currentState?.moderation.state != ModerationState.removed) {
-              return false;
-            }
-            commentsProvider.markCommentRemoved(
-              commentUri: subject.uri,
-              state: currentState!,
-            );
-            unawaited(commentsProvider.readBackRemovedComment(subject.uri));
-            showMessage('Someone else already removed this comment.');
-            return true;
-          },
-          reloadSubject: _reloadThenReport(
-            reload,
-            showMessage,
-            contentChangedMessage:
-                'The author edited this comment. Review the new version '
-                'before acting.',
-          ),
-        );
+    return prepareCommunityLabel(
+      context,
+      subject: commentUri,
+      cid: comment.cid,
+      contentKind: CommunityContentKind.comment,
+      retract: retract,
+      reread: reread,
+      reloadSubject: () async {
+        await reloadSurface();
       },
+      editedVersionHold: _editedVersionHold,
     );
   }
 
-  /// Opens the Mark NSFW sheet ([markNsfw]) or the Remove NSFW label sheet
-  /// for [comment] and applies its outcome.
+  /// The admin Mark NSFW sheet ([markNsfw]) or Remove NSFW label sheet for
+  /// [comment], which applies its outcome.
   ///
   /// An applied or already-applied change shows the comment with the
   /// mutation's moderation and no admin tools, on this card and in the
   /// [CommentsProvider] tree above it, then reloads through
   /// [CommentCard.reloadAfterModeration]; if that reload fails the applied
   /// state stays and the failure is reported. A change that finds the
-  /// comment removed shows it removed.
-  Future<void> _changeNsfwLabel(
+  /// comment removed shows it removed. A change made from the removed
+  /// placeholder keeps the removal, shows the mutation's labels and re-reads
+  /// the placeholder for the server's current capabilities.
+  ModerationSheetBuilder _prepareAdminLabel(
     BuildContext context, {
     required bool markNsfw,
-  }) async {
+  }) {
     final apiService = context.read<CovesApiService>();
     final commentsProvider = context.read<CommentsProvider>();
     final authority = context.read<ViewerAuthorityProvider>();
@@ -884,6 +1183,8 @@ class _CommentCardState extends State<CommentCard> {
     final sessionKey = authority.sessionKey;
     final messenger = ScaffoldMessenger.of(context);
     final shownComment = comment;
+    // A label change from the removed placeholder's menu keeps the removal.
+    final openedOnPlaceholder = shownComment.isTombstoned;
     final subject = StrongRef(uri: shownComment.uri, cid: shownComment.cid);
     final flow = AdminModerationFlow(apiService, authority: authority);
     // Anything that lands after the session changed belongs to the previous
@@ -939,6 +1240,53 @@ class _CommentCardState extends State<CommentCard> {
       }
     }
 
+    /// Shows [labels] on the removed placeholder, keeping its removal and
+    /// dropping its tools, then re-reads it so it carries the server's
+    /// current moderation and capabilities.
+    void applyLabelsToPlaceholder(List<ContentLabelView> labels) {
+      if (sessionChanged()) {
+        return;
+      }
+      final removal = shownComment.moderation;
+      final moderation = ModerationView(
+        state: removal?.state ?? ModerationState.removed,
+        sources: removal?.sources ?? const [],
+        sourcesTruncated: removal?.sourcesTruncated ?? false,
+        contentLabels: labels,
+      );
+      if (mounted) {
+        setState(() {
+          _labelledComment = shownComment.withAppliedModeration(moderation);
+        });
+      }
+      commentsProvider.replaceCommentModeration(
+        commentUri: subject.uri,
+        moderation: moderation,
+      );
+      unawaited(() async {
+        final ThreadViewComment? served;
+        try {
+          served = await commentsProvider.fetchCommentSnapshot(subject.uri);
+        } on Exception {
+          showMessage("Couldn't refresh this comment.");
+          return;
+        }
+        if (sessionChanged()) {
+          return;
+        }
+        if (served == null) {
+          if (reload == null || !await reload()) {
+            showMessage("Couldn't refresh this comment.");
+          }
+          return;
+        }
+        if (mounted && comment.uri == subject.uri) {
+          setState(() => _labelledComment = served!.comment);
+        }
+        commentsProvider.replaceServedComment(served.comment);
+      }());
+    }
+
     Future<ModerationFlowResult> submit(
       ModerationReason? reason,
       String? privateNote,
@@ -964,20 +1312,23 @@ class _CommentCardState extends State<CommentCard> {
     ) async {
       if (outcome is ModerationFlowSucceeded) {
         final state = outcome.result.state;
-        if (state.moderation.state == ModerationState.removed) {
+        if (openedOnPlaceholder) {
+          applyLabelsToPlaceholder(state.moderation.contentLabels);
+        } else if (state.moderation.state == ModerationState.removed) {
           // A label change can succeed on a removed comment; it still shows
           // removed.
           showRemoved(state, action: outcome.result.action);
           return const ModerationSheetDecision();
+        } else {
+          applyModeration(state.moderation);
         }
-        applyModeration(state.moderation);
         final applied =
             outcome.result.outcome == ModerationMutationOutcome.applied;
         showMessage(switch ((markNsfw, applied)) {
-          (true, true) => 'Marked NSFW',
-          (true, false) => 'Comment was already NSFW',
-          (false, true) => 'NSFW label removed',
-          (false, false) => 'Comment had no NSFW label',
+          (true, true) => 'Comment marked NSFW.',
+          (true, false) => 'This comment was already marked NSFW.',
+          (false, true) => 'Comment NSFW label retracted.',
+          (false, false) => "This comment's NSFW label was already retracted.",
         });
         return const ModerationSheetDecision();
       }
@@ -988,7 +1339,10 @@ class _CommentCardState extends State<CommentCard> {
         showMessage: showMessage,
         resolveStateConflict: (failure) {
           final currentState = failure.currentState;
-          if (currentState?.moderation.state != ModerationState.removed) {
+          // A sheet opened on the removed placeholder already knows the
+          // comment is removed: keep it open to confirm again.
+          if (openedOnPlaceholder ||
+              currentState?.moderation.state != ModerationState.removed) {
             return false;
           }
           showRemoved(currentState!);
@@ -1007,115 +1361,256 @@ class _CommentCardState extends State<CommentCard> {
       );
     }
 
-    await ModerationActionSheet.showOptionalReason<ModerationFlowResult>(
-      context,
-      title: markNsfw ? 'Mark NSFW' : 'Remove NSFW label',
-      confirmLabel: markNsfw ? 'Mark NSFW' : 'Remove NSFW label',
-      reasons: labelReasons,
-      failureMessage: markNsfw
-          ? "Couldn't mark this comment NSFW. Try again."
-          : "Couldn't remove the NSFW label. Try again.",
-      authority: authority,
-      onSubmit: submit,
-      onResult: onResult,
-    );
+    return ({actingAuthority, awaitingAuthority = false}) =>
+        ModerationActionSheet<ModerationFlowResult>.optionalReason(
+          title: markNsfw ? 'Mark comment NSFW' : 'Remove comment NSFW label',
+          confirmLabel: markNsfw ? 'Mark NSFW' : 'Remove NSFW label',
+          reasons: labelReasons,
+          failureMessage: markNsfw
+              ? "Couldn't mark this comment NSFW. Try again."
+              : "Couldn't remove the NSFW label. Try again.",
+          authority: authority,
+          actingAuthority: actingAuthority,
+          awaitingAuthority: awaitingAuthority,
+          onSubmit: submit,
+          onResult: onResult,
+        );
   }
 
-  /// Opens the restore sheet for the removed [comment]'s placeholder. A
+  /// The admin restore sheet for the removed [comment]'s placeholder. A
   /// restore that leaves the comment visible, or finds it already restored,
   /// drops the local removal on the [CommentsProvider] above the card. Every
   /// accepted restore then reloads through
   /// [CommentCard.reloadAfterModeration], which shows whatever the server
-  /// returns.
-  Future<void> _restoreComment(BuildContext context) async {
+  /// returns; a restored comment is re-read while the community's removal
+  /// record lags, and still removed by the community after that, says so.
+  ModerationSheetBuilder _prepareAdminRestore(BuildContext context) {
     final apiService = context.read<CovesApiService>();
     final commentsProvider = context.read<CommentsProvider>();
     final authority = context.read<ViewerAuthorityProvider>();
     final reload = widget.reloadAfterModeration;
-    final sessionKey = authority.sessionKey;
-    final messenger = ScaffoldMessenger.of(context);
+    final showMessage = _sessionMessenger(context, authority);
     final subjectUri = comment.uri;
     final flow = AdminModerationFlow(apiService, authority: authority);
-    // Anything that lands after the session changed belongs to the previous
-    // account and is neither shown nor applied.
-    bool sessionChanged() => authority.sessionKey != sessionKey;
-    void showMessage(String message) {
-      if (messenger.mounted && !sessionChanged()) {
-        messenger.showSnackBar(
-          SnackBar(content: Text(message), behavior: SnackBarBehavior.floating),
+    final sessionKey = authority.sessionKey;
+
+    Future<void> reportRestored() async {
+      try {
+        final current = await rereadWhileCommunityRecordLags<CommentView>(
+          read: () => _reloadThenReadBack(reload, commentsProvider, subjectUri),
+          stillRemovedByCommunity: (current) =>
+              _removedByScope(current, ModerationScopeKind.community),
+          shouldContinue: () => authority.sessionKey == sessionKey,
+        );
+        showMessage(
+          _removedByScope(current, ModerationScopeKind.community)
+              ? 'Restored, but it is still removed by the community.'
+              : 'Comment restored',
+        );
+      } on _ReloadFailed {
+        showMessage(
+          "Comment restored, but couldn't load the latest version. "
+          'Try again.',
         );
       }
     }
 
-    await ModerationActionSheet.show<ModerationFlowResult>(
-      context,
-      title: 'Restore comment',
-      confirmLabel: 'Restore',
-      reasons: restoreReasons,
-      failureMessage: "Couldn't restore this comment. Try again.",
-      authority: authority,
-      onSubmit: (reason, privateNote) async {
-        if (flow.retainedSubmission != null) {
-          return (await flow.retry())!;
-        }
-        return flow.submitRestore(
-          subjectUri: subjectUri,
-          reason: reason,
-          privateNote: privateNote,
-        );
-      },
-      onResult: (outcome) async {
-        final restoreOutcome = restoreOutcomeOf(outcome);
-        if (restoreOutcome != null) {
-          // Only a comment the server shows again drops the local removal:
-          // while it stays hidden, the removal still masks snapshots taken
-          // before it that no reload replaces.
-          if (restoreOutcome == RestoreOutcome.restored ||
-              restoreOutcome == RestoreOutcome.notRemoved) {
-            commentsProvider.clearCommentRemoval(subjectUri);
-          }
-          final reloaded = reload != null && await reload();
-          showMessage(switch (restoreOutcome) {
-            RestoreOutcome.restored when !reloaded =>
-              "Comment restored, but couldn't load the latest version. "
-                  'Try again.',
-            RestoreOutcome.restored => 'Comment restored',
-            RestoreOutcome.restoredButDeleted =>
-              'Restored, but the author deleted it, so it stays hidden.',
-            RestoreOutcome.restoredButUnavailable =>
-              "Restored, but it can't be shown right now.",
-            RestoreOutcome.notRemoved => 'This is no longer removed.',
-          });
-          return const ModerationSheetDecision();
-        }
-
-        return moderationFailureDecision(
-          outcome,
+    return ({actingAuthority, awaitingAuthority = false}) =>
+        ModerationActionSheet<ModerationFlowResult>(
+          title: 'Restore comment',
+          confirmLabel: 'Restore',
+          reasons: restoreReasons,
+          failureMessage: "Couldn't restore this comment. Try again.",
           authority: authority,
-          showMessage: showMessage,
-          // A conflicting decision changed the removal: show the comment as
-          // it is now rather than asking to confirm a restore of a stale
-          // view. The sheet closes at once; the message waits for the reload.
-          resolveStateConflict: (_) {
-            unawaited(() async {
-              final reloaded = reload != null && await reload();
-              showMessage(
-                reloaded
-                    ? 'This item changed. Showing the latest version.'
-                    : "Couldn't load the latest version. Try again.",
-              );
-            }());
-            return true;
+          actingAuthority: actingAuthority,
+          awaitingAuthority: awaitingAuthority,
+          onSubmit: (reason, privateNote) async {
+            if (flow.retainedSubmission != null) {
+              return (await flow.retry())!;
+            }
+            return flow.submitRestore(
+              subjectUri: subjectUri,
+              reason: reason,
+              privateNote: privateNote,
+            );
           },
-          reloadSubject: _reloadThenReport(
-            reload,
-            showMessage,
-            contentChangedMessage:
-                'The author edited this comment. Try restoring again.',
-          ),
+          onResult: (outcome) async {
+            final restoreOutcome = restoreOutcomeOf(outcome);
+            if (restoreOutcome != null) {
+              // Only a comment the server shows again drops the local
+              // removal: while it stays hidden, the removal still masks
+              // snapshots taken before it that no reload replaces.
+              if (restoreOutcome == RestoreOutcome.restored ||
+                  restoreOutcome == RestoreOutcome.notRemoved) {
+                commentsProvider.clearCommentRemoval(subjectUri);
+              }
+              if (restoreOutcome == RestoreOutcome.restored) {
+                // Not awaited: the sheet closes on the mutation's answer
+                // while the reload waits out the community record.
+                unawaited(reportRestored());
+                return const ModerationSheetDecision();
+              }
+              await reload?.call();
+              showMessage(switch (restoreOutcome) {
+                RestoreOutcome.restored => 'Comment restored',
+                RestoreOutcome.restoredButDeleted =>
+                  'Restored, but the author deleted it, so it stays hidden.',
+                RestoreOutcome.restoredButUnavailable =>
+                  "Restored, but it can't be shown right now.",
+                RestoreOutcome.notRemoved => 'This is no longer removed.',
+              });
+              return const ModerationSheetDecision();
+            }
+
+            return moderationFailureDecision(
+              outcome,
+              authority: authority,
+              showMessage: showMessage,
+              // A conflicting decision changed the removal: show the comment
+              // as it is now rather than asking to confirm a restore of a
+              // stale view. The sheet closes at once; the message waits for
+              // the reload.
+              resolveStateConflict: (_) {
+                unawaited(() async {
+                  final reloaded = reload != null && await reload();
+                  showMessage(
+                    reloaded
+                        ? 'This item changed. Showing the latest version.'
+                        : "Couldn't load the latest version. Try again.",
+                  );
+                }());
+                return true;
+              },
+              reloadSubject: _reloadThenReport(
+                reload,
+                showMessage,
+                contentChangedMessage:
+                    'The author edited this comment. Try restoring again.',
+              ),
+            );
+          },
         );
-      },
-    );
+  }
+
+  /// The community restore sheet for the removed [comment]'s placeholder.
+  /// An accepted restore reloads through [CommentCard.reloadAfterModeration]
+  /// and drops the local removal once the comment read back is no longer
+  /// removed by a Coves admin; a comment still removed by one keeps its
+  /// placeholder, and the message says so.
+  ModerationSheetBuilder _prepareCommunityRestore(BuildContext context) {
+    final apiService = context.read<CovesApiService>();
+    final commentsProvider = context.read<CommentsProvider>();
+    final authority = context.read<ViewerAuthorityProvider>();
+    final reload = widget.reloadAfterModeration;
+    final showMessage = _sessionMessenger(context, authority);
+    final commentUri = comment.uri;
+    final flow = CommunityModerationFlow(apiService, authority: authority);
+
+    Future<void> reportRestored({required bool alreadyApplied}) async {
+      final CommentView current;
+      try {
+        current = await _reloadThenReadBack(
+          reload,
+          commentsProvider,
+          commentUri,
+        );
+      } on _ReloadFailed {
+        showMessage(
+          "Comment restored to the community, but couldn't load the latest "
+          'version. Try again.',
+        );
+        return;
+      }
+      final stillRemovedByAdmin = _removedByScope(
+        current,
+        ModerationScopeKind.instance,
+      );
+      // Like the admin restore: only a comment no longer removed by a Coves
+      // admin drops the local removal, which otherwise still masks
+      // snapshots taken before it that no reload replaces.
+      if (!stillRemovedByAdmin) {
+        commentsProvider.clearCommentRemoval(commentUri);
+      }
+      showMessage(
+        stillRemovedByAdmin
+            ? 'Restored to the community, but it is still removed by a '
+                  'Coves admin.'
+            : alreadyApplied
+            ? 'This comment was already restored to the community.'
+            : 'Comment restored to the community.',
+      );
+    }
+
+    return ({actingAuthority, awaitingAuthority = false}) =>
+        CommunityRestoreSheet(
+          authority: authority,
+          actingAuthority: actingAuthority,
+          awaitingAuthority: awaitingAuthority,
+          contentKind: CommunityContentKind.comment,
+          onSubmit: () async {
+            if (flow.retainedSubmission != null) {
+              return (await flow.retry())!;
+            }
+            return flow.submitCommentRestore(commentUri: commentUri);
+          },
+          onResult: (outcome) async {
+            if (outcome is CommunityFlowSucceeded) {
+              // Not awaited: the sheet closes on the mutation's answer
+              // while the reload is still out.
+              unawaited(
+                reportRestored(alreadyApplied: outcome.result.alreadyApplied),
+              );
+              return const ModerationSheetDecision();
+            }
+            return communityFailureDecision(
+              outcome,
+              showMessage: showMessage,
+              reloadPost: () async {
+                await reload?.call();
+              },
+            );
+          },
+        );
+  }
+
+  /// Reloads through [reload], then reads the comment at [commentUri] back:
+  /// the reloaded tree's copy, else (a comment the reload's first page does
+  /// not hold) the server's copy of that comment itself. Throws
+  /// [_ReloadFailed] when the reload fails or neither read finds it.
+  static Future<CommentView> _reloadThenReadBack(
+    Future<bool> Function()? reload,
+    CommentsProvider commentsProvider,
+    String commentUri,
+  ) async {
+    if (reload == null || !await reload()) {
+      throw const _ReloadFailed();
+    }
+    final loaded = commentsProvider.loadedComment(commentUri);
+    if (loaded != null) {
+      return loaded;
+    }
+    final ThreadViewComment? served;
+    try {
+      served = await commentsProvider.fetchCommentSnapshot(commentUri);
+    } on ApiException {
+      throw const _ReloadFailed();
+    } on MalformedCommentUriException {
+      throw const _ReloadFailed();
+    }
+    if (served == null) {
+      throw const _ReloadFailed();
+    }
+    return served.comment;
+  }
+
+  /// Whether [current] is a removed placeholder whose removal sources hold
+  /// one of [scope]: the removal itself, not the viewer's grant to undo it.
+  static bool _removedByScope(CommentView? current, ModerationScopeKind scope) {
+    final moderation = current?.moderation;
+    return current != null &&
+        current.isDeleted &&
+        moderation?.state == ModerationState.removed &&
+        moderation!.sources.any((source) => source.scope.kind == scope);
   }
 
   /// A `reloadSubject` for [moderationFailureDecision]: reloads through
@@ -1187,6 +1682,22 @@ class _CommentCardState extends State<CommentCard> {
                 ))
                   tool,
           },
+          communityRemove: _watchCommunityToolAllowed(
+            context,
+            CommunityModerationCapability.remove,
+          ),
+          communityBan: _watchCommunityToolAllowed(
+            context,
+            CommunityModerationCapability.banAuthor,
+          ),
+          communityLabel: _watchCommunityToolAllowed(
+            context,
+            CommunityModerationCapability.label,
+          ),
+          communityRetractLabel: _watchCommunityToolAllowed(
+            context,
+            CommunityModerationCapability.retractLabel,
+          ),
         );
         // The reply preview already makes the body selectable in place.
         final showSelectText =
@@ -1286,40 +1797,84 @@ class _CommentCardState extends State<CommentCard> {
     );
   }
 
-  /// The removed placeholder's menu, holding only "Restore comment", when
-  /// the restore admin tool is allowed for [comment]; nothing otherwise.
+  /// The removed placeholder's menu, holding "Restore comment", and "Remove
+  /// NSFW label" when the admin or community retract-label tool is allowed,
+  /// when the admin or community restore tool is allowed for [comment];
+  /// nothing otherwise. With both authorities for a row, its sheet lets the
+  /// viewer act as either.
   ///
   /// Reads no [CommentsProvider] while building: a placeholder can be shown
   /// where none is above the card.
   Widget _buildPlaceholderMenu() {
     final capabilities =
         comment.viewer?.moderation ?? const <ModerationCapability>{};
-    // Only a card carrying the token looks the authority up, so trees with
-    // no admin tools need not provide it.
-    if (!capabilities.contains(ModerationCapability.restore)) {
+    final communityCapabilities =
+        comment.viewer?.communityModeration ??
+        const <CommunityModerationCapability>{};
+    // Only a card carrying a token looks the authority up, so trees with
+    // no moderation tools need not provide it.
+    if (!capabilities.contains(ModerationCapability.restore) &&
+        !communityCapabilities.contains(
+          CommunityModerationCapability.restore,
+        )) {
       return const SizedBox.shrink();
     }
     return Builder(
       builder: (context) {
-        final allowed = adminToolAllowed(
-          capability: ModerationCapability.restore,
-          capabilities: capabilities,
-          loadedUnderSessionKey: widget.sessionStamp,
-          authority: context.watch<ViewerAuthorityProvider>(),
+        final adminRestore =
+            capabilities.contains(ModerationCapability.restore) &&
+            adminToolAllowed(
+              capability: ModerationCapability.restore,
+              capabilities: capabilities,
+              loadedUnderSessionKey: widget.sessionStamp,
+              authority: context.watch<ViewerAuthorityProvider>(),
+            );
+        final communityRestore = _watchCommunityToolAllowed(
+          context,
+          CommunityModerationCapability.restore,
         );
-        if (!allowed) {
+        if (!adminRestore && !communityRestore) {
           return const SizedBox.shrink();
         }
+        final adminRetractLabel =
+            capabilities.contains(ModerationCapability.retractLabel) &&
+            adminToolAllowed(
+              capability: ModerationCapability.retractLabel,
+              capabilities: capabilities,
+              loadedUnderSessionKey: widget.sessionStamp,
+              authority: context.watch<ViewerAuthorityProvider>(),
+            );
+        final communityRetractLabel = _watchCommunityToolAllowed(
+          context,
+          CommunityModerationCapability.retractLabel,
+        );
         return Padding(
           padding: const EdgeInsets.only(left: 8),
           child: _buildMenuAnchor(
             inActionRow: false,
             menuChildren: [
               MenuItemButton(
-                onPressed: () => _restoreComment(context),
+                onPressed: () => _runModeration(
+                  context,
+                  admin: adminRestore ? _prepareAdminRestore(context) : null,
+                  community: communityRestore
+                      ? _prepareCommunityRestore(context)
+                      : null,
+                ),
                 leadingIcon: const Icon(Icons.restore, size: 20),
                 child: const Text('Restore comment'),
               ),
+              if (adminRetractLabel || communityRetractLabel)
+                MenuItemButton(
+                  onPressed: () => _runNsfwLabelChange(
+                    context,
+                    markNsfw: false,
+                    admin: adminRetractLabel,
+                    community: communityRetractLabel,
+                  ),
+                  leadingIcon: const Icon(Icons.visibility_outlined, size: 20),
+                  child: const Text('Remove NSFW label'),
+                ),
             ],
           ),
         );
@@ -1487,6 +2042,11 @@ class _CommentCardState extends State<CommentCard> {
       },
     );
   }
+}
+
+/// A reload or read-back after a restore that did not land.
+class _ReloadFailed implements Exception {
+  const _ReloadFailed();
 }
 
 /// Vote buttons draw no ink: it paints on the Material behind the card and

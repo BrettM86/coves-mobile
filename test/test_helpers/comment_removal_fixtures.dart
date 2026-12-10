@@ -5,6 +5,7 @@
 // a replies cursor; sibling root S.
 
 import 'package:coves_flutter/models/comment.dart';
+import 'package:coves_flutter/models/community_moderation.dart';
 import 'package:coves_flutter/models/moderation.dart';
 import 'package:coves_flutter/models/moderation_subject_state.dart';
 import 'package:coves_flutter/models/post.dart';
@@ -46,7 +47,9 @@ CommentView fixtureComment({
   required String authorDid,
   required String text,
   String? parentUri,
+  String? cid,
   Set<ModerationCapability> capabilities = const {},
+  Set<CommunityModerationCapability> communityCapabilities = const {},
   List<RichTextFacet>? facets,
   Map<String, dynamic>? recordEmbed,
   List<String>? langs,
@@ -57,7 +60,7 @@ CommentView fixtureComment({
 }) {
   return CommentView(
     uri: uri,
-    cid: 'cid-${uri.split('/').last}',
+    cid: cid ?? 'cid-${uri.split('/').last}',
     record: CommentRecord(
       content: text,
       facets: facets,
@@ -76,7 +79,10 @@ CommentView fixtureComment({
         ? null
         : CommentRef(uri: parentUri, cid: 'cid-${parentUri.split('/').last}'),
     stats: stats,
-    viewer: CommentViewerState(moderation: capabilities),
+    viewer: CommentViewerState(
+      moderation: capabilities,
+      communityModeration: communityCapabilities,
+    ),
     embed: viewEmbed,
     moderation: moderation,
   );
@@ -257,9 +263,12 @@ ModerationSubjectState targetRemovedState() => ModerationSubjectState.fromJson(
 /// C as the server serves it after an instance removal (chunk 14): the
 /// removed placeholder with no record, the `handle.invalid` author and the
 /// instance-scoped removal, carrying the `restore` token unless
-/// [restoreToken] is false. [moderation] replaces the served removal.
+/// [restoreToken] is false. [capabilities], when given, replaces the admin
+/// tokens. [moderation] replaces the served removal.
 CommentView serverRemovedTarget({
   bool restoreToken = true,
+  Set<ModerationCapability>? capabilities,
+  Set<CommunityModerationCapability> communityCapabilities = const {},
   ModerationView? moderation,
 }) {
   return CommentView(
@@ -274,9 +283,10 @@ CommentView serverRemovedTarget({
     parent: CommentRef(uri: rootUri, cid: 'cid-r'),
     stats: const CommentStats(replyCount: 2),
     viewer: CommentViewerState(
-      moderation: restoreToken
-          ? const {ModerationCapability.restore}
-          : const {},
+      moderation:
+          capabilities ??
+          (restoreToken ? const {ModerationCapability.restore} : const {}),
+      communityModeration: communityCapabilities,
     ),
     moderation:
         moderation ??
@@ -315,6 +325,49 @@ List<ThreadViewComment> threadsWithRemovedTarget() {
     liveSibling(),
   ];
 }
+
+/// The community of [removalPost].
+const removalCommunityDid = 'did:plc:community';
+
+/// A removal by the Coves instance.
+const instanceRemovalSource = ModerationSource(
+  authorityDid: localRemovalServiceDid,
+  scope: ModerationScope(kind: ModerationScopeKind.instance),
+);
+
+/// A removal by the moderators of [removalCommunityDid].
+const communityRemovalSource = ModerationSource(
+  authorityDid: removalCommunityDid,
+  scope: ModerationScope(
+    kind: ModerationScopeKind.community,
+    communityDid: removalCommunityDid,
+  ),
+);
+
+/// A removed comment's moderation held by [sources].
+ModerationView removedBy(List<ModerationSource> sources) =>
+    ModerationView(state: ModerationState.removed, sources: sources);
+
+/// [target] (a version of C) with C1 and C2 loaded and more replies to
+/// load.
+ThreadViewComment targetThreadOf(CommentView target) {
+  final live = liveTarget();
+  return ThreadViewComment(
+    comment: target,
+    replies: live.replies,
+    hasMore: live.hasMore,
+    repliesCursor: live.repliesCursor,
+  );
+}
+
+/// The thread [R(target(C1, C2)), S] with [target] as C.
+List<ThreadViewComment> threadsWithTarget(CommentView target) => [
+  ThreadViewComment(
+    comment: liveRoot().comment,
+    replies: [targetThreadOf(target)],
+  ),
+  liveSibling(),
+];
 
 /// A restoreContent response body for C: an applied restore whose
 /// resulting state is [moderationState] and [recordState]; a present record

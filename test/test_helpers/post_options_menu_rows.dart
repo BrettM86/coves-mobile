@@ -2,6 +2,7 @@
 // detail app bar's ⋮: the fixtures, the provider set both surfaces build
 // under, the literal rows each viewer should see, and a reader that lists
 // what an open menu actually renders.
+import 'package:coves_flutter/models/community_moderation.dart';
 import 'package:coves_flutter/models/moderation.dart';
 import 'package:coves_flutter/models/post.dart';
 import 'package:coves_flutter/models/viewer_authority.dart';
@@ -28,6 +29,7 @@ const menuAuthorDid = 'did:plc:alice';
 const menuCommunityDid = 'did:plc:gaming';
 const menuViewerDid = 'did:plc:viewer';
 const menuAdminDid = 'did:plc:admin';
+const menuModeratorDid = 'did:plc:moderator';
 
 /// What the menu reader lists for a divider.
 const menuDivider = '—';
@@ -39,6 +41,14 @@ enum MenuViewer {
   signedInSubscribed,
   postAuthor,
   adminWithRemoveAndLabel,
+
+  /// A moderator of !Gaming who is not an instance admin: the post carries
+  /// only remove in `viewer.communityModeration`.
+  communityModerator,
+
+  /// An instance admin who also moderates !Gaming: the post carries remove
+  /// in both `viewer.moderation` and `viewer.communityModeration`.
+  adminAndCommunityModerator,
 }
 
 /// One viewer and the menu they should see, top to bottom.
@@ -103,14 +113,22 @@ const List<PostOptionsMenuRow> postOptionsMenuRows = [
   ),
 ];
 
-/// Alice's post in !Gaming, carrying remove and label capabilities when
-/// [viewer] is the admin.
-FeedViewPost menuPost(MenuViewer viewer) => FeedViewPost(
+/// Alice's post in !Gaming, carrying the capabilities [viewer] holds on it.
+///
+/// [authorHandle] replaces Alice's handle; [communityModeration] or
+/// [moderation], when either is given, replaces the viewer state with
+/// exactly those community and instance tokens.
+FeedViewPost menuPost(
+  MenuViewer viewer, {
+  String authorHandle = 'alice.coves.social',
+  Set<CommunityModerationCapability>? communityModeration,
+  Set<ModerationCapability>? moderation,
+}) => FeedViewPost(
   post: PostView(
     uri: 'at://did:plc:alice/social.coves.community.post/p1',
     cid: 'cid-p1',
     rkey: 'p1',
-    author: AuthorView(did: menuAuthorDid, handle: 'alice.coves.social'),
+    author: AuthorView(did: menuAuthorDid, handle: authorHandle),
     community: CommunityRef(
       did: menuCommunityDid,
       name: 'Gaming',
@@ -120,14 +138,23 @@ FeedViewPost menuPost(MenuViewer viewer) => FeedViewPost(
     indexedAt: DateTime.parse('2025-01-01T12:00:00Z'),
     record: const PostRecord(title: 'Menu post', content: 'Body'),
     stats: PostStats(upvotes: 0, downvotes: 0, score: 0, commentCount: 0),
-    viewer: viewer == MenuViewer.adminWithRemoveAndLabel
-        ? ViewerState(
-            moderation: {
-              ModerationCapability.remove,
-              ModerationCapability.label,
-            },
-          )
-        : null,
+    viewer: switch (viewer) {
+      _ when communityModeration != null || moderation != null => ViewerState(
+        moderation: moderation ?? const {},
+        communityModeration: communityModeration ?? const {},
+      ),
+      MenuViewer.adminWithRemoveAndLabel => ViewerState(
+        moderation: {ModerationCapability.remove, ModerationCapability.label},
+      ),
+      MenuViewer.communityModerator => ViewerState(
+        communityModeration: {CommunityModerationCapability.remove},
+      ),
+      MenuViewer.adminAndCommunityModerator => ViewerState(
+        moderation: {ModerationCapability.remove},
+        communityModeration: {CommunityModerationCapability.remove},
+      ),
+      _ => null,
+    },
   ),
 );
 
@@ -140,6 +167,7 @@ class MenuHarness {
     this.providers,
     this.sessionStamp,
     this.api, {
+    required this.broadcast,
     required this.auth,
     required this.votes,
     required this.commentsCache,
@@ -151,6 +179,9 @@ class MenuHarness {
   /// The mocked API every provider in [providers] talks to, for a test to
   /// answer the requests its flow sends.
   final MockCovesApiService api;
+
+  /// The [PostChangeBroadcast] in [providers].
+  final PostChangeBroadcast broadcast;
 
   /// The signed-in state every provider in [providers] reads.
   final FakeAuthProvider auth;
@@ -170,13 +201,17 @@ class MenuHarness {
       MenuViewer.signedInSubscribed => menuViewerDid,
       MenuViewer.postAuthor => menuAuthorDid,
       MenuViewer.adminWithRemoveAndLabel => menuAdminDid,
+      MenuViewer.communityModerator => menuModeratorDid,
+      MenuViewer.adminAndCommunityModerator => menuAdminDid,
     };
     final auth = FakeAuthProvider(signedInDid: signedInDid);
     addTearDown(auth.dispose);
     final api = MockCovesApiService();
     when(api.getViewerAuthority()).thenAnswer(
       (_) async => ViewerAuthority(
-        instanceAdmin: viewer == MenuViewer.adminWithRemoveAndLabel,
+        instanceAdmin:
+            viewer == MenuViewer.adminWithRemoveAndLabel ||
+            viewer == MenuViewer.adminAndCommunityModerator,
       ),
     );
     final authority = ViewerAuthorityProvider(
@@ -206,6 +241,7 @@ class MenuHarness {
       apiService: api,
     );
     addTearDown(commentsCache.dispose);
+    final broadcast = PostChangeBroadcast();
     return MenuHarness._(
       [
         Provider<CovesApiService>.value(value: api),
@@ -217,12 +253,13 @@ class MenuHarness {
         ),
         ChangeNotifierProvider<BlockProvider>.value(value: blocks),
         Provider<StreamableService>.value(value: StreamableService()),
-        Provider<PostChangeBroadcast>.value(value: PostChangeBroadcast()),
+        Provider<PostChangeBroadcast>.value(value: broadcast),
         Provider<CommentsProviderCache>.value(value: commentsCache),
         Provider<LinkSharer>.value(value: const SharePlusLinkSharer()),
       ],
       authority.sessionKey,
       api,
+      broadcast: broadcast,
       auth: auth,
       votes: votes,
       commentsCache: commentsCache,

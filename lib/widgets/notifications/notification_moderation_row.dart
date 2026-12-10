@@ -1,14 +1,19 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
+import '../../config/environment_config.dart';
 import '../../constants/app_colors.dart';
+import '../../models/label_attribution.dart';
+import '../../models/moderation_subject_state.dart';
 import '../../models/notification.dart';
 import '../../utils/date_time_utils.dart';
 import '../../utils/image_decode_size.dart';
 import '../../utils/moderation_copy.dart';
 import '../../utils/moderation_notification_copy.dart';
+import '../community/mod_tools_section.dart';
 import '../icons/lucide_icon_painter.dart';
 import '../icons/lucide_paths.dart';
+import '../label_attribution.dart';
 import '../sensitive_content.dart';
 import 'notification_post_card.dart';
 
@@ -103,140 +108,199 @@ class NotificationModerationRow extends StatelessWidget {
       if (thumbnail != null) notification.subject?.thumbnailAlt,
     ].whereType<String>().join(', ');
 
+    final appealSubject = _appealSubject();
+
     // A row with a banner keeps the banner as its own activatable node inside
     // the row, so revealing never opens the row and opening never reveals.
-    // Every other part is excluded: the row's label speaks for it.
-    return Semantics(
+    // Every other part is excluded: the row's label speaks for it. The Appeal
+    // button sits below the tappable part, as its own node.
+    final rowContent = Semantics(
       container: content.showsBanner,
       button: onTap != null,
       excludeSemantics: !content.showsBanner,
       label: label,
       onTap: onTap,
-      child: Material(
-        color: AppColors.background,
-        shape: notificationRowShape,
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          excludeFromSemantics: true,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: _rowHorizontalPadding,
-              vertical: _rowPadding,
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
+      child: InkWell(
+        onTap: onTap,
+        excludeFromSemantics: true,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: _rowHorizontalPadding,
+            vertical: _rowPadding,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              ExcludeSemantics(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Padding(
+                                padding: const EdgeInsets.only(top: 2),
+                                child: CustomPaint(
+                                  size: const Size.square(_iconSize),
+                                  painter: LucideIconPainter(
+                                    paths: LucidePaths.gavel,
+                                    color: AppColors.textSecondary,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: _iconGap),
+                              Flexible(
+                                child: Text(
+                                  content.shownTitle,
+                                  style: _titleStyle,
+                                ),
+                              ),
+                            ],
+                          ),
+                          if (content.reasonLine case final reasonLine?)
+                            Padding(
+                              padding: const EdgeInsets.only(
+                                top: _reasonLineGap,
+                              ),
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  const Padding(
+                                    padding: EdgeInsets.only(top: 2),
+                                    child: LucideGlyph(
+                                      LucidePaths.messageSquare,
+                                      size: _iconSize,
+                                      color: AppColors.textSecondary,
+                                    ),
+                                  ),
+                                  const SizedBox(width: _iconGap),
+                                  Flexible(
+                                    child: Text(
+                                      reasonLine,
+                                      style: _previewStyle,
+                                      maxLines: 3,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          if (content.detail case final detail?)
+                            Text(detail, style: _detailStyle),
+                        ],
+                      ),
+                    ),
+                    if (time != null || !notification.isRead) ...[
+                      const SizedBox(width: _timeGap),
+                      NotificationTimeLabel(
+                        time: time,
+                        unread: !notification.isRead,
+                        style: _timeStyle,
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              if (preview != null || thumbnail != null) ...[
+                const SizedBox(height: _sectionGap),
                 ExcludeSemantics(
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Padding(
-                                  padding: const EdgeInsets.only(top: 2),
-                                  child: CustomPaint(
-                                    size: const Size.square(_iconSize),
-                                    painter: LucideIconPainter(
-                                      paths: LucidePaths.gavel,
-                                      color: AppColors.textSecondary,
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: _iconGap),
-                                Flexible(
-                                  child: Text(
-                                    content.shownTitle,
-                                    style: _titleStyle,
-                                  ),
-                                ),
-                              ],
-                            ),
-                            if (content.reasonLine case final reasonLine?)
-                              Padding(
-                                padding: const EdgeInsets.only(
-                                  top: _reasonLineGap,
-                                ),
-                                child: Row(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    const Padding(
-                                      padding: EdgeInsets.only(top: 2),
-                                      child: LucideGlyph(
-                                        LucidePaths.messageSquare,
-                                        size: _iconSize,
-                                        color: AppColors.textSecondary,
-                                      ),
-                                    ),
-                                    const SizedBox(width: _iconGap),
-                                    Flexible(
-                                      child: Text(
-                                        reasonLine,
-                                        style: _previewStyle,
-                                        maxLines: 3,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                    ),
-                                  ],
-                                ),
+                        child: preview == null
+                            ? const SizedBox.shrink()
+                            : _Quote(
+                                text: preview,
+                                placeholder: content.previewIsPlaceholder,
                               ),
-                            if (content.detail case final detail?)
-                              Text(detail, style: _detailStyle),
-                          ],
-                        ),
                       ),
-                      if (time != null || !notification.isRead) ...[
-                        const SizedBox(width: _timeGap),
-                        NotificationTimeLabel(
-                          time: time,
-                          unread: !notification.isRead,
-                          style: _timeStyle,
-                        ),
+                      if (thumbnail != null) ...[
+                        const SizedBox(width: _thumbnailGap),
+                        _Thumbnail(url: thumbnail),
                       ],
                     ],
                   ),
                 ),
-                if (preview != null || thumbnail != null) ...[
-                  const SizedBox(height: _sectionGap),
-                  ExcludeSemantics(
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(
-                          child: preview == null
-                              ? const SizedBox.shrink()
-                              : _Quote(
-                                  text: preview,
-                                  placeholder: content.previewIsPlaceholder,
-                                ),
-                        ),
-                        if (thumbnail != null) ...[
-                          const SizedBox(width: _thumbnailGap),
-                          _Thumbnail(url: thumbnail),
-                        ],
-                      ],
-                    ),
-                  ),
-                ],
-                if (content.showsBanner) ...[
-                  const SizedBox(height: _sectionGap),
-                  SensitiveContentBanner(
-                    concealed: content.concealed,
-                    onToggle: onSensitiveContentToggle,
-                  ),
-                ],
               ],
-            ),
+              if (content.showsBanner) ...[
+                const SizedBox(height: _sectionGap),
+                SensitiveContentBanner(
+                  concealed: content.concealed,
+                  onToggle: onSensitiveContentToggle,
+                ),
+              ],
+            ],
           ),
         ),
       ),
     );
+
+    return Material(
+      color: AppColors.background,
+      shape: notificationRowShape,
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          rowContent,
+          if (appealSubject != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                _rowHorizontalPadding,
+                0,
+                _rowHorizontalPadding,
+                _rowPadding,
+              ),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton(
+                  onPressed: () =>
+                      notification.labelScope ==
+                          NotificationLabelScope.community
+                      ? showCommunityLabelAppealSheet(
+                          context,
+                          subject: appealSubject,
+                        )
+                      : showLabelAppealSheet(context, subject: appealSubject),
+                  style: modToolsActionButtonStyle(
+                    foreground: AppColors.textPrimary,
+                    background: AppColors.insetSurface,
+                    borderColor: AppColors.border,
+                  ),
+                  child: const Text('Appeal'),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  /// The subject a new label on the viewer's live content is appealed for;
+  /// null for any other row, a removed or deleted subject, or a label by a
+  /// community hosted on another instance.
+  StrongRef? _appealSubject() {
+    final subject = notification.subject;
+    if (notification.reason != NotificationReason.contentLabeled ||
+        subject == null ||
+        subject.status != null) {
+      return null;
+    }
+    if (notification.labelScope == NotificationLabelScope.community &&
+        isRemoteCommunityOrigin(
+          notification.community?.origin,
+          localDomain: EnvironmentConfig.current.communityHandleDomain,
+        )) {
+      return null;
+    }
+    return StrongRef(uri: subject.uri, cid: subject.cid);
   }
 
   /// A contentLabeled or appealResolved row: what happened to the NSFW label
@@ -248,17 +312,34 @@ class NotificationModerationRow extends StatelessWidget {
         ? 'comment'
         : 'post';
     final outcome = notification.appealOutcome;
-    final (title, detail) = switch (outcome) {
-      NotificationAppealOutcome.granted => (
-        'Your appeal was granted',
+    final detail = switch (outcome) {
+      NotificationAppealOutcome.granted =>
         'The NSFW label was removed from your $subjectNoun.',
-      ),
-      NotificationAppealOutcome.denied => (
-        'Your appeal was denied',
+      NotificationAppealOutcome.denied =>
         'The NSFW label stays on your $subjectNoun.',
-      ),
-      null => ('Coves moderation marked your $subjectNoun NSFW', null),
+      null => null,
     };
+    // A community's moderators are named by the community's mention; the
+    // display title keeps its "!" joined to the name.
+    String labelTitle({required bool forDisplay}) {
+      if (notification.labelScope != NotificationLabelScope.community) {
+        return switch (outcome) {
+          NotificationAppealOutcome.granted => 'Your appeal was granted',
+          NotificationAppealOutcome.denied => 'Your appeal was denied',
+          null => 'Coves moderation marked your $subjectNoun NSFW',
+        };
+      }
+      final mention = notificationCommunityMention(
+        notification,
+        forDisplay: forDisplay,
+      );
+      final moderators = 'Moderators of $mention';
+      return switch (outcome) {
+        NotificationAppealOutcome.granted => '$moderators granted your appeal',
+        NotificationAppealOutcome.denied => '$moderators denied your appeal',
+        null => '$moderators marked your $subjectNoun NSFW',
+      };
+    }
 
     final subjectIsLive = subject.status == null;
     final labelStands = outcome != NotificationAppealOutcome.granted;
@@ -271,8 +352,8 @@ class NotificationModerationRow extends StatelessWidget {
         (subjectPreview != null || shownThumbnail != null);
     final concealed = showsBanner && !sensitiveContentRevealed;
     return _RowContent(
-      title: title,
-      shownTitle: title,
+      title: labelTitle(forDisplay: false),
+      shownTitle: labelTitle(forDisplay: true),
       detail: detail,
       preview: concealed ? null : subjectPreview,
       previewIsPlaceholder: !subjectIsLive,

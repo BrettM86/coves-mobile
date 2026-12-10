@@ -4,32 +4,34 @@
 
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 
-import 'dart:async' as _i17;
-import 'dart:typed_data' as _i23;
-import 'dart:ui' as _i18;
+import 'dart:async' as _i18;
+import 'dart:typed_data' as _i25;
+import 'dart:ui' as _i19;
 
-import 'package:coves_flutter/models/bluesky_profile_import.dart' as _i12;
+import 'package:coves_flutter/models/actor_role.dart' as _i22;
+import 'package:coves_flutter/models/bluesky_profile_import.dart' as _i13;
 import 'package:coves_flutter/models/comment.dart' as _i3;
-import 'package:coves_flutter/models/community.dart' as _i9;
-import 'package:coves_flutter/models/liked_item.dart' as _i13;
+import 'package:coves_flutter/models/community.dart' as _i10;
+import 'package:coves_flutter/models/community_moderation.dart' as _i6;
+import 'package:coves_flutter/models/liked_item.dart' as _i14;
 import 'package:coves_flutter/models/moderation_action.dart' as _i4;
 import 'package:coves_flutter/models/moderation_subject_state.dart' as _i5;
-import 'package:coves_flutter/models/notification.dart' as _i6;
-import 'package:coves_flutter/models/notification_preferences.dart' as _i7;
+import 'package:coves_flutter/models/notification.dart' as _i7;
+import 'package:coves_flutter/models/notification_preferences.dart' as _i8;
 import 'package:coves_flutter/models/post.dart' as _i2;
-import 'package:coves_flutter/models/post_embed_input.dart' as _i22;
-import 'package:coves_flutter/models/post_get_result.dart' as _i19;
-import 'package:coves_flutter/models/upload_image_response.dart' as _i10;
-import 'package:coves_flutter/models/user_profile.dart' as _i11;
-import 'package:coves_flutter/models/viewer_authority.dart' as _i8;
-import 'package:coves_flutter/providers/auth_provider.dart' as _i16;
-import 'package:coves_flutter/providers/vote_provider.dart' as _i25;
-import 'package:coves_flutter/services/comment_service.dart' as _i15;
-import 'package:coves_flutter/services/coves_api_service.dart' as _i14;
-import 'package:coves_flutter/services/seen_reporter.dart' as _i21;
-import 'package:dio/dio.dart' as _i24;
+import 'package:coves_flutter/models/post_embed_input.dart' as _i24;
+import 'package:coves_flutter/models/post_get_result.dart' as _i20;
+import 'package:coves_flutter/models/upload_image_response.dart' as _i11;
+import 'package:coves_flutter/models/user_profile.dart' as _i12;
+import 'package:coves_flutter/models/viewer_authority.dart' as _i9;
+import 'package:coves_flutter/providers/auth_provider.dart' as _i17;
+import 'package:coves_flutter/providers/vote_provider.dart' as _i27;
+import 'package:coves_flutter/services/comment_service.dart' as _i16;
+import 'package:coves_flutter/services/coves_api_service.dart' as _i15;
+import 'package:coves_flutter/services/seen_reporter.dart' as _i23;
+import 'package:dio/dio.dart' as _i26;
 import 'package:mockito/mockito.dart' as _i1;
-import 'package:mockito/src/dummies.dart' as _i20;
+import 'package:mockito/src/dummies.dart' as _i21;
 
 // ignore_for_file: type=lint
 // ignore_for_file: avoid_redundant_argument_values
@@ -77,110 +79,165 @@ class _FakeModerationSubjectState_4 extends _i1.SmartFake
     : super(parent, parentInvocation);
 }
 
-class _FakeModerationMutationResult_5 extends _i1.SmartFake
+class _FakeCommunityModerationState_5 extends _i1.SmartFake
+    implements _i6.CommunityModerationState {
+  _FakeCommunityModerationState_5(Object parent, Invocation parentInvocation)
+    : super(parent, parentInvocation);
+}
+
+class _FakeCommunityMutationResult_6 extends _i1.SmartFake
+    implements _i6.CommunityMutationResult {
+  _FakeCommunityMutationResult_6(Object parent, Invocation parentInvocation)
+    : super(parent, parentInvocation);
+}
+
+class _FakeRosterMutationResult_7 extends _i1.SmartFake
+    implements _i6.RosterMutationResult {
+  _FakeRosterMutationResult_7(Object parent, Invocation parentInvocation)
+    : super(parent, parentInvocation);
+}
+
+class _FakeCommunityInvitationResult_8 extends _i1.SmartFake
+    implements _i6.CommunityInvitationResult {
+  _FakeCommunityInvitationResult_8(Object parent, Invocation parentInvocation)
+    : super(parent, parentInvocation);
+}
+
+class _FakeCommunityBansPage_9 extends _i1.SmartFake
+    implements _i6.CommunityBansPage {
+  _FakeCommunityBansPage_9(Object parent, Invocation parentInvocation)
+    : super(parent, parentInvocation);
+}
+
+class _FakeCommunityReportsPage_10 extends _i1.SmartFake
+    implements _i6.CommunityReportsPage {
+  _FakeCommunityReportsPage_10(Object parent, Invocation parentInvocation)
+    : super(parent, parentInvocation);
+}
+
+class _FakeCommunityAppealDenial_11 extends _i1.SmartFake
+    implements _i6.CommunityAppealDenial {
+  _FakeCommunityAppealDenial_11(Object parent, Invocation parentInvocation)
+    : super(parent, parentInvocation);
+}
+
+class _FakeModerationMutationResult_12 extends _i1.SmartFake
     implements _i5.ModerationMutationResult {
-  _FakeModerationMutationResult_5(Object parent, Invocation parentInvocation)
+  _FakeModerationMutationResult_12(Object parent, Invocation parentInvocation)
     : super(parent, parentInvocation);
 }
 
-class _FakeNotificationPage_6 extends _i1.SmartFake
-    implements _i6.NotificationPage {
-  _FakeNotificationPage_6(Object parent, Invocation parentInvocation)
+class _FakeCommunityLabelAppealResult_13 extends _i1.SmartFake
+    implements _i6.CommunityLabelAppealResult {
+  _FakeCommunityLabelAppealResult_13(Object parent, Invocation parentInvocation)
     : super(parent, parentInvocation);
 }
 
-class _FakeNotificationPreferences_7 extends _i1.SmartFake
-    implements _i7.NotificationPreferences {
-  _FakeNotificationPreferences_7(Object parent, Invocation parentInvocation)
+class _FakeNotificationPage_14 extends _i1.SmartFake
+    implements _i7.NotificationPage {
+  _FakeNotificationPage_14(Object parent, Invocation parentInvocation)
     : super(parent, parentInvocation);
 }
 
-class _FakeViewerAuthority_8 extends _i1.SmartFake
-    implements _i8.ViewerAuthority {
-  _FakeViewerAuthority_8(Object parent, Invocation parentInvocation)
+class _FakeNotificationPreferences_15 extends _i1.SmartFake
+    implements _i8.NotificationPreferences {
+  _FakeNotificationPreferences_15(Object parent, Invocation parentInvocation)
     : super(parent, parentInvocation);
 }
 
-class _FakeCommunitiesResponse_9 extends _i1.SmartFake
-    implements _i9.CommunitiesResponse {
-  _FakeCommunitiesResponse_9(Object parent, Invocation parentInvocation)
+class _FakeViewerAuthority_16 extends _i1.SmartFake
+    implements _i9.ViewerAuthority {
+  _FakeViewerAuthority_16(Object parent, Invocation parentInvocation)
     : super(parent, parentInvocation);
 }
 
-class _FakeCommunityView_10 extends _i1.SmartFake implements _i9.CommunityView {
-  _FakeCommunityView_10(Object parent, Invocation parentInvocation)
+class _FakeCommunitiesResponse_17 extends _i1.SmartFake
+    implements _i10.CommunitiesResponse {
+  _FakeCommunitiesResponse_17(Object parent, Invocation parentInvocation)
     : super(parent, parentInvocation);
 }
 
-class _FakeCreatePostResponse_11 extends _i1.SmartFake
-    implements _i9.CreatePostResponse {
-  _FakeCreatePostResponse_11(Object parent, Invocation parentInvocation)
+class _FakeCommunityView_18 extends _i1.SmartFake
+    implements _i10.CommunityView {
+  _FakeCommunityView_18(Object parent, Invocation parentInvocation)
     : super(parent, parentInvocation);
 }
 
-class _FakeUploadImageResponse_12 extends _i1.SmartFake
-    implements _i10.UploadImageResponse {
-  _FakeUploadImageResponse_12(Object parent, Invocation parentInvocation)
+class _FakeCommunityRoster_19 extends _i1.SmartFake
+    implements _i10.CommunityRoster {
+  _FakeCommunityRoster_19(Object parent, Invocation parentInvocation)
     : super(parent, parentInvocation);
 }
 
-class _FakeCreateCommunityResponse_13 extends _i1.SmartFake
-    implements _i9.CreateCommunityResponse {
-  _FakeCreateCommunityResponse_13(Object parent, Invocation parentInvocation)
+class _FakeCreatePostResponse_20 extends _i1.SmartFake
+    implements _i10.CreatePostResponse {
+  _FakeCreatePostResponse_20(Object parent, Invocation parentInvocation)
     : super(parent, parentInvocation);
 }
 
-class _FakeCommunityCreationAllowance_14 extends _i1.SmartFake
-    implements _i9.CommunityCreationAllowance {
-  _FakeCommunityCreationAllowance_14(Object parent, Invocation parentInvocation)
+class _FakeUploadImageResponse_21 extends _i1.SmartFake
+    implements _i11.UploadImageResponse {
+  _FakeUploadImageResponse_21(Object parent, Invocation parentInvocation)
     : super(parent, parentInvocation);
 }
 
-class _FakeUserProfile_15 extends _i1.SmartFake implements _i11.UserProfile {
-  _FakeUserProfile_15(Object parent, Invocation parentInvocation)
+class _FakeCreateCommunityResponse_22 extends _i1.SmartFake
+    implements _i10.CreateCommunityResponse {
+  _FakeCreateCommunityResponse_22(Object parent, Invocation parentInvocation)
     : super(parent, parentInvocation);
 }
 
-class _FakeBlueskyProfileImport_16 extends _i1.SmartFake
-    implements _i12.BlueskyProfileImport {
-  _FakeBlueskyProfileImport_16(Object parent, Invocation parentInvocation)
+class _FakeCommunityCreationAllowance_23 extends _i1.SmartFake
+    implements _i10.CommunityCreationAllowance {
+  _FakeCommunityCreationAllowance_23(Object parent, Invocation parentInvocation)
     : super(parent, parentInvocation);
 }
 
-class _FakeLikesResponse_17 extends _i1.SmartFake
-    implements _i13.LikesResponse {
-  _FakeLikesResponse_17(Object parent, Invocation parentInvocation)
+class _FakeUserProfile_24 extends _i1.SmartFake implements _i12.UserProfile {
+  _FakeUserProfile_24(Object parent, Invocation parentInvocation)
     : super(parent, parentInvocation);
 }
 
-class _FakeActorCommentsResponse_18 extends _i1.SmartFake
+class _FakeBlueskyProfileImport_25 extends _i1.SmartFake
+    implements _i13.BlueskyProfileImport {
+  _FakeBlueskyProfileImport_25(Object parent, Invocation parentInvocation)
+    : super(parent, parentInvocation);
+}
+
+class _FakeLikesResponse_26 extends _i1.SmartFake
+    implements _i14.LikesResponse {
+  _FakeLikesResponse_26(Object parent, Invocation parentInvocation)
+    : super(parent, parentInvocation);
+}
+
+class _FakeActorCommentsResponse_27 extends _i1.SmartFake
     implements _i3.ActorCommentsResponse {
-  _FakeActorCommentsResponse_18(Object parent, Invocation parentInvocation)
+  _FakeActorCommentsResponse_27(Object parent, Invocation parentInvocation)
     : super(parent, parentInvocation);
 }
 
-class _FakeUpdateProfileResponse_19 extends _i1.SmartFake
-    implements _i14.UpdateProfileResponse {
-  _FakeUpdateProfileResponse_19(Object parent, Invocation parentInvocation)
+class _FakeUpdateProfileResponse_28 extends _i1.SmartFake
+    implements _i15.UpdateProfileResponse {
+  _FakeUpdateProfileResponse_28(Object parent, Invocation parentInvocation)
     : super(parent, parentInvocation);
 }
 
-class _FakeCreateCommentResponse_20 extends _i1.SmartFake
-    implements _i15.CreateCommentResponse {
-  _FakeCreateCommentResponse_20(Object parent, Invocation parentInvocation)
+class _FakeCreateCommentResponse_29 extends _i1.SmartFake
+    implements _i16.CreateCommentResponse {
+  _FakeCreateCommentResponse_29(Object parent, Invocation parentInvocation)
     : super(parent, parentInvocation);
 }
 
-class _FakeUpdateCommentResponse_21 extends _i1.SmartFake
-    implements _i15.UpdateCommentResponse {
-  _FakeUpdateCommentResponse_21(Object parent, Invocation parentInvocation)
+class _FakeUpdateCommentResponse_30 extends _i1.SmartFake
+    implements _i16.UpdateCommentResponse {
+  _FakeUpdateCommentResponse_30(Object parent, Invocation parentInvocation)
     : super(parent, parentInvocation);
 }
 
 /// A class which mocks [AuthProvider].
 ///
 /// See the documentation for Mockito's code generation for more information.
-class MockAuthProvider extends _i1.Mock implements _i16.AuthProvider {
+class MockAuthProvider extends _i1.Mock implements _i17.AuthProvider {
   MockAuthProvider() {
     _i1.throwOnMissingStub(this);
   }
@@ -208,46 +265,46 @@ class MockAuthProvider extends _i1.Mock implements _i16.AuthProvider {
           as bool);
 
   @override
-  _i17.Future<String?> getAccessToken() => (super.noSuchMethod(
+  _i18.Future<String?> getAccessToken() => (super.noSuchMethod(
     Invocation.method(#getAccessToken, []),
-    returnValue: _i17.Future<String?>.value(),
-  ) as _i17.Future<String?>);
+    returnValue: _i18.Future<String?>.value(),
+  ) as _i18.Future<String?>);
 
   @override
-  _i17.Future<void> initialize() => (super.noSuchMethod(
+  _i18.Future<void> initialize() => (super.noSuchMethod(
     Invocation.method(#initialize, []),
-    returnValue: _i17.Future<void>.value(),
-    returnValueForMissingStub: _i17.Future<void>.value(),
-  ) as _i17.Future<void>);
+    returnValue: _i18.Future<void>.value(),
+    returnValueForMissingStub: _i18.Future<void>.value(),
+  ) as _i18.Future<void>);
 
   @override
-  _i17.Future<void> signIn(String? handle) => (super.noSuchMethod(
+  _i18.Future<void> signIn(String? handle) => (super.noSuchMethod(
     Invocation.method(#signIn, [handle]),
-    returnValue: _i17.Future<void>.value(),
-    returnValueForMissingStub: _i17.Future<void>.value(),
-  ) as _i17.Future<void>);
+    returnValue: _i18.Future<void>.value(),
+    returnValueForMissingStub: _i18.Future<void>.value(),
+  ) as _i18.Future<void>);
 
   @override
-  _i17.Future<_i16.ReauthenticationResult> reauthenticate() =>
+  _i18.Future<_i17.ReauthenticationResult> reauthenticate() =>
       (super.noSuchMethod(
         Invocation.method(#reauthenticate, []),
-        returnValue: _i17.Future<_i16.ReauthenticationResult>.value(
-          _i16.ReauthenticationResult.success,
+        returnValue: _i18.Future<_i17.ReauthenticationResult>.value(
+          _i17.ReauthenticationResult.success,
         ),
-      ) as _i17.Future<_i16.ReauthenticationResult>);
+      ) as _i18.Future<_i17.ReauthenticationResult>);
 
   @override
-  _i17.Future<void> signOut() => (super.noSuchMethod(
+  _i18.Future<void> signOut() => (super.noSuchMethod(
     Invocation.method(#signOut, []),
-    returnValue: _i17.Future<void>.value(),
-    returnValueForMissingStub: _i17.Future<void>.value(),
-  ) as _i17.Future<void>);
+    returnValue: _i18.Future<void>.value(),
+    returnValueForMissingStub: _i18.Future<void>.value(),
+  ) as _i18.Future<void>);
 
   @override
-  _i17.Future<bool> refreshToken() => (super.noSuchMethod(
+  _i18.Future<bool> refreshToken() => (super.noSuchMethod(
     Invocation.method(#refreshToken, []),
-    returnValue: _i17.Future<bool>.value(false),
-  ) as _i17.Future<bool>);
+    returnValue: _i18.Future<bool>.value(false),
+  ) as _i18.Future<bool>);
 
   @override
   void clearError() => super.noSuchMethod(
@@ -256,13 +313,13 @@ class MockAuthProvider extends _i1.Mock implements _i16.AuthProvider {
   );
 
   @override
-  void addListener(_i18.VoidCallback? listener) => super.noSuchMethod(
+  void addListener(_i19.VoidCallback? listener) => super.noSuchMethod(
     Invocation.method(#addListener, [listener]),
     returnValueForMissingStub: null,
   );
 
   @override
-  void removeListener(_i18.VoidCallback? listener) => super.noSuchMethod(
+  void removeListener(_i19.VoidCallback? listener) => super.noSuchMethod(
     Invocation.method(#removeListener, [listener]),
     returnValueForMissingStub: null,
   );
@@ -283,13 +340,13 @@ class MockAuthProvider extends _i1.Mock implements _i16.AuthProvider {
 /// A class which mocks [CovesApiService].
 ///
 /// See the documentation for Mockito's code generation for more information.
-class MockCovesApiService extends _i1.Mock implements _i14.CovesApiService {
+class MockCovesApiService extends _i1.Mock implements _i15.CovesApiService {
   MockCovesApiService() {
     _i1.throwOnMissingStub(this);
   }
 
   @override
-  _i17.Future<_i2.TimelineResponse> getTimeline({
+  _i18.Future<_i2.TimelineResponse> getTimeline({
     String? sort = 'hot',
     String? timeframe,
     int? limit = 15,
@@ -301,7 +358,7 @@ class MockCovesApiService extends _i1.Mock implements _i14.CovesApiService {
       #limit: limit,
       #cursor: cursor,
     }),
-    returnValue: _i17.Future<_i2.TimelineResponse>.value(
+    returnValue: _i18.Future<_i2.TimelineResponse>.value(
       _FakeTimelineResponse_0(
         this,
         Invocation.method(#getTimeline, [], {
@@ -312,10 +369,10 @@ class MockCovesApiService extends _i1.Mock implements _i14.CovesApiService {
         }),
       ),
     ),
-  ) as _i17.Future<_i2.TimelineResponse>);
+  ) as _i18.Future<_i2.TimelineResponse>);
 
   @override
-  _i17.Future<_i2.TimelineResponse> getDiscover({
+  _i18.Future<_i2.TimelineResponse> getDiscover({
     String? sort = 'hot',
     String? timeframe,
     int? limit = 15,
@@ -327,7 +384,7 @@ class MockCovesApiService extends _i1.Mock implements _i14.CovesApiService {
       #limit: limit,
       #cursor: cursor,
     }),
-    returnValue: _i17.Future<_i2.TimelineResponse>.value(
+    returnValue: _i18.Future<_i2.TimelineResponse>.value(
       _FakeTimelineResponse_0(
         this,
         Invocation.method(#getDiscover, [], {
@@ -338,10 +395,10 @@ class MockCovesApiService extends _i1.Mock implements _i14.CovesApiService {
         }),
       ),
     ),
-  ) as _i17.Future<_i2.TimelineResponse>);
+  ) as _i18.Future<_i2.TimelineResponse>);
 
   @override
-  _i17.Future<_i2.TimelineResponse> getCommunityFeed({
+  _i18.Future<_i2.TimelineResponse> getCommunityFeed({
     required String? community,
     String? sort = 'hot',
     String? timeframe,
@@ -355,7 +412,7 @@ class MockCovesApiService extends _i1.Mock implements _i14.CovesApiService {
       #limit: limit,
       #cursor: cursor,
     }),
-    returnValue: _i17.Future<_i2.TimelineResponse>.value(
+    returnValue: _i18.Future<_i2.TimelineResponse>.value(
       _FakeTimelineResponse_0(
         this,
         Invocation.method(#getCommunityFeed, [], {
@@ -367,10 +424,10 @@ class MockCovesApiService extends _i1.Mock implements _i14.CovesApiService {
         }),
       ),
     ),
-  ) as _i17.Future<_i2.TimelineResponse>);
+  ) as _i18.Future<_i2.TimelineResponse>);
 
   @override
-  _i17.Future<_i2.TimelineResponse> searchPosts({
+  _i18.Future<_i2.TimelineResponse> searchPosts({
     required String? q,
     String? community,
     String? sort = 'relevance',
@@ -386,7 +443,7 @@ class MockCovesApiService extends _i1.Mock implements _i14.CovesApiService {
       #limit: limit,
       #cursor: cursor,
     }),
-    returnValue: _i17.Future<_i2.TimelineResponse>.value(
+    returnValue: _i18.Future<_i2.TimelineResponse>.value(
       _FakeTimelineResponse_0(
         this,
         Invocation.method(#searchPosts, [], {
@@ -399,10 +456,10 @@ class MockCovesApiService extends _i1.Mock implements _i14.CovesApiService {
         }),
       ),
     ),
-  ) as _i17.Future<_i2.TimelineResponse>);
+  ) as _i18.Future<_i2.TimelineResponse>);
 
   @override
-  _i17.Future<_i3.CommentsResponse> getComments({
+  _i18.Future<_i3.CommentsResponse> getComments({
     required String? postUri,
     String? sort = 'hot',
     String? timeframe,
@@ -420,7 +477,7 @@ class MockCovesApiService extends _i1.Mock implements _i14.CovesApiService {
       #cursor: cursor,
       #parentRkey: parentRkey,
     }),
-    returnValue: _i17.Future<_i3.CommentsResponse>.value(
+    returnValue: _i18.Future<_i3.CommentsResponse>.value(
       _FakeCommentsResponse_1(
         this,
         Invocation.method(#getComments, [], {
@@ -434,31 +491,31 @@ class MockCovesApiService extends _i1.Mock implements _i14.CovesApiService {
         }),
       ),
     ),
-  ) as _i17.Future<_i3.CommentsResponse>);
+  ) as _i18.Future<_i3.CommentsResponse>);
 
   @override
-  _i17.Future<List<_i19.PostGetResult>> getPosts({
+  _i18.Future<List<_i20.PostGetResult>> getPosts({
     required List<String>? uris,
   }) => (super.noSuchMethod(
     Invocation.method(#getPosts, [], {#uris: uris}),
-    returnValue: _i17.Future<List<_i19.PostGetResult>>.value(
-      <_i19.PostGetResult>[],
+    returnValue: _i18.Future<List<_i20.PostGetResult>>.value(
+      <_i20.PostGetResult>[],
     ),
-  ) as _i17.Future<List<_i19.PostGetResult>>);
+  ) as _i18.Future<List<_i20.PostGetResult>>);
 
   @override
-  _i17.Future<_i19.PostGetResult> getPost(String? uri) => (super.noSuchMethod(
+  _i18.Future<_i20.PostGetResult> getPost(String? uri) => (super.noSuchMethod(
     Invocation.method(#getPost, [uri]),
-    returnValue: _i17.Future<_i19.PostGetResult>.value(
-      _i20.dummyValue<_i19.PostGetResult>(
+    returnValue: _i18.Future<_i20.PostGetResult>.value(
+      _i21.dummyValue<_i20.PostGetResult>(
         this,
         Invocation.method(#getPost, [uri]),
       ),
     ),
-  ) as _i17.Future<_i19.PostGetResult>);
+  ) as _i18.Future<_i20.PostGetResult>);
 
   @override
-  _i17.Future<_i4.ModerationActionPage> listModerationActions({
+  _i18.Future<_i4.ModerationActionPage> listModerationActions({
     String? cursor,
     int? limit = 50,
     String? action,
@@ -472,7 +529,7 @@ class MockCovesApiService extends _i1.Mock implements _i14.CovesApiService {
       #community: community,
       #subject: subject,
     }),
-    returnValue: _i17.Future<_i4.ModerationActionPage>.value(
+    returnValue: _i18.Future<_i4.ModerationActionPage>.value(
       _FakeModerationActionPage_2(
         this,
         Invocation.method(#listModerationActions, [], {
@@ -484,10 +541,10 @@ class MockCovesApiService extends _i1.Mock implements _i14.CovesApiService {
         }),
       ),
     ),
-  ) as _i17.Future<_i4.ModerationActionPage>);
+  ) as _i18.Future<_i4.ModerationActionPage>);
 
   @override
-  _i17.Future<_i4.AdminModerationActionPage> listAdminModerationActions({
+  _i18.Future<_i4.AdminModerationActionPage> listAdminModerationActions({
     String? cursor,
     int? limit = 50,
     String? action,
@@ -501,7 +558,7 @@ class MockCovesApiService extends _i1.Mock implements _i14.CovesApiService {
       #community: community,
       #subject: subject,
     }),
-    returnValue: _i17.Future<_i4.AdminModerationActionPage>.value(
+    returnValue: _i18.Future<_i4.AdminModerationActionPage>.value(
       _FakeAdminModerationActionPage_3(
         this,
         Invocation.method(#listAdminModerationActions, [], {
@@ -513,23 +570,503 @@ class MockCovesApiService extends _i1.Mock implements _i14.CovesApiService {
         }),
       ),
     ),
-  ) as _i17.Future<_i4.AdminModerationActionPage>);
+  ) as _i18.Future<_i4.AdminModerationActionPage>);
 
   @override
-  _i17.Future<_i5.ModerationSubjectState> getModerationSubjectState(
+  _i18.Future<_i5.ModerationSubjectState> getModerationSubjectState(
     String? subjectUri,
   ) => (super.noSuchMethod(
     Invocation.method(#getModerationSubjectState, [subjectUri]),
-    returnValue: _i17.Future<_i5.ModerationSubjectState>.value(
+    returnValue: _i18.Future<_i5.ModerationSubjectState>.value(
       _FakeModerationSubjectState_4(
         this,
         Invocation.method(#getModerationSubjectState, [subjectUri]),
       ),
     ),
-  ) as _i17.Future<_i5.ModerationSubjectState>);
+  ) as _i18.Future<_i5.ModerationSubjectState>);
 
   @override
-  _i17.Future<_i5.ModerationMutationResult> removeContent({
+  _i18.Future<_i6.CommunityModerationState> getCommunityState(
+    String? subjectUri, {
+    String? community,
+  }) => (super.noSuchMethod(
+    Invocation.method(
+      #getCommunityState,
+      [subjectUri],
+      {#community: community},
+    ),
+    returnValue: _i18.Future<_i6.CommunityModerationState>.value(
+      _FakeCommunityModerationState_5(
+        this,
+        Invocation.method(
+          #getCommunityState,
+          [subjectUri],
+          {#community: community},
+        ),
+      ),
+    ),
+  ) as _i18.Future<_i6.CommunityModerationState>);
+
+  @override
+  _i18.Future<_i6.CommunityMutationResult> removePost({
+    required String? subjectUri,
+    required _i6.CommunityRemovalCode? code,
+    String? reason,
+    required int? expectedVersion,
+    required String? idempotencyKey,
+  }) => (super.noSuchMethod(
+    Invocation.method(#removePost, [], {
+      #subjectUri: subjectUri,
+      #code: code,
+      #reason: reason,
+      #expectedVersion: expectedVersion,
+      #idempotencyKey: idempotencyKey,
+    }),
+    returnValue: _i18.Future<_i6.CommunityMutationResult>.value(
+      _FakeCommunityMutationResult_6(
+        this,
+        Invocation.method(#removePost, [], {
+          #subjectUri: subjectUri,
+          #code: code,
+          #reason: reason,
+          #expectedVersion: expectedVersion,
+          #idempotencyKey: idempotencyKey,
+        }),
+      ),
+    ),
+  ) as _i18.Future<_i6.CommunityMutationResult>);
+
+  @override
+  _i18.Future<List<_i6.ViewerInvitation>> listViewerInvitations() =>
+      (super.noSuchMethod(
+        Invocation.method(#listViewerInvitations, []),
+        returnValue: _i18.Future<List<_i6.ViewerInvitation>>.value(
+          <_i6.ViewerInvitation>[],
+        ),
+      ) as _i18.Future<List<_i6.ViewerInvitation>>);
+
+  @override
+  _i18.Future<_i6.RosterMutationResult> acceptInvitation({
+    required String? invitation,
+    required int? expectedVersion,
+    required String? idempotencyKey,
+  }) => (super.noSuchMethod(
+    Invocation.method(#acceptInvitation, [], {
+      #invitation: invitation,
+      #expectedVersion: expectedVersion,
+      #idempotencyKey: idempotencyKey,
+    }),
+    returnValue: _i18.Future<_i6.RosterMutationResult>.value(
+      _FakeRosterMutationResult_7(
+        this,
+        Invocation.method(#acceptInvitation, [], {
+          #invitation: invitation,
+          #expectedVersion: expectedVersion,
+          #idempotencyKey: idempotencyKey,
+        }),
+      ),
+    ),
+  ) as _i18.Future<_i6.RosterMutationResult>);
+
+  @override
+  _i18.Future<void> declineInvitation({
+    required String? invitation,
+    required int? expectedVersion,
+    required String? idempotencyKey,
+  }) => (super.noSuchMethod(
+    Invocation.method(#declineInvitation, [], {
+      #invitation: invitation,
+      #expectedVersion: expectedVersion,
+      #idempotencyKey: idempotencyKey,
+    }),
+    returnValue: _i18.Future<void>.value(),
+    returnValueForMissingStub: _i18.Future<void>.value(),
+  ) as _i18.Future<void>);
+
+  @override
+  _i18.Future<_i6.CommunityMutationResult> banAccount({
+    required String? community,
+    required String? subject,
+    String? reason,
+    String? expiresAt,
+    required int? expectedVersion,
+    required String? idempotencyKey,
+  }) => (super.noSuchMethod(
+    Invocation.method(#banAccount, [], {
+      #community: community,
+      #subject: subject,
+      #reason: reason,
+      #expiresAt: expiresAt,
+      #expectedVersion: expectedVersion,
+      #idempotencyKey: idempotencyKey,
+    }),
+    returnValue: _i18.Future<_i6.CommunityMutationResult>.value(
+      _FakeCommunityMutationResult_6(
+        this,
+        Invocation.method(#banAccount, [], {
+          #community: community,
+          #subject: subject,
+          #reason: reason,
+          #expiresAt: expiresAt,
+          #expectedVersion: expectedVersion,
+          #idempotencyKey: idempotencyKey,
+        }),
+      ),
+    ),
+  ) as _i18.Future<_i6.CommunityMutationResult>);
+
+  @override
+  _i18.Future<_i6.CommunityInvitationResult> inviteModerator({
+    required String? community,
+    required String? subject,
+    required int? expectedVersion,
+    required String? idempotencyKey,
+  }) => (super.noSuchMethod(
+    Invocation.method(#inviteModerator, [], {
+      #community: community,
+      #subject: subject,
+      #expectedVersion: expectedVersion,
+      #idempotencyKey: idempotencyKey,
+    }),
+    returnValue: _i18.Future<_i6.CommunityInvitationResult>.value(
+      _FakeCommunityInvitationResult_8(
+        this,
+        Invocation.method(#inviteModerator, [], {
+          #community: community,
+          #subject: subject,
+          #expectedVersion: expectedVersion,
+          #idempotencyKey: idempotencyKey,
+        }),
+      ),
+    ),
+  ) as _i18.Future<_i6.CommunityInvitationResult>);
+
+  @override
+  _i18.Future<_i6.CommunityInvitationResult> offerOwnership({
+    required String? community,
+    required String? subject,
+    required int? expectedVersion,
+    required String? idempotencyKey,
+  }) => (super.noSuchMethod(
+    Invocation.method(#offerOwnership, [], {
+      #community: community,
+      #subject: subject,
+      #expectedVersion: expectedVersion,
+      #idempotencyKey: idempotencyKey,
+    }),
+    returnValue: _i18.Future<_i6.CommunityInvitationResult>.value(
+      _FakeCommunityInvitationResult_8(
+        this,
+        Invocation.method(#offerOwnership, [], {
+          #community: community,
+          #subject: subject,
+          #expectedVersion: expectedVersion,
+          #idempotencyKey: idempotencyKey,
+        }),
+      ),
+    ),
+  ) as _i18.Future<_i6.CommunityInvitationResult>);
+
+  @override
+  _i18.Future<_i6.RosterMutationResult> removeModerator({
+    required String? community,
+    required String? subject,
+    required int? expectedVersion,
+    required String? idempotencyKey,
+  }) => (super.noSuchMethod(
+    Invocation.method(#removeModerator, [], {
+      #community: community,
+      #subject: subject,
+      #expectedVersion: expectedVersion,
+      #idempotencyKey: idempotencyKey,
+    }),
+    returnValue: _i18.Future<_i6.RosterMutationResult>.value(
+      _FakeRosterMutationResult_7(
+        this,
+        Invocation.method(#removeModerator, [], {
+          #community: community,
+          #subject: subject,
+          #expectedVersion: expectedVersion,
+          #idempotencyKey: idempotencyKey,
+        }),
+      ),
+    ),
+  ) as _i18.Future<_i6.RosterMutationResult>);
+
+  @override
+  _i18.Future<_i6.RosterMutationResult> resignModerator({
+    required String? community,
+    required int? expectedVersion,
+    required String? idempotencyKey,
+  }) => (super.noSuchMethod(
+    Invocation.method(#resignModerator, [], {
+      #community: community,
+      #expectedVersion: expectedVersion,
+      #idempotencyKey: idempotencyKey,
+    }),
+    returnValue: _i18.Future<_i6.RosterMutationResult>.value(
+      _FakeRosterMutationResult_7(
+        this,
+        Invocation.method(#resignModerator, [], {
+          #community: community,
+          #expectedVersion: expectedVersion,
+          #idempotencyKey: idempotencyKey,
+        }),
+      ),
+    ),
+  ) as _i18.Future<_i6.RosterMutationResult>);
+
+  @override
+  _i18.Future<List<_i6.InvitationView>> listInvitations({
+    required String? community,
+  }) => (super.noSuchMethod(
+    Invocation.method(#listInvitations, [], {#community: community}),
+    returnValue: _i18.Future<List<_i6.InvitationView>>.value(
+      <_i6.InvitationView>[],
+    ),
+  ) as _i18.Future<List<_i6.InvitationView>>);
+
+  @override
+  _i18.Future<_i6.CommunityBansPage> listBans({
+    required String? community,
+    int? limit,
+    String? cursor,
+  }) => (super.noSuchMethod(
+    Invocation.method(#listBans, [], {
+      #community: community,
+      #limit: limit,
+      #cursor: cursor,
+    }),
+    returnValue: _i18.Future<_i6.CommunityBansPage>.value(
+      _FakeCommunityBansPage_9(
+        this,
+        Invocation.method(#listBans, [], {
+          #community: community,
+          #limit: limit,
+          #cursor: cursor,
+        }),
+      ),
+    ),
+  ) as _i18.Future<_i6.CommunityBansPage>);
+
+  @override
+  _i18.Future<_i6.CommunityReportsPage> listReports({
+    required String? community,
+    int? limit,
+    String? cursor,
+  }) => (super.noSuchMethod(
+    Invocation.method(#listReports, [], {
+      #community: community,
+      #limit: limit,
+      #cursor: cursor,
+    }),
+    returnValue: _i18.Future<_i6.CommunityReportsPage>.value(
+      _FakeCommunityReportsPage_10(
+        this,
+        Invocation.method(#listReports, [], {
+          #community: community,
+          #limit: limit,
+          #cursor: cursor,
+        }),
+      ),
+    ),
+  ) as _i18.Future<_i6.CommunityReportsPage>);
+
+  @override
+  _i18.Future<int> dismissReports({
+    required String? community,
+    required String? subject,
+    required String? idempotencyKey,
+  }) => (super.noSuchMethod(
+    Invocation.method(#dismissReports, [], {
+      #community: community,
+      #subject: subject,
+      #idempotencyKey: idempotencyKey,
+    }),
+    returnValue: _i18.Future<int>.value(0),
+  ) as _i18.Future<int>);
+
+  @override
+  _i18.Future<_i6.CommunityMutationResult> retractCommunityContentLabel({
+    required String? subject,
+    required int? expectedVersion,
+    required String? idempotencyKey,
+  }) => (super.noSuchMethod(
+    Invocation.method(#retractCommunityContentLabel, [], {
+      #subject: subject,
+      #expectedVersion: expectedVersion,
+      #idempotencyKey: idempotencyKey,
+    }),
+    returnValue: _i18.Future<_i6.CommunityMutationResult>.value(
+      _FakeCommunityMutationResult_6(
+        this,
+        Invocation.method(#retractCommunityContentLabel, [], {
+          #subject: subject,
+          #expectedVersion: expectedVersion,
+          #idempotencyKey: idempotencyKey,
+        }),
+      ),
+    ),
+  ) as _i18.Future<_i6.CommunityMutationResult>);
+
+  @override
+  _i18.Future<_i6.CommunityMutationResult> labelCommunityContent({
+    required String? subject,
+    required String? cid,
+    required int? expectedVersion,
+    required String? idempotencyKey,
+  }) => (super.noSuchMethod(
+    Invocation.method(#labelCommunityContent, [], {
+      #subject: subject,
+      #cid: cid,
+      #expectedVersion: expectedVersion,
+      #idempotencyKey: idempotencyKey,
+    }),
+    returnValue: _i18.Future<_i6.CommunityMutationResult>.value(
+      _FakeCommunityMutationResult_6(
+        this,
+        Invocation.method(#labelCommunityContent, [], {
+          #subject: subject,
+          #cid: cid,
+          #expectedVersion: expectedVersion,
+          #idempotencyKey: idempotencyKey,
+        }),
+      ),
+    ),
+  ) as _i18.Future<_i6.CommunityMutationResult>);
+
+  @override
+  _i18.Future<_i6.CommunityAppealDenial> denyCommunityAppeal({
+    required String? appealId,
+    required String? idempotencyKey,
+  }) => (super.noSuchMethod(
+    Invocation.method(#denyCommunityAppeal, [], {
+      #appealId: appealId,
+      #idempotencyKey: idempotencyKey,
+    }),
+    returnValue: _i18.Future<_i6.CommunityAppealDenial>.value(
+      _FakeCommunityAppealDenial_11(
+        this,
+        Invocation.method(#denyCommunityAppeal, [], {
+          #appealId: appealId,
+          #idempotencyKey: idempotencyKey,
+        }),
+      ),
+    ),
+  ) as _i18.Future<_i6.CommunityAppealDenial>);
+
+  @override
+  _i18.Future<_i6.CommunityMutationResult> unbanAccount({
+    required String? community,
+    required String? subject,
+    required int? expectedVersion,
+    required String? idempotencyKey,
+  }) => (super.noSuchMethod(
+    Invocation.method(#unbanAccount, [], {
+      #community: community,
+      #subject: subject,
+      #expectedVersion: expectedVersion,
+      #idempotencyKey: idempotencyKey,
+    }),
+    returnValue: _i18.Future<_i6.CommunityMutationResult>.value(
+      _FakeCommunityMutationResult_6(
+        this,
+        Invocation.method(#unbanAccount, [], {
+          #community: community,
+          #subject: subject,
+          #expectedVersion: expectedVersion,
+          #idempotencyKey: idempotencyKey,
+        }),
+      ),
+    ),
+  ) as _i18.Future<_i6.CommunityMutationResult>);
+
+  @override
+  _i18.Future<_i6.CommunityMutationResult> restorePost({
+    required String? subjectUri,
+    required int? expectedVersion,
+    required String? idempotencyKey,
+  }) => (super.noSuchMethod(
+    Invocation.method(#restorePost, [], {
+      #subjectUri: subjectUri,
+      #expectedVersion: expectedVersion,
+      #idempotencyKey: idempotencyKey,
+    }),
+    returnValue: _i18.Future<_i6.CommunityMutationResult>.value(
+      _FakeCommunityMutationResult_6(
+        this,
+        Invocation.method(#restorePost, [], {
+          #subjectUri: subjectUri,
+          #expectedVersion: expectedVersion,
+          #idempotencyKey: idempotencyKey,
+        }),
+      ),
+    ),
+  ) as _i18.Future<_i6.CommunityMutationResult>);
+
+  @override
+  _i18.Future<_i6.CommunityMutationResult> removeComment({
+    required String? subjectUri,
+    required _i6.CommunityRemovalCode? code,
+    String? reason,
+    required int? expectedVersion,
+    required String? idempotencyKey,
+  }) => (super.noSuchMethod(
+    Invocation.method(#removeComment, [], {
+      #subjectUri: subjectUri,
+      #code: code,
+      #reason: reason,
+      #expectedVersion: expectedVersion,
+      #idempotencyKey: idempotencyKey,
+    }),
+    returnValue: _i18.Future<_i6.CommunityMutationResult>.value(
+      _FakeCommunityMutationResult_6(
+        this,
+        Invocation.method(#removeComment, [], {
+          #subjectUri: subjectUri,
+          #code: code,
+          #reason: reason,
+          #expectedVersion: expectedVersion,
+          #idempotencyKey: idempotencyKey,
+        }),
+      ),
+    ),
+  ) as _i18.Future<_i6.CommunityMutationResult>);
+
+  @override
+  _i18.Future<_i6.CommunityMutationResult> restoreComment({
+    required String? subjectUri,
+    required int? expectedVersion,
+    required String? idempotencyKey,
+  }) => (super.noSuchMethod(
+    Invocation.method(#restoreComment, [], {
+      #subjectUri: subjectUri,
+      #expectedVersion: expectedVersion,
+      #idempotencyKey: idempotencyKey,
+    }),
+    returnValue: _i18.Future<_i6.CommunityMutationResult>.value(
+      _FakeCommunityMutationResult_6(
+        this,
+        Invocation.method(#restoreComment, [], {
+          #subjectUri: subjectUri,
+          #expectedVersion: expectedVersion,
+          #idempotencyKey: idempotencyKey,
+        }),
+      ),
+    ),
+  ) as _i18.Future<_i6.CommunityMutationResult>);
+
+  @override
+  _i18.Future<List<_i22.ActorRoleView>> getActorRoles(String? actor) =>
+      (super.noSuchMethod(
+        Invocation.method(#getActorRoles, [actor]),
+        returnValue: _i18.Future<List<_i22.ActorRoleView>>.value(
+          <_i22.ActorRoleView>[],
+        ),
+      ) as _i18.Future<List<_i22.ActorRoleView>>);
+
+  @override
+  _i18.Future<_i5.ModerationMutationResult> removeContent({
     required _i5.StrongRef? subject,
     required String? expectedVersion,
     required String? idempotencyKey,
@@ -543,8 +1080,8 @@ class MockCovesApiService extends _i1.Mock implements _i14.CovesApiService {
       #reason: reason,
       #privateNote: privateNote,
     }),
-    returnValue: _i17.Future<_i5.ModerationMutationResult>.value(
-      _FakeModerationMutationResult_5(
+    returnValue: _i18.Future<_i5.ModerationMutationResult>.value(
+      _FakeModerationMutationResult_12(
         this,
         Invocation.method(#removeContent, [], {
           #subject: subject,
@@ -555,10 +1092,10 @@ class MockCovesApiService extends _i1.Mock implements _i14.CovesApiService {
         }),
       ),
     ),
-  ) as _i17.Future<_i5.ModerationMutationResult>);
+  ) as _i18.Future<_i5.ModerationMutationResult>);
 
   @override
-  _i17.Future<_i5.ModerationMutationResult> labelContent({
+  _i18.Future<_i5.ModerationMutationResult> labelContent({
     required _i5.StrongRef? subject,
     required String? expectedVersion,
     required String? idempotencyKey,
@@ -572,8 +1109,8 @@ class MockCovesApiService extends _i1.Mock implements _i14.CovesApiService {
       #reason: reason,
       #privateNote: privateNote,
     }),
-    returnValue: _i17.Future<_i5.ModerationMutationResult>.value(
-      _FakeModerationMutationResult_5(
+    returnValue: _i18.Future<_i5.ModerationMutationResult>.value(
+      _FakeModerationMutationResult_12(
         this,
         Invocation.method(#labelContent, [], {
           #subject: subject,
@@ -584,10 +1121,10 @@ class MockCovesApiService extends _i1.Mock implements _i14.CovesApiService {
         }),
       ),
     ),
-  ) as _i17.Future<_i5.ModerationMutationResult>);
+  ) as _i18.Future<_i5.ModerationMutationResult>);
 
   @override
-  _i17.Future<_i5.ModerationMutationResult> restoreContent({
+  _i18.Future<_i5.ModerationMutationResult> restoreContent({
     required String? actionId,
     required String? expectedVersion,
     required String? idempotencyKey,
@@ -603,8 +1140,8 @@ class MockCovesApiService extends _i1.Mock implements _i14.CovesApiService {
       #reviewedSubject: reviewedSubject,
       #privateNote: privateNote,
     }),
-    returnValue: _i17.Future<_i5.ModerationMutationResult>.value(
-      _FakeModerationMutationResult_5(
+    returnValue: _i18.Future<_i5.ModerationMutationResult>.value(
+      _FakeModerationMutationResult_12(
         this,
         Invocation.method(#restoreContent, [], {
           #actionId: actionId,
@@ -616,10 +1153,10 @@ class MockCovesApiService extends _i1.Mock implements _i14.CovesApiService {
         }),
       ),
     ),
-  ) as _i17.Future<_i5.ModerationMutationResult>);
+  ) as _i18.Future<_i5.ModerationMutationResult>);
 
   @override
-  _i17.Future<_i5.ModerationMutationResult> retractContentLabel({
+  _i18.Future<_i5.ModerationMutationResult> retractContentLabel({
     required String? actionId,
     required String? expectedVersion,
     required String? idempotencyKey,
@@ -635,8 +1172,8 @@ class MockCovesApiService extends _i1.Mock implements _i14.CovesApiService {
       #reviewedSubject: reviewedSubject,
       #privateNote: privateNote,
     }),
-    returnValue: _i17.Future<_i5.ModerationMutationResult>.value(
-      _FakeModerationMutationResult_5(
+    returnValue: _i18.Future<_i5.ModerationMutationResult>.value(
+      _FakeModerationMutationResult_12(
         this,
         Invocation.method(#retractContentLabel, [], {
           #actionId: actionId,
@@ -648,10 +1185,10 @@ class MockCovesApiService extends _i1.Mock implements _i14.CovesApiService {
         }),
       ),
     ),
-  ) as _i17.Future<_i5.ModerationMutationResult>);
+  ) as _i18.Future<_i5.ModerationMutationResult>);
 
   @override
-  _i17.Future<void> createLabelAppeal({
+  _i18.Future<void> createLabelAppeal({
     required _i5.StrongRef? subject,
     String? reason,
   }) => (super.noSuchMethod(
@@ -659,69 +1196,89 @@ class MockCovesApiService extends _i1.Mock implements _i14.CovesApiService {
       #subject: subject,
       #reason: reason,
     }),
-    returnValue: _i17.Future<void>.value(),
-    returnValueForMissingStub: _i17.Future<void>.value(),
-  ) as _i17.Future<void>);
+    returnValue: _i18.Future<void>.value(),
+    returnValueForMissingStub: _i18.Future<void>.value(),
+  ) as _i18.Future<void>);
 
   @override
-  _i17.Future<int> getUnreadCount() => (super.noSuchMethod(
+  _i18.Future<_i6.CommunityLabelAppealResult> appealCommunityContentLabel({
+    required _i5.StrongRef? subject,
+    String? reason,
+  }) => (super.noSuchMethod(
+    Invocation.method(#appealCommunityContentLabel, [], {
+      #subject: subject,
+      #reason: reason,
+    }),
+    returnValue: _i18.Future<_i6.CommunityLabelAppealResult>.value(
+      _FakeCommunityLabelAppealResult_13(
+        this,
+        Invocation.method(#appealCommunityContentLabel, [], {
+          #subject: subject,
+          #reason: reason,
+        }),
+      ),
+    ),
+  ) as _i18.Future<_i6.CommunityLabelAppealResult>);
+
+  @override
+  _i18.Future<int> getUnreadCount() => (super.noSuchMethod(
     Invocation.method(#getUnreadCount, []),
-    returnValue: _i17.Future<int>.value(0),
-  ) as _i17.Future<int>);
+    returnValue: _i18.Future<int>.value(0),
+  ) as _i18.Future<int>);
 
   @override
-  _i17.Future<_i6.NotificationPage> listNotifications({String? cursor}) =>
+  _i18.Future<_i7.NotificationPage> listNotifications({String? cursor}) =>
       (super.noSuchMethod(
         Invocation.method(#listNotifications, [], {#cursor: cursor}),
-        returnValue: _i17.Future<_i6.NotificationPage>.value(
-          _FakeNotificationPage_6(
+        returnValue: _i18.Future<_i7.NotificationPage>.value(
+          _FakeNotificationPage_14(
             this,
             Invocation.method(#listNotifications, [], {#cursor: cursor}),
           ),
         ),
-      ) as _i17.Future<_i6.NotificationPage>);
+      ) as _i18.Future<_i7.NotificationPage>);
 
   @override
-  _i17.Future<void> updateNotificationsSeen({required String? seenAt}) =>
+  _i18.Future<void> updateNotificationsSeen({required String? seenAt}) =>
       (super.noSuchMethod(
         Invocation.method(#updateNotificationsSeen, [], {#seenAt: seenAt}),
-        returnValue: _i17.Future<void>.value(),
-        returnValueForMissingStub: _i17.Future<void>.value(),
-      ) as _i17.Future<void>);
+        returnValue: _i18.Future<void>.value(),
+        returnValueForMissingStub: _i18.Future<void>.value(),
+      ) as _i18.Future<void>);
 
   @override
-  _i17.Future<List<String>> describeFeedGeneratorUris() => (super.noSuchMethod(
+  _i18.Future<List<String>> describeFeedGeneratorUris() => (super.noSuchMethod(
     Invocation.method(#describeFeedGeneratorUris, []),
-    returnValue: _i17.Future<List<String>>.value(<String>[]),
-  ) as _i17.Future<List<String>>);
+    returnValue: _i18.Future<List<String>>.value(<String>[]),
+  ) as _i18.Future<List<String>>);
 
   @override
-  _i17.Future<void> sendInteractions({
+  _i18.Future<void> sendInteractions({
     required String? feed,
-    required List<_i21.SeenInteraction>? interactions,
+    required List<_i23.SeenInteraction>? interactions,
   }) => (super.noSuchMethod(
     Invocation.method(#sendInteractions, [], {
       #feed: feed,
       #interactions: interactions,
     }),
-    returnValue: _i17.Future<void>.value(),
-    returnValueForMissingStub: _i17.Future<void>.value(),
-  ) as _i17.Future<void>);
+    returnValue: _i18.Future<void>.value(),
+    returnValueForMissingStub: _i18.Future<void>.value(),
+  ) as _i18.Future<void>);
 
   @override
-  _i17.Future<_i7.NotificationPreferences> getNotificationPreferences() =>
+  _i18.Future<_i8.NotificationPreferences> getNotificationPreferences() =>
       (super.noSuchMethod(
         Invocation.method(#getNotificationPreferences, []),
-        returnValue: _i17.Future<_i7.NotificationPreferences>.value(
-          _FakeNotificationPreferences_7(
+        returnValue: _i18.Future<_i8.NotificationPreferences>.value(
+          _FakeNotificationPreferences_15(
             this,
             Invocation.method(#getNotificationPreferences, []),
           ),
         ),
-      ) as _i17.Future<_i7.NotificationPreferences>);
+      ) as _i18.Future<_i8.NotificationPreferences>);
 
   @override
-  _i17.Future<_i7.NotificationPreferences> putNotificationPreferences({
+  _i18.Future<_i8.NotificationPreferences> putNotificationPreferences({
     bool? postReply,
     bool? commentReply,
     bool? mention,
@@ -733,8 +1290,8 @@ class MockCovesApiService extends _i1.Mock implements _i14.CovesApiService {
       #mention: mention,
       #upvote: upvote,
     }),
-    returnValue: _i17.Future<_i7.NotificationPreferences>.value(
-      _FakeNotificationPreferences_7(
+    returnValue: _i18.Future<_i8.NotificationPreferences>.value(
+      _FakeNotificationPreferences_15(
         this,
         Invocation.method(#putNotificationPreferences, [], {
           #postReply: postReply,
@@ -744,18 +1301,18 @@ class MockCovesApiService extends _i1.Mock implements _i14.CovesApiService {
         }),
       ),
     ),
-  ) as _i17.Future<_i7.NotificationPreferences>);
+  ) as _i18.Future<_i8.NotificationPreferences>);
 
   @override
-  _i17.Future<_i8.ViewerAuthority> getViewerAuthority() => (super.noSuchMethod(
+  _i18.Future<_i9.ViewerAuthority> getViewerAuthority() => (super.noSuchMethod(
     Invocation.method(#getViewerAuthority, []),
-    returnValue: _i17.Future<_i8.ViewerAuthority>.value(
-      _FakeViewerAuthority_8(this, Invocation.method(#getViewerAuthority, [])),
+    returnValue: _i18.Future<_i9.ViewerAuthority>.value(
+      _FakeViewerAuthority_16(this, Invocation.method(#getViewerAuthority, [])),
     ),
-  ) as _i17.Future<_i8.ViewerAuthority>);
+  ) as _i18.Future<_i9.ViewerAuthority>);
 
   @override
-  _i17.Future<_i9.CommunitiesResponse> listCommunities({
+  _i18.Future<_i10.CommunitiesResponse> listCommunities({
     int? limit = 50,
     String? cursor,
     String? sort = 'popular',
@@ -767,8 +1324,8 @@ class MockCovesApiService extends _i1.Mock implements _i14.CovesApiService {
       #sort: sort,
       #subscribed: subscribed,
     }),
-    returnValue: _i17.Future<_i9.CommunitiesResponse>.value(
-      _FakeCommunitiesResponse_9(
+    returnValue: _i18.Future<_i10.CommunitiesResponse>.value(
+      _FakeCommunitiesResponse_17(
         this,
         Invocation.method(#listCommunities, [], {
           #limit: limit,
@@ -778,16 +1335,16 @@ class MockCovesApiService extends _i1.Mock implements _i14.CovesApiService {
         }),
       ),
     ),
-  ) as _i17.Future<_i9.CommunitiesResponse>);
+  ) as _i18.Future<_i10.CommunitiesResponse>);
 
   @override
-  _i17.Future<_i9.CommunitiesResponse> searchCommunities({
+  _i18.Future<_i10.CommunitiesResponse> searchCommunities({
     required String? query,
     int? limit = 50,
   }) => (super.noSuchMethod(
     Invocation.method(#searchCommunities, [], {#query: query, #limit: limit}),
-    returnValue: _i17.Future<_i9.CommunitiesResponse>.value(
-      _FakeCommunitiesResponse_9(
+    returnValue: _i18.Future<_i10.CommunitiesResponse>.value(
+      _FakeCommunitiesResponse_17(
         this,
         Invocation.method(#searchCommunities, [], {
           #query: query,
@@ -795,41 +1352,54 @@ class MockCovesApiService extends _i1.Mock implements _i14.CovesApiService {
         }),
       ),
     ),
-  ) as _i17.Future<_i9.CommunitiesResponse>);
+  ) as _i18.Future<_i10.CommunitiesResponse>);
 
   @override
-  _i17.Future<_i9.CommunityView> getCommunity({required String? community}) =>
+  _i18.Future<_i10.CommunityView> getCommunity({required String? community}) =>
       (super.noSuchMethod(
         Invocation.method(#getCommunity, [], {#community: community}),
-        returnValue: _i17.Future<_i9.CommunityView>.value(
-          _FakeCommunityView_10(
+        returnValue: _i18.Future<_i10.CommunityView>.value(
+          _FakeCommunityView_18(
             this,
             Invocation.method(#getCommunity, [], {#community: community}),
           ),
         ),
-      ) as _i17.Future<_i9.CommunityView>);
+      ) as _i18.Future<_i10.CommunityView>);
 
   @override
-  _i17.Future<String> resolveHandle({required String? handle}) =>
+  _i18.Future<_i10.CommunityRoster> getModerators({
+    required String? community,
+  }) => (super.noSuchMethod(
+    Invocation.method(#getModerators, [], {#community: community}),
+    returnValue: _i18.Future<_i10.CommunityRoster>.value(
+      _FakeCommunityRoster_19(
+        this,
+        Invocation.method(#getModerators, [], {#community: community}),
+      ),
+    ),
+  ) as _i18.Future<_i10.CommunityRoster>);
+
+  @override
+  _i18.Future<String> resolveHandle({required String? handle}) =>
       (super.noSuchMethod(
         Invocation.method(#resolveHandle, [], {#handle: handle}),
-        returnValue: _i17.Future<String>.value(
-          _i20.dummyValue<String>(
+        returnValue: _i18.Future<String>.value(
+          _i21.dummyValue<String>(
             this,
             Invocation.method(#resolveHandle, [], {#handle: handle}),
           ),
         ),
-      ) as _i17.Future<String>);
+      ) as _i18.Future<String>);
 
   @override
-  _i17.Future<_i9.CreatePostResponse> createPost({
+  _i18.Future<_i10.CreatePostResponse> createPost({
     required String? community,
     String? title,
     String? content,
     List<_i2.RichTextFacet>? facets,
-    _i22.PostEmbedInput? embed,
+    _i24.PostEmbedInput? embed,
     List<String>? langs,
-    _i9.SelfLabels? labels,
+    _i10.SelfLabels? labels,
   }) => (super.noSuchMethod(
     Invocation.method(#createPost, [], {
       #community: community,
@@ -840,8 +1410,8 @@ class MockCovesApiService extends _i1.Mock implements _i14.CovesApiService {
       #langs: langs,
       #labels: labels,
     }),
-    returnValue: _i17.Future<_i9.CreatePostResponse>.value(
-      _FakeCreatePostResponse_11(
+    returnValue: _i18.Future<_i10.CreatePostResponse>.value(
+      _FakeCreatePostResponse_20(
         this,
         Invocation.method(#createPost, [], {
           #community: community,
@@ -854,22 +1424,22 @@ class MockCovesApiService extends _i1.Mock implements _i14.CovesApiService {
         }),
       ),
     ),
-  ) as _i17.Future<_i9.CreatePostResponse>);
+  ) as _i18.Future<_i10.CreatePostResponse>);
 
   @override
-  _i17.Future<_i10.UploadImageResponse> uploadImage(
-    _i23.Uint8List? bytes,
+  _i18.Future<_i11.UploadImageResponse> uploadImage(
+    _i25.Uint8List? bytes,
     String? contentType, {
-    _i24.CancelToken? cancelToken,
-    _i24.ProgressCallback? onSendProgress,
+    _i26.CancelToken? cancelToken,
+    _i26.ProgressCallback? onSendProgress,
   }) => (super.noSuchMethod(
     Invocation.method(
       #uploadImage,
       [bytes, contentType],
       {#cancelToken: cancelToken, #onSendProgress: onSendProgress},
     ),
-    returnValue: _i17.Future<_i10.UploadImageResponse>.value(
-      _FakeUploadImageResponse_12(
+    returnValue: _i18.Future<_i11.UploadImageResponse>.value(
+      _FakeUploadImageResponse_21(
         this,
         Invocation.method(
           #uploadImage,
@@ -878,17 +1448,17 @@ class MockCovesApiService extends _i1.Mock implements _i14.CovesApiService {
         ),
       ),
     ),
-  ) as _i17.Future<_i10.UploadImageResponse>);
+  ) as _i18.Future<_i11.UploadImageResponse>);
 
   @override
-  _i17.Future<void> deletePost({required String? uri}) => (super.noSuchMethod(
+  _i18.Future<void> deletePost({required String? uri}) => (super.noSuchMethod(
     Invocation.method(#deletePost, [], {#uri: uri}),
-    returnValue: _i17.Future<void>.value(),
-    returnValueForMissingStub: _i17.Future<void>.value(),
-  ) as _i17.Future<void>);
+    returnValue: _i18.Future<void>.value(),
+    returnValueForMissingStub: _i18.Future<void>.value(),
+  ) as _i18.Future<void>);
 
   @override
-  _i17.Future<_i9.CreateCommunityResponse> createCommunity({
+  _i18.Future<_i10.CreateCommunityResponse> createCommunity({
     required String? name,
     required String? displayName,
     required String? description,
@@ -900,8 +1470,8 @@ class MockCovesApiService extends _i1.Mock implements _i14.CovesApiService {
       #description: description,
       #visibility: visibility,
     }),
-    returnValue: _i17.Future<_i9.CreateCommunityResponse>.value(
-      _FakeCreateCommunityResponse_13(
+    returnValue: _i18.Future<_i10.CreateCommunityResponse>.value(
+      _FakeCreateCommunityResponse_22(
         this,
         Invocation.method(#createCommunity, [], {
           #name: name,
@@ -911,97 +1481,97 @@ class MockCovesApiService extends _i1.Mock implements _i14.CovesApiService {
         }),
       ),
     ),
-  ) as _i17.Future<_i9.CreateCommunityResponse>);
+  ) as _i18.Future<_i10.CreateCommunityResponse>);
 
   @override
-  _i17.Future<_i9.CommunityCreationAllowance> getCreationAllowance() =>
+  _i18.Future<_i10.CommunityCreationAllowance> getCreationAllowance() =>
       (super.noSuchMethod(
         Invocation.method(#getCreationAllowance, []),
-        returnValue: _i17.Future<_i9.CommunityCreationAllowance>.value(
-          _FakeCommunityCreationAllowance_14(
+        returnValue: _i18.Future<_i10.CommunityCreationAllowance>.value(
+          _FakeCommunityCreationAllowance_23(
             this,
             Invocation.method(#getCreationAllowance, []),
           ),
         ),
-      ) as _i17.Future<_i9.CommunityCreationAllowance>);
+      ) as _i18.Future<_i10.CommunityCreationAllowance>);
 
   @override
-  _i17.Future<_i11.UserProfile> getProfile({required String? actor}) =>
+  _i18.Future<_i12.UserProfile> getProfile({required String? actor}) =>
       (super.noSuchMethod(
         Invocation.method(#getProfile, [], {#actor: actor}),
-        returnValue: _i17.Future<_i11.UserProfile>.value(
-          _FakeUserProfile_15(
+        returnValue: _i18.Future<_i12.UserProfile>.value(
+          _FakeUserProfile_24(
             this,
             Invocation.method(#getProfile, [], {#actor: actor}),
           ),
         ),
-      ) as _i17.Future<_i11.UserProfile>);
+      ) as _i18.Future<_i12.UserProfile>);
 
   @override
-  _i17.Future<_i12.BlueskyProfileImport> getBlueskyProfileImport() =>
+  _i18.Future<_i13.BlueskyProfileImport> getBlueskyProfileImport() =>
       (super.noSuchMethod(
         Invocation.method(#getBlueskyProfileImport, []),
-        returnValue: _i17.Future<_i12.BlueskyProfileImport>.value(
-          _FakeBlueskyProfileImport_16(
+        returnValue: _i18.Future<_i13.BlueskyProfileImport>.value(
+          _FakeBlueskyProfileImport_25(
             this,
             Invocation.method(#getBlueskyProfileImport, []),
           ),
         ),
-      ) as _i17.Future<_i12.BlueskyProfileImport>);
+      ) as _i18.Future<_i13.BlueskyProfileImport>);
 
   @override
-  _i17.Future<List<_i12.BlueskyProfileField>> importBlueskyProfile(
-    List<_i12.BlueskyProfileField>? fields,
+  _i18.Future<List<_i13.BlueskyProfileField>> importBlueskyProfile(
+    List<_i13.BlueskyProfileField>? fields,
   ) => (super.noSuchMethod(
     Invocation.method(#importBlueskyProfile, [fields]),
-    returnValue: _i17.Future<List<_i12.BlueskyProfileField>>.value(
-      <_i12.BlueskyProfileField>[],
+    returnValue: _i18.Future<List<_i13.BlueskyProfileField>>.value(
+      <_i13.BlueskyProfileField>[],
     ),
-  ) as _i17.Future<List<_i12.BlueskyProfileField>>);
+  ) as _i18.Future<List<_i13.BlueskyProfileField>>);
 
   @override
-  _i17.Future<void> dismissBlueskyProfileImport() => (super.noSuchMethod(
+  _i18.Future<void> dismissBlueskyProfileImport() => (super.noSuchMethod(
     Invocation.method(#dismissBlueskyProfileImport, []),
-    returnValue: _i17.Future<void>.value(),
-    returnValueForMissingStub: _i17.Future<void>.value(),
-  ) as _i17.Future<void>);
+    returnValue: _i18.Future<void>.value(),
+    returnValueForMissingStub: _i18.Future<void>.value(),
+  ) as _i18.Future<void>);
 
   @override
-  _i17.Future<bool> getFirstSignIn() => (super.noSuchMethod(
+  _i18.Future<bool> getFirstSignIn() => (super.noSuchMethod(
     Invocation.method(#getFirstSignIn, []),
-    returnValue: _i17.Future<bool>.value(false),
-  ) as _i17.Future<bool>);
+    returnValue: _i18.Future<bool>.value(false),
+  ) as _i18.Future<bool>);
 
   @override
-  _i17.Future<void> dismissFirstSignIn() => (super.noSuchMethod(
+  _i18.Future<void> dismissFirstSignIn() => (super.noSuchMethod(
     Invocation.method(#dismissFirstSignIn, []),
-    returnValue: _i17.Future<void>.value(),
-    returnValueForMissingStub: _i17.Future<void>.value(),
-  ) as _i17.Future<void>);
+    returnValue: _i18.Future<void>.value(),
+    returnValueForMissingStub: _i18.Future<void>.value(),
+  ) as _i18.Future<void>);
 
   @override
-  _i17.Future<void> requestEmailVerification() => (super.noSuchMethod(
+  _i18.Future<void> requestEmailVerification() => (super.noSuchMethod(
     Invocation.method(#requestEmailVerification, []),
-    returnValue: _i17.Future<void>.value(),
-    returnValueForMissingStub: _i17.Future<void>.value(),
-  ) as _i17.Future<void>);
+    returnValue: _i18.Future<void>.value(),
+    returnValueForMissingStub: _i18.Future<void>.value(),
+  ) as _i18.Future<void>);
 
   @override
-  _i17.Future<void> confirmEmailVerification(String? code) =>
+  _i18.Future<void> confirmEmailVerification(String? code) =>
       (super.noSuchMethod(
         Invocation.method(#confirmEmailVerification, [code]),
-        returnValue: _i17.Future<void>.value(),
-        returnValueForMissingStub: _i17.Future<void>.value(),
-      ) as _i17.Future<void>);
+        returnValue: _i18.Future<void>.value(),
+        returnValueForMissingStub: _i18.Future<void>.value(),
+      ) as _i18.Future<void>);
 
   @override
-  _i17.Future<List<String>?> getVerifiedMethods() => (super.noSuchMethod(
+  _i18.Future<List<String>?> getVerifiedMethods() => (super.noSuchMethod(
     Invocation.method(#getVerifiedMethods, []),
-    returnValue: _i17.Future<List<String>?>.value(),
-  ) as _i17.Future<List<String>?>);
+    returnValue: _i18.Future<List<String>?>.value(),
+  ) as _i18.Future<List<String>?>);
 
   @override
-  _i17.Future<_i2.TimelineResponse> getAuthorPosts({
+  _i18.Future<_i2.TimelineResponse> getAuthorPosts({
     required String? actor,
     String? filter,
     String? community,
@@ -1015,7 +1585,7 @@ class MockCovesApiService extends _i1.Mock implements _i14.CovesApiService {
       #limit: limit,
       #cursor: cursor,
     }),
-    returnValue: _i17.Future<_i2.TimelineResponse>.value(
+    returnValue: _i18.Future<_i2.TimelineResponse>.value(
       _FakeTimelineResponse_0(
         this,
         Invocation.method(#getAuthorPosts, [], {
@@ -1027,12 +1597,12 @@ class MockCovesApiService extends _i1.Mock implements _i14.CovesApiService {
         }),
       ),
     ),
-  ) as _i17.Future<_i2.TimelineResponse>);
+  ) as _i18.Future<_i2.TimelineResponse>);
 
   @override
-  _i17.Future<_i13.LikesResponse> getActorLikes({
+  _i18.Future<_i14.LikesResponse> getActorLikes({
     required String? actor,
-    _i13.LikesFilter? filter = _i13.LikesFilter.all,
+    _i14.LikesFilter? filter = _i14.LikesFilter.all,
     int? limit = 15,
     String? cursor,
   }) => (super.noSuchMethod(
@@ -1042,8 +1612,8 @@ class MockCovesApiService extends _i1.Mock implements _i14.CovesApiService {
       #limit: limit,
       #cursor: cursor,
     }),
-    returnValue: _i17.Future<_i13.LikesResponse>.value(
-      _FakeLikesResponse_17(
+    returnValue: _i18.Future<_i14.LikesResponse>.value(
+      _FakeLikesResponse_26(
         this,
         Invocation.method(#getActorLikes, [], {
           #actor: actor,
@@ -1053,10 +1623,10 @@ class MockCovesApiService extends _i1.Mock implements _i14.CovesApiService {
         }),
       ),
     ),
-  ) as _i17.Future<_i13.LikesResponse>);
+  ) as _i18.Future<_i14.LikesResponse>);
 
   @override
-  _i17.Future<_i3.ActorCommentsResponse> getActorComments({
+  _i18.Future<_i3.ActorCommentsResponse> getActorComments({
     required String? actor,
     String? community,
     int? limit = 50,
@@ -1068,8 +1638,8 @@ class MockCovesApiService extends _i1.Mock implements _i14.CovesApiService {
       #limit: limit,
       #cursor: cursor,
     }),
-    returnValue: _i17.Future<_i3.ActorCommentsResponse>.value(
-      _FakeActorCommentsResponse_18(
+    returnValue: _i18.Future<_i3.ActorCommentsResponse>.value(
+      _FakeActorCommentsResponse_27(
         this,
         Invocation.method(#getActorComments, [], {
           #actor: actor,
@@ -1079,76 +1649,76 @@ class MockCovesApiService extends _i1.Mock implements _i14.CovesApiService {
         }),
       ),
     ),
-  ) as _i17.Future<_i3.ActorCommentsResponse>);
+  ) as _i18.Future<_i3.ActorCommentsResponse>);
 
   @override
-  _i17.Future<String> subscribeToCommunity({required String? community}) =>
+  _i18.Future<String> subscribeToCommunity({required String? community}) =>
       (super.noSuchMethod(
         Invocation.method(#subscribeToCommunity, [], {#community: community}),
-        returnValue: _i17.Future<String>.value(
-          _i20.dummyValue<String>(
+        returnValue: _i18.Future<String>.value(
+          _i21.dummyValue<String>(
             this,
             Invocation.method(#subscribeToCommunity, [], {
               #community: community,
             }),
           ),
         ),
-      ) as _i17.Future<String>);
+      ) as _i18.Future<String>);
 
   @override
-  _i17.Future<void> unsubscribeFromCommunity({required String? community}) =>
+  _i18.Future<void> unsubscribeFromCommunity({required String? community}) =>
       (super.noSuchMethod(
         Invocation.method(#unsubscribeFromCommunity, [], {
           #community: community,
         }),
-        returnValue: _i17.Future<void>.value(),
-        returnValueForMissingStub: _i17.Future<void>.value(),
-      ) as _i17.Future<void>);
+        returnValue: _i18.Future<void>.value(),
+        returnValueForMissingStub: _i18.Future<void>.value(),
+      ) as _i18.Future<void>);
 
   @override
-  _i17.Future<String> blockUser({required String? actor}) =>
+  _i18.Future<String> blockUser({required String? actor}) =>
       (super.noSuchMethod(
         Invocation.method(#blockUser, [], {#actor: actor}),
-        returnValue: _i17.Future<String>.value(
-          _i20.dummyValue<String>(
+        returnValue: _i18.Future<String>.value(
+          _i21.dummyValue<String>(
             this,
             Invocation.method(#blockUser, [], {#actor: actor}),
           ),
         ),
-      ) as _i17.Future<String>);
+      ) as _i18.Future<String>);
 
   @override
-  _i17.Future<void> unblockUser({required String? actor}) =>
+  _i18.Future<void> unblockUser({required String? actor}) =>
       (super.noSuchMethod(
         Invocation.method(#unblockUser, [], {#actor: actor}),
-        returnValue: _i17.Future<void>.value(),
-        returnValueForMissingStub: _i17.Future<void>.value(),
-      ) as _i17.Future<void>);
+        returnValue: _i18.Future<void>.value(),
+        returnValueForMissingStub: _i18.Future<void>.value(),
+      ) as _i18.Future<void>);
 
   @override
-  _i17.Future<String> blockCommunity({required String? community}) =>
+  _i18.Future<String> blockCommunity({required String? community}) =>
       (super.noSuchMethod(
         Invocation.method(#blockCommunity, [], {#community: community}),
-        returnValue: _i17.Future<String>.value(
-          _i20.dummyValue<String>(
+        returnValue: _i18.Future<String>.value(
+          _i21.dummyValue<String>(
             this,
             Invocation.method(#blockCommunity, [], {#community: community}),
           ),
         ),
-      ) as _i17.Future<String>);
+      ) as _i18.Future<String>);
 
   @override
-  _i17.Future<void> unblockCommunity({required String? community}) =>
+  _i18.Future<void> unblockCommunity({required String? community}) =>
       (super.noSuchMethod(
         Invocation.method(#unblockCommunity, [], {#community: community}),
-        returnValue: _i17.Future<void>.value(),
-        returnValueForMissingStub: _i17.Future<void>.value(),
-      ) as _i17.Future<void>);
+        returnValue: _i18.Future<void>.value(),
+        returnValueForMissingStub: _i18.Future<void>.value(),
+      ) as _i18.Future<void>);
 
   @override
-  _i17.Future<_i9.CreateCommunityResponse> updateCommunity({
+  _i18.Future<_i10.CreateCommunityResponse> updateCommunity({
     required String? communityDid,
-    required _i23.Uint8List? imageBytes,
+    required _i25.Uint8List? imageBytes,
     required String? mimeType,
   }) => (super.noSuchMethod(
     Invocation.method(#updateCommunity, [], {
@@ -1156,8 +1726,8 @@ class MockCovesApiService extends _i1.Mock implements _i14.CovesApiService {
       #imageBytes: imageBytes,
       #mimeType: mimeType,
     }),
-    returnValue: _i17.Future<_i9.CreateCommunityResponse>.value(
-      _FakeCreateCommunityResponse_13(
+    returnValue: _i18.Future<_i10.CreateCommunityResponse>.value(
+      _FakeCreateCommunityResponse_22(
         this,
         Invocation.method(#updateCommunity, [], {
           #communityDid: communityDid,
@@ -1166,15 +1736,15 @@ class MockCovesApiService extends _i1.Mock implements _i14.CovesApiService {
         }),
       ),
     ),
-  ) as _i17.Future<_i9.CreateCommunityResponse>);
+  ) as _i18.Future<_i10.CreateCommunityResponse>);
 
   @override
-  _i17.Future<_i14.UpdateProfileResponse> updateProfile({
+  _i18.Future<_i15.UpdateProfileResponse> updateProfile({
     String? displayName,
     String? bio,
-    _i23.Uint8List? avatarBytes,
+    _i25.Uint8List? avatarBytes,
     String? avatarMimeType,
-    _i23.Uint8List? bannerBytes,
+    _i25.Uint8List? bannerBytes,
     String? bannerMimeType,
   }) => (super.noSuchMethod(
     Invocation.method(#updateProfile, [], {
@@ -1185,8 +1755,8 @@ class MockCovesApiService extends _i1.Mock implements _i14.CovesApiService {
       #bannerBytes: bannerBytes,
       #bannerMimeType: bannerMimeType,
     }),
-    returnValue: _i17.Future<_i14.UpdateProfileResponse>.value(
-      _FakeUpdateProfileResponse_19(
+    returnValue: _i18.Future<_i15.UpdateProfileResponse>.value(
+      _FakeUpdateProfileResponse_28(
         this,
         Invocation.method(#updateProfile, [], {
           #displayName: displayName,
@@ -1198,10 +1768,10 @@ class MockCovesApiService extends _i1.Mock implements _i14.CovesApiService {
         }),
       ),
     ),
-  ) as _i17.Future<_i14.UpdateProfileResponse>);
+  ) as _i18.Future<_i15.UpdateProfileResponse>);
 
   @override
-  _i17.Future<int> submitReport({
+  _i18.Future<int> submitReport({
     required String? targetUri,
     required String? reason,
     String? explanation,
@@ -1211,8 +1781,8 @@ class MockCovesApiService extends _i1.Mock implements _i14.CovesApiService {
       #reason: reason,
       #explanation: explanation,
     }),
-    returnValue: _i17.Future<int>.value(0),
-  ) as _i17.Future<int>);
+    returnValue: _i18.Future<int>.value(0),
+  ) as _i18.Future<int>);
 
   @override
   void dispose() => super.noSuchMethod(
@@ -1224,7 +1794,7 @@ class MockCovesApiService extends _i1.Mock implements _i14.CovesApiService {
 /// A class which mocks [VoteProvider].
 ///
 /// See the documentation for Mockito's code generation for more information.
-class MockVoteProvider extends _i1.Mock implements _i25.VoteProvider {
+class MockVoteProvider extends _i1.Mock implements _i27.VoteProvider {
   MockVoteProvider() {
     _i1.throwOnMissingStub(this);
   }
@@ -1241,9 +1811,9 @@ class MockVoteProvider extends _i1.Mock implements _i25.VoteProvider {
   );
 
   @override
-  _i25.VoteState? getVoteState(String? postUri) =>
+  _i27.VoteState? getVoteState(String? postUri) =>
       (super.noSuchMethod(Invocation.method(#getVoteState, [postUri]))
-          as _i25.VoteState?);
+          as _i27.VoteState?);
 
   @override
   bool isLiked(String? postUri) => (super.noSuchMethod(
@@ -1265,7 +1835,7 @@ class MockVoteProvider extends _i1.Mock implements _i25.VoteProvider {
       ) as int);
 
   @override
-  _i17.Future<bool> toggleVote({
+  _i18.Future<bool> toggleVote({
     required String? postUri,
     required String? postCid,
     String? direction = 'up',
@@ -1275,8 +1845,8 @@ class MockVoteProvider extends _i1.Mock implements _i25.VoteProvider {
       #postCid: postCid,
       #direction: direction,
     }),
-    returnValue: _i17.Future<bool>.value(false),
-  ) as _i17.Future<bool>);
+    returnValue: _i18.Future<bool>.value(false),
+  ) as _i18.Future<bool>);
 
   @override
   void applyServerVoteState({
@@ -1299,13 +1869,13 @@ class MockVoteProvider extends _i1.Mock implements _i25.VoteProvider {
   );
 
   @override
-  void addListener(_i18.VoidCallback? listener) => super.noSuchMethod(
+  void addListener(_i19.VoidCallback? listener) => super.noSuchMethod(
     Invocation.method(#addListener, [listener]),
     returnValueForMissingStub: null,
   );
 
   @override
-  void removeListener(_i18.VoidCallback? listener) => super.noSuchMethod(
+  void removeListener(_i19.VoidCallback? listener) => super.noSuchMethod(
     Invocation.method(#removeListener, [listener]),
     returnValueForMissingStub: null,
   );
@@ -1320,20 +1890,20 @@ class MockVoteProvider extends _i1.Mock implements _i25.VoteProvider {
 /// A class which mocks [CommentService].
 ///
 /// See the documentation for Mockito's code generation for more information.
-class MockCommentService extends _i1.Mock implements _i15.CommentService {
+class MockCommentService extends _i1.Mock implements _i16.CommentService {
   MockCommentService() {
     _i1.throwOnMissingStub(this);
   }
 
   @override
-  _i17.Future<_i15.CreateCommentResponse> createComment({
+  _i18.Future<_i16.CreateCommentResponse> createComment({
     required String? rootUri,
     required String? rootCid,
     required String? parentUri,
     required String? parentCid,
     required String? content,
     List<_i2.RichTextFacet>? contentFacets,
-    _i22.ImagesEmbedInput? embed,
+    _i24.ImagesEmbedInput? embed,
     List<String>? selfLabels = const [],
   }) => (super.noSuchMethod(
     Invocation.method(#createComment, [], {
@@ -1346,8 +1916,8 @@ class MockCommentService extends _i1.Mock implements _i15.CommentService {
       #embed: embed,
       #selfLabels: selfLabels,
     }),
-    returnValue: _i17.Future<_i15.CreateCommentResponse>.value(
-      _FakeCreateCommentResponse_20(
+    returnValue: _i18.Future<_i16.CreateCommentResponse>.value(
+      _FakeCreateCommentResponse_29(
         this,
         Invocation.method(#createComment, [], {
           #rootUri: rootUri,
@@ -1361,10 +1931,10 @@ class MockCommentService extends _i1.Mock implements _i15.CommentService {
         }),
       ),
     ),
-  ) as _i17.Future<_i15.CreateCommentResponse>);
+  ) as _i18.Future<_i16.CreateCommentResponse>);
 
   @override
-  _i17.Future<_i15.UpdateCommentResponse> updateComment({
+  _i18.Future<_i16.UpdateCommentResponse> updateComment({
     required String? uri,
     required String? content,
     List<_i2.RichTextFacet>? facets,
@@ -1376,8 +1946,8 @@ class MockCommentService extends _i1.Mock implements _i15.CommentService {
       #facets: facets,
       #record: record,
     }),
-    returnValue: _i17.Future<_i15.UpdateCommentResponse>.value(
-      _FakeUpdateCommentResponse_21(
+    returnValue: _i18.Future<_i16.UpdateCommentResponse>.value(
+      _FakeUpdateCommentResponse_30(
         this,
         Invocation.method(#updateComment, [], {
           #uri: uri,
@@ -1387,13 +1957,13 @@ class MockCommentService extends _i1.Mock implements _i15.CommentService {
         }),
       ),
     ),
-  ) as _i17.Future<_i15.UpdateCommentResponse>);
+  ) as _i18.Future<_i16.UpdateCommentResponse>);
 
   @override
-  _i17.Future<void> deleteComment({required String? uri}) =>
+  _i18.Future<void> deleteComment({required String? uri}) =>
       (super.noSuchMethod(
         Invocation.method(#deleteComment, [], {#uri: uri}),
-        returnValue: _i17.Future<void>.value(),
-        returnValueForMissingStub: _i17.Future<void>.value(),
-      ) as _i17.Future<void>);
+        returnValue: _i18.Future<void>.value(),
+        returnValueForMissingStub: _i18.Future<void>.value(),
+      ) as _i18.Future<void>);
 }

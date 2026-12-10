@@ -71,3 +71,46 @@ bool isLabelAppealEligible({
             (source) => source.scope.kind == ModerationScopeKind.instance,
           ),
     );
+
+/// The community DID of the first community source of [contentLabels]' NSFW
+/// label; null when no community applied one.
+String? communityLabelSourceDid(List<ContentLabelView> contentLabels) {
+  for (final label in contentLabels) {
+    if (label.value != nsfwLabelValue) {
+      continue;
+    }
+    for (final source in label.sources) {
+      if (source.scope.kind == ModerationScopeKind.community) {
+        return source.scope.communityDid;
+      }
+    }
+  }
+  return null;
+}
+
+/// Whether [viewerDid] may appeal the community NSFW label on content written
+/// by [authorDid].
+bool isCommunityLabelAppealEligible({
+  required String? viewerDid,
+  required String authorDid,
+  required List<ContentLabelView> contentLabels,
+}) =>
+    viewerDid != null &&
+    viewerDid == authorDid &&
+    contentLabels.any(
+      (label) =>
+          label.value == nsfwLabelValue &&
+          label.sources.any(
+            (source) => source.scope.kind == ModerationScopeKind.community,
+          ),
+    );
+
+/// Whether a community whose home instance is [origin] is moderated on
+/// another instance than [localDomain].
+bool isRemoteCommunityOrigin(String? origin, {required String localDomain}) {
+  final normalizedOrigin = origin?.trim().toLowerCase() ?? '';
+  if (normalizedOrigin.isEmpty) {
+    return false;
+  }
+  return normalizedOrigin != localDomain.trim().toLowerCase();
+}

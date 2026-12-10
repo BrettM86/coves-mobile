@@ -105,6 +105,66 @@ void main() {
     });
   });
 
+  group('CovesApiService - community.get viewer fields', () {
+    late Dio dio;
+    late DioAdapter dioAdapter;
+    late CovesApiService apiService;
+    late List<String> logLines;
+    late DebugPrintCallback originalDebugPrint;
+
+    setUp(() {
+      logLines = <String>[];
+      originalDebugPrint = debugPrint;
+      debugPrint = (String? message, {int? wrapWidth}) {
+        logLines.add(message ?? '');
+      };
+      dio = Dio(BaseOptions(baseUrl: 'https://api.test.coves.social'));
+      dioAdapter = DioAdapter(dio: dio);
+      apiService = CovesApiService(
+        sessionKeyOf: () => null,
+        dio: dio,
+        tokenGetter: () async => token,
+      );
+    });
+
+    tearDown(() {
+      debugPrint = originalDebugPrint;
+      apiService.dispose();
+    });
+
+    test('keeps viewer.banReason and viewer.invitation out of the debug '
+        'log', () async {
+      dioAdapter.onGet(
+        '/xrpc/social.coves.community.get',
+        (server) => server.reply(200, {
+          'did': 'did:plc:community1',
+          'name': 'modarea',
+          'viewer': {
+            'banned': true,
+            'banReason': 'BAN-REASON-MARKER',
+            'invitation': {
+              'id': 'INVITATION-ID-MARKER',
+              'inviter': 'did:plc:INVITER-MARKER',
+            },
+          },
+        }),
+        queryParameters: {'community': 'did:plc:community1'},
+      );
+
+      await apiService.getCommunity(community: 'did:plc:community1');
+
+      final output = logLines.join('\n');
+      expect(output, contains('/xrpc/social.coves.community.get'));
+      for (final marker in [
+        'BAN-REASON-MARKER',
+        'INVITATION-ID-MARKER',
+        'INVITER-MARKER',
+      ]) {
+        expect(output, isNot(contains(marker)), reason: marker);
+      }
+    });
+  });
+
   group('redactBearerTokens', () {
     test('greedily redacts tokens with chars outside the old charset', () {
       expect(
@@ -164,6 +224,41 @@ void main() {
       (path: '/xrpc/social.coves.administration.x', private: false),
       (path: '/xrpc/social.coves.feed.getTimeline', private: false),
       (path: '/xrpc/social.coves.moderation.listActions', private: false),
+      // Every private community route, one row each.
+      for (final procedure in const [
+        'removePost',
+        'restorePost',
+        'removeComment',
+        'restoreComment',
+        'banAccount',
+        'unbanAccount',
+        'listBans',
+        'listReports',
+        'dismissReports',
+        'listViewerInvitations',
+        'acceptInvitation',
+        'declineInvitation',
+        'inviteModerator',
+        'offerOwnership',
+        'removeModerator',
+        'resignModerator',
+        'listInvitations',
+        'labelContent',
+        'retractContentLabel',
+        'denyAppeal',
+        'appealContentLabel',
+        // Its authenticated response carries viewer.banReason and
+        // viewer.invitation.
+        'get',
+      ])
+        (path: '/xrpc/social.coves.community.$procedure', private: true),
+      (path: '/xrpc/social.coves.community.get?community=x', private: true),
+      (path: '/xrpc/social.coves.community.getModerators', private: false),
+      (path: '/xrpc/social.coves.community.list', private: false),
+      (
+        path: '/xrpc/social.coves.moderation.getCommunityState?subject=x',
+        private: true,
+      ),
       (path: '/xrpc/com.atproto.moderation.createReport', private: true),
       (path: '/xrpc/com.atproto.moderation.createReport?x=1', private: true),
     ]) {

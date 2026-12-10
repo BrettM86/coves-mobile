@@ -97,6 +97,7 @@ executionOrder:
     - a2_signout_landing
     - d4_discovery_guest
     - d6_modlog_guest
+    - d12_modlog_community_labels
     - a3_wrong_password
     - a4_oauth_cancel
     # a5-a7 need a signed-out start; a7 signs in from a prompt and ends

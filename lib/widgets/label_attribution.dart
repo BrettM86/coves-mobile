@@ -1,22 +1,28 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../config/environment_config.dart';
 import '../constants/app_colors.dart';
 import '../models/label_attribution.dart';
 import '../models/moderation.dart';
 import '../models/moderation_subject_state.dart';
+import '../models/post.dart';
 import '../providers/auth_provider.dart';
 import '../services/api_exceptions.dart';
 import '../services/coves_api_service.dart';
 import '../services/label_appeal_errors.dart';
+import '../utils/community_handle_utils.dart';
+import 'moderation/moderation_action_sheet.dart';
 
 /// The longest appeal reason the appeal sheet accepts, in characters.
 const int labelAppealReasonMaxLength = 2000;
 
 /// The lines under a sensitive-content banner saying who applied the NSFW
 /// label, each followed by a circled '!' button that opens a sheet explaining
-/// the label and, for the author of content carrying a Coves moderation
-/// label, offers an appeal.
+/// the label and, for the author of content carrying a Coves moderation or
+/// local community moderation label, offers an appeal.
 ///
 /// Shared by PostCard, DetailedPostView and CommentCard. Renders nothing
 /// when the subject carries no NSFW label.
@@ -26,6 +32,7 @@ class LabelAttributionLines extends StatelessWidget {
     required this.authorDid,
     required this.selfLabels,
     required this.contentLabels,
+    this.community,
     super.key,
   });
 
@@ -40,6 +47,9 @@ class LabelAttributionLines extends StatelessWidget {
 
   /// The moderation content labels on the subject.
   final List<ContentLabelView> contentLabels;
+
+  /// The community the subject is shown in.
+  final CommunityRef? community;
 
   @override
   Widget build(BuildContext context) {
@@ -117,6 +127,10 @@ class LabelAttributionLines extends StatelessWidget {
   /// Opens the sheet explaining [attribution]. Eligibility is read here, on
   /// tap, so surfaces without an [AuthProvider] still render the lines.
   void _showExplanation(BuildContext context, LabelAttribution attribution) {
+    if (attribution == LabelAttribution.community) {
+      _showCommunityExplanation(context);
+      return;
+    }
     final viewerDid = context.read<AuthProvider>().did;
     final author = authorDid;
     final canAppeal =
@@ -127,9 +141,9 @@ class LabelAttributionLines extends StatelessWidget {
           authorDid: author,
           contentLabels: contentLabels,
         );
-    showModalBottomSheet<void>(
-      context: context,
-      builder: (sheetContext) => _LabelExplanationSheet(
+    showModerationSheet<void>(
+      context,
+      (sheetContext) => _LabelExplanationSheet(
         attribution: attribution,
         onAppeal: canAppeal
             ? () {
@@ -142,6 +156,114 @@ class LabelAttributionLines extends StatelessWidget {
       ),
     );
   }
+
+  /// Opens the sheet explaining the community NSFW label, naming the
+  /// community whose moderators applied it. The shown [community] names it
+  /// without a lookup when it applied the label; another community is looked
+  /// up once per DID.
+  void _showCommunityExplanation(BuildContext context) {
+    final viewerDid = context.read<AuthProvider>().did;
+    final author = authorDid;
+    final mayAppeal =
+        author != null &&
+        isCommunityLabelAppealEligible(
+          viewerDid: viewerDid,
+          authorDid: author,
+          contentLabels: contentLabels,
+        );
+    final markingDid = communityLabelSourceDid(contentLabels);
+    final shown = community;
+    _LabelSourceCommunity? known;
+    Future<_LabelSourceCommunity?>? lookup;
+    if (markingDid != null) {
+      if (shown != null && shown.did == markingDid) {
+        known = _LabelSourceCommunity(
+          name: shown.name,
+          origin: shown.origin,
+          handle: shown.handle,
+        );
+      } else {
+        known = _communityLabelSourceCache[markingDid];
+        if (known == null) {
+          lookup = _lookUpLabelSourceCommunity(
+            context.read<CovesApiService>(),
+            markingDid,
+          );
+        }
+      }
+    }
+    showModerationSheet<void>(
+      context,
+      (sheetContext) => _CommunityLabelExplanationSheet(
+        known: known,
+        lookup: lookup,
+        onAppeal: mayAppeal
+            ? () {
+                Navigator.of(sheetContext).pop();
+                if (context.mounted) {
+                  _showLabelAppealSheet(
+                    context,
+                    subject: subject,
+                    toCommunity: true,
+                  );
+                }
+              }
+            : null,
+      ),
+    );
+  }
+}
+
+/// A community whose moderators applied a label, as the label sheet names it.
+class _LabelSourceCommunity {
+  const _LabelSourceCommunity({required this.name, this.origin, this.handle});
+
+  final String name;
+  final String? origin;
+  final String? handle;
+
+  /// The community's display handle, such as '!gaming@coves.social'.
+  String get displayName =>
+      CommunityHandleUtils.resolveDisplayHandle(
+        name: name,
+        origin: origin,
+        handle: handle,
+      )?.toString() ??
+      '!$name';
+
+  /// Whether the community is moderated on another instance than this one.
+  bool get isRemote => isRemoteCommunityOrigin(
+    origin,
+    localDomain: EnvironmentConfig.current.communityHandleDomain,
+  );
+}
+
+/// Communities looked up for the label sheet, by DID; successful lookups
+/// only, so a failed one is tried again on the next open.
+final Map<String, _LabelSourceCommunity> _communityLabelSourceCache = {};
+
+/// Resets the per-DID community lookup cache.
+@visibleForTesting
+void clearCommunityLabelSourceCache() => _communityLabelSourceCache.clear();
+
+/// Looks up the community [did] and caches it; null when the lookup fails,
+/// so the sheet falls back to the unnamed copy.
+Future<_LabelSourceCommunity?> _lookUpLabelSourceCommunity(
+  CovesApiService apiService,
+  String did,
+) async {
+  try {
+    final view = await apiService.getCommunity(community: did);
+    final found = _LabelSourceCommunity(
+      name: view.name,
+      origin: view.origin,
+      handle: view.handle,
+    );
+    _communityLabelSourceCache[did] = found;
+    return found;
+  } on ApiException {
+    return null;
+  }
 }
 
 /// The explanation of each attribution shown in the label sheet.
@@ -151,9 +273,10 @@ String _explanation(LabelAttribution attribution) => switch (attribution) {
   LabelAttribution.instance =>
     'Coves moderation marked this NSFW. Only a Coves admin can remove the '
         'label.',
+  // Community labels open _CommunityLabelExplanationSheet instead.
   LabelAttribution.community =>
-    'The community moderators marked this NSFW. Only they can remove the '
-        'label.',
+    "This community's moderators marked this NSFW. It is hidden behind a "
+        'warning for anyone who blurs NSFW content.',
   LabelAttribution.moderators =>
     'Moderators marked this NSFW. Only they can remove the label.',
 };
@@ -169,36 +292,134 @@ class _LabelExplanationSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final appeal = onAppeal;
-    return SafeArea(
-      top: false,
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              labelAttributionLine(attribution),
-              style: Theme.of(context).textTheme.titleMedium,
+    return _LabelSheetFrame(
+      title: labelAttributionLine(attribution),
+      onClose: () => Navigator.of(context).pop(),
+      children: [
+        Text(_explanation(attribution), style: _sheetBodyStyle),
+        if (appeal != null) ...[
+          const SizedBox(height: 8),
+          const Text(
+            'If you think the label is wrong, you can appeal it once '
+            'for this version.',
+            style: _sheetBodyStyle,
+          ),
+          const SizedBox(height: 16),
+          FilledButton(
+            style: _sheetConfirmStyle,
+            onPressed: appeal,
+            child: const Text('Appeal'),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _CommunityLabelExplanationSheet extends StatefulWidget {
+  const _CommunityLabelExplanationSheet({
+    required this.known,
+    required this.lookup,
+    this.onAppeal,
+  });
+
+  /// The community that applied the label, when known without a lookup.
+  final _LabelSourceCommunity? known;
+
+  /// The pending lookup of the community that applied the label; null when
+  /// none is needed.
+  final Future<_LabelSourceCommunity?>? lookup;
+
+  /// Opens the appeal sheet; null when the viewer may not appeal.
+  final VoidCallback? onAppeal;
+
+  @override
+  State<_CommunityLabelExplanationSheet> createState() =>
+      _CommunityLabelExplanationSheetState();
+}
+
+class _CommunityLabelExplanationSheetState
+    extends State<_CommunityLabelExplanationSheet> {
+  _LabelSourceCommunity? _community;
+  bool _resolving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _community = widget.known;
+    final lookup = widget.lookup;
+    if (lookup != null) {
+      _resolving = true;
+      lookup.then((found) {
+        if (mounted) {
+          setState(() {
+            _community = found;
+            _resolving = false;
+          });
+        }
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final community = _community;
+    final remote = community != null && community.isRemote;
+    final appeal = remote || _resolving ? null : widget.onAppeal;
+    return _LabelSheetFrame(
+      title: labelAttributionLine(LabelAttribution.community),
+      onClose: () => Navigator.of(context).pop(),
+      children: [
+        if (_resolving)
+          const Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: SizedBox.square(
+              dimension: 20,
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                semanticsLabel: 'Loading community',
+              ),
             ),
-            const SizedBox(height: 12),
-            Text(_explanation(attribution)),
-            if (appeal != null) ...[
-              const SizedBox(height: 8),
-              const Text(
-                'If you think the label is wrong, you can appeal it once '
-                'for this version.',
-              ),
-              const SizedBox(height: 16),
-              FilledButton(
-                style: FilledButton.styleFrom(minimumSize: const Size(48, 48)),
-                onPressed: appeal,
-                child: const Text('Appeal'),
-              ),
-            ],
+          )
+        else ...[
+          Text(
+            community == null
+                ? "This community's moderators marked this NSFW. It is "
+                      'hidden behind a warning for anyone who blurs NSFW '
+                      'content.'
+                : 'Moderators of ${community.displayName} marked this '
+                      'NSFW. It is hidden behind a warning for anyone who '
+                      'blurs NSFW content.',
+            style: _sheetBodyStyle,
+          ),
+          if (remote) ...[
+            const SizedBox(height: 8),
+            Text(
+              '${community.displayName} is moderated on its home '
+              'instance, ${community.origin?.trim()}. Its moderators '
+              'there decide appeals of this label.',
+              style: _sheetBodyStyle,
+            ),
           ],
-        ),
-      ),
+        ],
+        if (appeal != null) ...[
+          const SizedBox(height: 8),
+          Text(
+            community == null
+                ? 'If you think this label is wrong, ask this '
+                      "community's moderators to review it."
+                : 'If you think this label is wrong, ask the moderators '
+                      'of ${community.displayName} to review it.',
+            style: _sheetBodyStyle,
+          ),
+          const SizedBox(height: 16),
+          FilledButton(
+            style: _sheetConfirmStyle,
+            onPressed: appeal,
+            child: const Text('Appeal'),
+          ),
+        ],
+      ],
     );
   }
 }
@@ -206,23 +427,36 @@ class _LabelExplanationSheet extends StatelessWidget {
 /// Opens the sheet that appeals the Coves moderation NSFW label on
 /// [subject], the signed-in user's own post or comment.
 ///
-/// The sheet does not drag closed, and a barrier tap or back closes it only
-/// while no send is in flight.
+/// The sheet closes by its Close button or back, and only while no send is
+/// in flight.
 Future<void> showLabelAppealSheet(
   BuildContext context, {
   required StrongRef subject,
+}) => _showLabelAppealSheet(context, subject: subject, toCommunity: false);
+
+/// Opens the sheet that appeals a community's NSFW label on [subject], the
+/// signed-in user's own post or comment, to that community's moderators.
+Future<void> showCommunityLabelAppealSheet(
+  BuildContext context, {
+  required StrongRef subject,
+}) => _showLabelAppealSheet(context, subject: subject, toCommunity: true);
+
+/// Opens the appeal sheet for [subject]; [toCommunity] sends the appeal to
+/// the community moderators who applied the label instead of to Coves
+/// moderation.
+Future<void> _showLabelAppealSheet(
+  BuildContext context, {
+  required StrongRef subject,
+  required bool toCommunity,
 }) {
   final apiService = context.read<CovesApiService>();
   final auth = context.read<AuthProvider>();
   final messenger = ScaffoldMessenger.of(context);
-  return showModalBottomSheet<void>(
-    context: context,
-    isScrollControlled: true,
-    // A drag closes the sheet without asking PopScope, so it would close a
-    // sheet with a send in flight.
-    enableDrag: false,
-    builder: (_) => _LabelAppealSheet(
+  return showModerationSheet<void>(
+    context,
+    (_) => _LabelAppealSheet(
       subject: subject,
+      toCommunity: toCommunity,
       apiService: apiService,
       auth: auth,
       messenger: messenger,
@@ -233,12 +467,17 @@ Future<void> showLabelAppealSheet(
 class _LabelAppealSheet extends StatefulWidget {
   const _LabelAppealSheet({
     required this.subject,
+    required this.toCommunity,
     required this.apiService,
     required this.auth,
     required this.messenger,
   });
 
   final StrongRef subject;
+
+  /// Whether the appeal goes to the community moderators who applied the
+  /// label rather than to Coves moderation.
+  final bool toCommunity;
   final CovesApiService apiService;
   final AuthProvider auth;
   final ScaffoldMessengerState messenger;
@@ -307,17 +546,30 @@ class _LabelAppealSheetState extends State<_LabelAppealSheet> {
       _sending = true;
       _failureMessage = null;
     });
+    final toCommunity = widget.toCommunity;
     try {
-      await widget.apiService.createLabelAppeal(
-        subject: widget.subject,
-        reason: _reasonController.text,
-      );
+      if (toCommunity) {
+        await widget.apiService.appealCommunityContentLabel(
+          subject: widget.subject,
+          reason: _reasonController.text,
+        );
+      } else {
+        await widget.apiService.createLabelAppeal(
+          subject: widget.subject,
+          reason: _reasonController.text,
+        );
+      }
     } on ApiException catch (error) {
       if (!mounted || _sessionEnded) {
         return;
       }
-      final message = labelAppealErrorMessage(error);
-      if (isFinalLabelAppealError(error)) {
+      final message = toCommunity
+          ? communityLabelAppealErrorMessage(error)
+          : labelAppealErrorMessage(error);
+      final isFinal = toCommunity
+          ? isFinalCommunityLabelAppealError(error)
+          : isFinalLabelAppealError(error);
+      if (isFinal) {
         _close();
         _showMessage(message);
       } else {
@@ -332,7 +584,12 @@ class _LabelAppealSheetState extends State<_LabelAppealSheet> {
       return;
     }
     _close();
-    _showMessage('Appeal sent');
+    _showMessage(
+      toCommunity
+          ? "Appeal sent to the community's moderators. They will review "
+                'the label.'
+          : 'Appeal sent',
+    );
   }
 
   @override
@@ -340,62 +597,166 @@ class _LabelAppealSheetState extends State<_LabelAppealSheet> {
     final failureMessage = _failureMessage;
     return PopScope(
       canPop: !_sending,
-      child: Padding(
-        padding: EdgeInsets.only(
-          bottom: MediaQuery.viewInsetsOf(context).bottom,
+      child: ModerationSheetFrame(
+        headerBuilder: (sheetHeight) => _LabelSheetHeader(
+          title: 'Appeal NSFW label',
+          sheetHeight: sheetHeight,
+          onClose: _sending ? null : _close,
         ),
-        child: SafeArea(
-          top: false,
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  'Appeal NSFW label',
-                  style: Theme.of(context).textTheme.titleMedium,
+        body: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              TextField(
+                key: const Key('appeal-reason-field'),
+                controller: _reasonController,
+                enabled: !_sending,
+                maxLength: labelAppealReasonMaxLength,
+                maxLines: 4,
+                minLines: 1,
+                decoration: const InputDecoration(
+                  labelText: 'Reason (optional)',
                 ),
+              ),
+              if (failureMessage != null) ...[
                 const SizedBox(height: 12),
-                TextField(
-                  key: const Key('appeal-reason-field'),
-                  controller: _reasonController,
-                  enabled: !_sending,
-                  maxLength: labelAppealReasonMaxLength,
-                  maxLines: 4,
-                  minLines: 1,
-                  decoration: const InputDecoration(
-                    labelText: 'Reason (optional)',
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
                   ),
-                ),
-                if (failureMessage != null) ...[
-                  const SizedBox(height: 8),
-                  Text(
-                    failureMessage,
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.error,
+                  decoration: BoxDecoration(
+                    color: AppColors.error.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(
+                      color: AppColors.error.withValues(alpha: 0.35),
                     ),
                   ),
-                ],
-                const SizedBox(height: 12),
-                FilledButton(
-                  style: FilledButton.styleFrom(
-                    minimumSize: const Size(48, 48),
+                  child: Text(
+                    failureMessage,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      color: AppColors.error,
+                    ),
                   ),
-                  onPressed: _sending ? null : _send,
-                  child: _sending
-                      ? const SizedBox.square(
-                          dimension: 20,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            semanticsLabel: 'Sending appeal',
-                          ),
-                        )
-                      : const Text('Send appeal'),
                 ),
               ],
-            ),
+              const SizedBox(height: 16),
+              FilledButton(
+                style: _sheetConfirmStyle,
+                onPressed: _sending ? null : _send,
+                child: _sending
+                    ? const SizedBox.square(
+                        dimension: 20,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.black,
+                          semanticsLabel: 'Sending appeal',
+                        ),
+                      )
+                    : const Text('Send appeal'),
+              ),
+            ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Body copy in the label sheets.
+const _sheetBodyStyle = TextStyle(
+  fontSize: 14,
+  height: 1.4,
+  color: AppColors.textSecondary,
+);
+
+/// The full-width confirm button in the label sheets.
+final _sheetConfirmStyle = FilledButton.styleFrom(
+  minimumSize: const Size.fromHeight(46),
+  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+  textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+);
+
+/// A label sheet's title and Close button; [onClose] null disables Close.
+class _LabelSheetHeader extends StatelessWidget {
+  const _LabelSheetHeader({
+    required this.title,
+    required this.sheetHeight,
+    required this.onClose,
+  });
+
+  final String title;
+  final double sheetHeight;
+  final VoidCallback? onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    // A minimum, not a fixed height: a long title wraps.
+    return ConstrainedBox(
+      constraints: BoxConstraints(minHeight: math.min(54, sheetHeight)),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 8, 10, 4),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                title,
+                style: const TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -0.3,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+            ),
+            IconButton(
+              tooltip: 'Close',
+              color: AppColors.textSecondary,
+              constraints: BoxConstraints(
+                minWidth: 40,
+                maxWidth: 48,
+                maxHeight: math.min(48, sheetHeight),
+              ),
+              onPressed: onClose,
+              icon: const Icon(Icons.close),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// An explanation sheet: [title] and Close above a scrolling body of
+/// [children].
+class _LabelSheetFrame extends StatelessWidget {
+  const _LabelSheetFrame({
+    required this.title,
+    required this.onClose,
+    required this.children,
+  });
+
+  final String title;
+  final VoidCallback onClose;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    return ModerationSheetFrame(
+      headerBuilder: (sheetHeight) => _LabelSheetHeader(
+        title: title,
+        sheetHeight: sheetHeight,
+        onClose: onClose,
+      ),
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: children,
         ),
       ),
     );

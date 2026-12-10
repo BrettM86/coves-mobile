@@ -120,8 +120,10 @@ class MultiFeedProvider with ChangeNotifier {
   final Map<FeedType, FeedState> _feedStates = {};
   final Map<FeedType, Set<String>> _removedPostUris = {};
   final Map<FeedType, int> _requestGenerations = {};
-  // Posts replaced since the feed's current first-page read started, by URI.
-  final Map<FeedType, Map<String, PostView>> _replacementsDuringLoad = {};
+  // Changes (replacements and withholds) made since the feed's current
+  // first-page read started, by post URI, in the order they were made.
+  final Map<FeedType, List<(String, FeedViewPost Function(FeedViewPost))>>
+  _replacementsDuringLoad = {};
   final Set<FeedType> _pageOneRetryTargets = {};
   // The subset of page-one retries a sort change requested: their page one
   // replaces the list, where an InvalidCursor recovery's page one appends.
@@ -431,7 +433,7 @@ class MultiFeedProvider with ChangeNotifier {
           (isPageOneRetry && _pageOneReplacementTargets.contains(type));
       TimelineResponse response;
       if (replacePosts) {
-        _replacementsDuringLoad[type] = <String, PostView>{};
+        _replacementsDuringLoad[type] = [];
       }
       try {
         response = await fetcher(requestedCursor);
@@ -454,7 +456,7 @@ class MultiFeedProvider with ChangeNotifier {
           _feedStates[type] = getState(type)
               .copyWith(cursor: null, hasMore: true, loadMoreError: null);
           notifyListeners();
-          _replacementsDuringLoad[type] = <String, PostView>{};
+          _replacementsDuringLoad[type] = [];
           response = await fetcher(null);
         } else {
           rethrow;
@@ -470,27 +472,30 @@ class MultiFeedProvider with ChangeNotifier {
         return;
       }
 
-      // A replacement confirmed while this first-page read was in flight is
-      // newer than the page's copy of that post, so it wins over the page.
+      // A replacement or withhold confirmed while this first-page read was
+      // in flight is newer than the page's copy of that post, so it wins
+      // over the page; the changes apply in the order they were made.
       // Mirrors CursorPaginationController's _withReplacementsDuringLoad.
-      // The replacement is not necessarily a server snapshot, so the
-      // replaced posts are left out of viewer-state hydration.
+      // The changed copy is not necessarily a server snapshot, so the
+      // changed posts are left out of viewer-state hydration.
       var hydrationFeed = response.feed;
       if (replacePosts) {
-        final replacements = _replacementsDuringLoad.remove(type) ?? const {};
-        if (replacements.isNotEmpty) {
+        final changes = _replacementsDuringLoad.remove(type) ?? const [];
+        if (changes.isNotEmpty) {
+          final changedUris = {for (final (uri, _) in changes) uri};
           hydrationFeed = [
             for (final feedPost in response.feed)
-              if (!replacements.containsKey(feedPost.post.uri)) feedPost,
+              if (!changedUris.contains(feedPost.post.uri)) feedPost,
           ];
+          var feed = response.feed;
+          for (final (uri, change) in changes) {
+            feed = [
+              for (final feedPost in feed)
+                if (feedPost.post.uri == uri) change(feedPost) else feedPost,
+            ];
+          }
           response = TimelineResponse(
-            feed: [
-              for (final feedPost in response.feed)
-                if (replacements[feedPost.post.uri] case final post?)
-                  feedPost.copyWith(post: post)
-                else
-                  feedPost,
-            ],
+            feed: feed,
             cursor: response.cursor,
             reqId: response.reqId,
           );
@@ -850,7 +855,10 @@ class MultiFeedProvider with ChangeNotifier {
             changedAny = true;
           }
         case PostReplaced(:final post):
-          _replacementsDuringLoad[type]?[post.uri] = post;
+          _replacementsDuringLoad[type]?.add((
+            post.uri,
+            (feedPost) => feedPost.copyWith(post: post).withTombstone(null),
+          ));
           if (!state.posts.any((feedPost) => feedPost.post.uri == post.uri)) {
             continue;
           }
@@ -858,7 +866,25 @@ class MultiFeedProvider with ChangeNotifier {
             posts: [
               for (final feedPost in state.posts)
                 if (feedPost.post.uri == post.uri)
-                  feedPost.copyWith(post: post)
+                  feedPost.copyWith(post: post).withTombstone(null)
+                else
+                  feedPost,
+            ],
+          );
+          changedAny = true;
+        case PostWithheld(:final uri, :final tombstone):
+          _replacementsDuringLoad[type]?.add((
+            uri,
+            (feedPost) => feedPost.withTombstone(tombstone),
+          ));
+          if (!state.posts.any((feedPost) => feedPost.post.uri == uri)) {
+            continue;
+          }
+          _feedStates[type] = state.copyWith(
+            posts: [
+              for (final feedPost in state.posts)
+                if (feedPost.post.uri == uri)
+                  feedPost.withTombstone(tombstone)
                 else
                   feedPost,
             ],

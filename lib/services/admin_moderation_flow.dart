@@ -71,6 +71,15 @@ class ModerationSubmission {
   final StrongRef? reviewedSubject;
 }
 
+/// A fresh random idempotency key for one moderation submission.
+String newModerationIdempotencyKey() {
+  final random = Random.secure();
+  return List.generate(
+    16,
+    (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0'),
+  ).join();
+}
+
 sealed class ModerationFlowResult {}
 
 final class ModerationFlowSucceeded extends ModerationFlowResult {
@@ -139,21 +148,14 @@ class AdminModerationFlow {
     this._apiService, {
     required this._authority,
     String Function()? idempotencyKeyGenerator,
-  }) : _idempotencyKeyGenerator = idempotencyKeyGenerator ?? _newKey;
+  }) : _idempotencyKeyGenerator =
+           idempotencyKeyGenerator ?? newModerationIdempotencyKey;
 
   final CovesApiService _apiService;
   final ViewerAuthorityProvider _authority;
   final String Function() _idempotencyKeyGenerator;
   ModerationSubmission? _retainedSubmission;
   Object? _retainedSessionKey;
-
-  static String _newKey() {
-    final random = Random.secure();
-    return List.generate(
-      16,
-      (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0'),
-    ).join();
-  }
 
   ModerationSubmission? get retainedSubmission =>
       _isCurrentSession(_retainedSessionKey) ? _retainedSubmission : null;

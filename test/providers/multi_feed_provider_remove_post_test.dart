@@ -1,8 +1,12 @@
 // Broadcast removal drops a deleted post from every loaded feed
 // in place: Discover and For You both lose it, nothing else about either
-// feed changes, and nothing is refetched.
+// feed changes, and nothing is refetched. A withheld post stays in place
+// as its tombstone until a replacement puts the live post back.
+
+import 'dart:async';
 
 import 'package:coves_flutter/models/post.dart';
+import 'package:coves_flutter/models/post_get_result.dart';
 import 'package:coves_flutter/providers/multi_feed_provider.dart';
 import 'package:coves_flutter/services/api_exceptions.dart';
 import 'package:coves_flutter/services/post_change_broadcast.dart';
@@ -38,7 +42,7 @@ class _RecordingBroadcast extends PostChangeBroadcast {
   }
 }
 
-FeedViewPost _post(String uri) {
+FeedViewPost _post(String uri, {String title = 'Title'}) {
   return FeedViewPost(
     post: PostView(
       uri: uri,
@@ -48,7 +52,7 @@ FeedViewPost _post(String uri) {
       community: CommunityRef(did: 'did:plc:community', name: 'testcove'),
       createdAt: DateTime.parse('2025-01-01T12:00:00Z'),
       indexedAt: DateTime.parse('2025-01-01T12:00:00Z'),
-      record: const PostRecord(title: 'Title', content: 'Body'),
+      record: PostRecord(title: title, content: 'Body'),
       stats: PostStats(upvotes: 0, downvotes: 0, score: 0, commentCount: 0),
     ),
   );
@@ -238,6 +242,114 @@ void main() {
     ]);
     expect(_nonPostFields(provider, FeedType.discover), discoverFieldsBefore);
     expect(_nonPostFields(provider, FeedType.forYou), forYouFieldsBefore);
+  });
+
+  test('B1 a withheld post becomes its tombstone in place in every feed, and '
+      'its replacement puts the live post back there', () {
+    final forYouBefore = provider.getState(FeedType.forYou).posts;
+    final discoverBefore = provider.getState(FeedType.discover).posts;
+
+    // A uri in no loaded feed changes nothing.
+    broadcast.withholdPost(
+      const PostGetCommunityRemoved(
+        uri: 'at://did:plc:community/social.coves.community.post/not-loaded',
+      ),
+    );
+    expect(provider.getState(FeedType.forYou).posts, forYouBefore);
+    expect(provider.getState(FeedType.discover).posts, discoverBefore);
+
+    const tombstone = PostGetCommunityRemoved(uri: deletedPostUri);
+    broadcast.withholdPost(tombstone);
+
+    final forYou = provider.getState(FeedType.forYou).posts;
+    expect(_uris(forYou), [otherPostUri, deletedPostUri, keptPostUri]);
+    expect(forYou[1].tombstone, same(tombstone));
+    expect(forYou[0], same(forYouBefore[0]));
+    expect(forYou[0].tombstone, isNull);
+    expect(forYou[2], same(forYouBefore[2]));
+    expect(forYou[2].tombstone, isNull);
+    final discover = provider.getState(FeedType.discover).posts;
+    expect(_uris(discover), [deletedPostUri, keptPostUri, otherPostUri]);
+    expect(discover[0].tombstone, same(tombstone));
+    expect(discover[1], same(discoverBefore[1]));
+    expect(discover[2], same(discoverBefore[2]));
+
+    broadcast.replacePost(
+      _post(deletedPostUri, title: 'Restored live title').post,
+    );
+
+    final restored = provider.getState(FeedType.forYou).posts;
+    expect(_uris(restored), [otherPostUri, deletedPostUri, keptPostUri]);
+    expect(restored[1].post.record!.title, 'Restored live title');
+    expect(restored[1].tombstone, isNull);
+    final restoredDiscover = provider.getState(FeedType.discover).posts;
+    expect(restoredDiscover[0].post.record!.title, 'Restored live title');
+    expect(restoredDiscover[0].tombstone, isNull);
+  });
+
+  /// Holds For You's next page read open until the returned completer
+  /// completes.
+  Completer<TimelineResponse> holdForYouPage() {
+    final page = Completer<TimelineResponse>();
+    when(
+      apiService.getTimeline(
+        sort: anyNamed('sort'),
+        timeframe: anyNamed('timeframe'),
+        limit: anyNamed('limit'),
+        cursor: anyNamed('cursor'),
+      ),
+    ).thenAnswer((_) => page.future);
+    return page;
+  }
+
+  test(
+    'B1 a post withheld while a refresh is in flight lands as its '
+    'tombstone, not the live copy the page read before the removal',
+    () async {
+      final page = holdForYouPage();
+      final refresh = provider.loadFeed(FeedType.forYou, refresh: true);
+
+      const tombstone = PostGetCommunityRemoved(uri: deletedPostUri);
+      broadcast.withholdPost(tombstone);
+
+      page.complete(
+        TimelineResponse(
+          feed: [
+            _post(otherPostUri),
+            _post(deletedPostUri),
+            _post(keptPostUri),
+          ],
+        ),
+      );
+      await refresh;
+
+      final posts = provider.getState(FeedType.forYou).posts;
+      expect(_uris(posts), [otherPostUri, deletedPostUri, keptPostUri]);
+      expect(posts[1].tombstone, same(tombstone));
+      expect(posts[0].tombstone, isNull);
+      expect(posts[2].tombstone, isNull);
+    },
+  );
+
+  test('B1 a withhold during a refresh overrides an earlier replacement of '
+      'the same post made during that refresh', () async {
+    final page = holdForYouPage();
+    final refresh = provider.loadFeed(FeedType.forYou, refresh: true);
+
+    broadcast.replacePost(_post(deletedPostUri, title: 'Edited title').post);
+    const tombstone = PostGetCommunityRemoved(uri: deletedPostUri);
+    broadcast.withholdPost(tombstone);
+
+    page.complete(
+      TimelineResponse(
+        feed: [_post(otherPostUri), _post(deletedPostUri), _post(keptPostUri)],
+      ),
+    );
+    await refresh;
+
+    final posts = provider.getState(FeedType.forYou).posts;
+    expect(_uris(posts), [otherPostUri, deletedPostUri, keptPostUri]);
+    expect(posts[1].tombstone, same(tombstone));
   });
 
   test('B5 multi-feed unsubscribes exactly once on dispose', () {

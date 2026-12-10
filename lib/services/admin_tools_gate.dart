@@ -1,3 +1,4 @@
+import '../models/community_moderation.dart';
 import '../models/moderation.dart';
 import '../providers/viewer_authority_provider.dart';
 
@@ -16,6 +17,24 @@ bool adminToolAllowed({
   final sessionKey = authority.sessionKey;
   return capabilities.contains(capability) &&
       !authority.isRevoked &&
+      sessionKey != null &&
+      sessionKey == loadedUnderSessionKey;
+}
+
+/// Whether a community tool for [capability] may be offered on an item whose
+/// [capabilities] were loaded under [loadedUnderSessionKey].
+///
+/// The item must have been loaded by the current signed-in session. Instance
+/// revocation does not apply: a community role is separate from instance
+/// admin access.
+bool communityToolAllowed({
+  required CommunityModerationCapability capability,
+  required Set<CommunityModerationCapability> capabilities,
+  required Object? loadedUnderSessionKey,
+  required ViewerAuthorityProvider authority,
+}) {
+  final sessionKey = authority.sessionKey;
+  return capabilities.contains(capability) &&
       sessionKey != null &&
       sessionKey == loadedUnderSessionKey;
 }

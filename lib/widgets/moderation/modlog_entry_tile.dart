@@ -13,6 +13,7 @@ class ModlogEntryTile extends StatelessWidget {
   const ModlogEntryTile({
     required this.action,
     this.actorHandle,
+    this.accountHandle,
     this.reversedAction,
     this.privateActorDid,
     this.privateNote,
@@ -30,6 +31,10 @@ class ModlogEntryTile extends StatelessWidget {
   /// Handle of the row's actor: [privateActorDid] when set, otherwise the
   /// public actor.
   final String? actorHandle;
+
+  /// Handle of the account the row's subject names; the headline shows the
+  /// account's DID when null. Unused for a record subject.
+  final String? accountHandle;
   final ModerationActionView? reversedAction;
 
   /// Admin-log only: the acting admin, which the public log may withhold.
@@ -56,7 +61,8 @@ class ModlogEntryTile extends StatelessWidget {
 
   /// Display handle of the row's community, e.g. "!gaming@coves.social",
   /// shown in the subject box, also when the subject itself is withheld;
-  /// the box omits the community line when null.
+  /// the box omits the community line when null. An account row's headline
+  /// names the community's DID instead when null.
   final String? communityHandle;
 
   /// The current time for the row's relative time; [DateTime.now] when null.
@@ -76,9 +82,37 @@ class ModlogEntryTile extends StatelessWidget {
     final subjectKind = moderationSubjectKind(subject);
     final actorDid = privateActorDid ?? action.actorDid;
     final actorLabel = moderationActorLabel(actorDid, actorHandle);
-    final predicate = moderationHeadlinePredicate(action.action, subjectKind);
+    final accountDid = subject?.accountDid;
+    final accountHandle = this.accountHandle;
+    final predicate = accountDid == null
+        ? moderationHeadlinePredicate(action.action, subjectKind)
+        : moderationAccountHeadlinePredicate(
+            action.action,
+            scopeKind: action.scope.kind,
+            role: action.role,
+            accountLabel: accountHandle != null
+                ? '@$accountHandle'
+                : accountDid,
+            communityLabel:
+                communityHandle ??
+                moderationCommunityDidOf(
+                  action,
+                  privateSubject: privateSubject,
+                ),
+          );
+    final subjectMovedHeadline = moderationSubjectMovedHeadline(
+      kind: action.action,
+      subjectKind: subjectKind,
+      actorDid: actorDid,
+      reason: action.reason,
+    );
     final (tint, glyph) = _actionAppearance(action.action);
     final textTheme = Theme.of(context).textTheme;
+    final headlineStyle = textTheme.bodyMedium?.copyWith(
+      fontSize: 15,
+      height: 20 / 15,
+      color: AppColors.textSecondary,
+    );
     final metaStyle = textTheme.bodySmall?.copyWith(
       fontSize: 13,
       height: 18 / 13,
@@ -114,17 +148,19 @@ class ModlogEntryTile extends StatelessWidget {
                     spacing: 8,
                     children: [
                       Expanded(
-                        child: _ActorHeadline(
-                          actorLabel: actorLabel,
-                          // Only an @handle names a profile to open.
-                          profileDid: actorHandle != null ? actorDid : null,
-                          predicate: predicate,
-                          style: textTheme.bodyMedium?.copyWith(
-                            fontSize: 15,
-                            height: 20 / 15,
-                            color: AppColors.textSecondary,
-                          ),
-                        ),
+                        // A label moved between communities has no actor to
+                        // name, so its sentence is the whole headline.
+                        child: subjectMovedHeadline != null
+                            ? Text(subjectMovedHeadline, style: headlineStyle)
+                            : _ActorHeadline(
+                                actorLabel: actorLabel,
+                                // Only an @handle names a profile to open.
+                                profileDid: actorHandle != null
+                                    ? actorDid
+                                    : null,
+                                predicate: predicate,
+                                style: headlineStyle,
+                              ),
                       ),
                       Text(
                         DateTimeUtils.formatTimeAgo(
@@ -136,13 +172,15 @@ class ModlogEntryTile extends StatelessWidget {
                     ],
                   ),
                 ),
-                _buildSubjectBox(
-                  context,
-                  subject,
-                  subjectKind,
-                  preview,
-                  metaStyle,
-                ),
+                // An account is named in the headline, so it has no box.
+                if (accountDid == null)
+                  _buildSubjectBox(
+                    context,
+                    subject,
+                    subjectKind,
+                    preview,
+                    metaStyle,
+                  ),
                 if (hiddenFromPublicLog || textHiddenFromPublicLog)
                   DecoratedBox(
                     decoration: BoxDecoration(
@@ -162,6 +200,8 @@ class ModlogEntryTile extends StatelessWidget {
                       ),
                     ),
                   ),
+                if (action.adminActing)
+                  Text(moderationAdminActingLabel, style: metaStyle),
                 if (privateNote != null)
                   DecoratedBox(
                     decoration: BoxDecoration(
@@ -420,6 +460,12 @@ class ModlogEntryTile extends StatelessWidget {
     ModerationActionKind.restore => (AppColors.success, LucidePaths.rotateCcw),
     ModerationActionKind.label => (AppColors.nsfwLabel, LucidePaths.eyeOff),
     ModerationActionKind.retractLabel => (AppColors.nsfwLabel, LucidePaths.eye),
+    ModerationActionKind.grantRole ||
+    ModerationActionKind.removeRole ||
+    ModerationActionKind.transferOwnership => (
+      AppColors.teal,
+      LucidePaths.users,
+    ),
     ModerationActionKind.unknown => (AppColors.textMeta, LucidePaths.ban),
   };
 

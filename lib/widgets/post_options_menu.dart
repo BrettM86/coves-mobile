@@ -6,17 +6,22 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../constants/app_colors.dart';
+import '../models/community_moderation.dart';
 import '../models/moderation.dart';
 import '../models/post.dart';
 import '../providers/auth_provider.dart';
 import '../providers/block_provider.dart';
 import '../providers/community_subscription_provider.dart';
 import '../providers/viewer_authority_provider.dart';
+import '../services/admin_tools_gate.dart';
 import '../services/coves_api_service.dart';
 import '../services/post_change_broadcast.dart';
 import '../utils/error_messages.dart';
 import 'block_action_helpers.dart';
+import 'moderation/edited_version_hold.dart';
 import 'moderation/post_admin_tools.dart';
+import 'moderation/post_community_tools.dart';
+import 'moderation/post_restore.dart';
 import 'report_dialog.dart';
 import 'sign_in_dialog.dart';
 
@@ -24,7 +29,9 @@ import 'sign_in_dialog.dart';
 /// detail app bar's ⋮.
 ///
 /// Entries are grouped, with a divider between groups: the community
-/// subscription; blocks; reporting or deleting; then any admin tools.
+/// subscription; blocks; reporting or deleting; then any admin or
+/// community moderator tools. A post an admin may remove offers only the
+/// admin removal.
 ///
 /// Account, subscription, block and authority state is looked up only by
 /// the open menu's entries, so a tree without those providers builds while
@@ -58,6 +65,9 @@ class PostOptionsMenu extends StatefulWidget {
 class _PostOptionsMenuState extends State<PostOptionsMenu> {
   bool _isDeleting = false;
 
+  /// The post version a community NSFW mark must re-read before sending.
+  final _editedVersionHold = EditedVersionHold();
+
   PostView get _post => widget.post.post;
 
   /// The admin tools the menu offers on the post, read with [watch] while
@@ -73,6 +83,90 @@ class _PostOptionsMenuState extends State<PostOptionsMenu> {
     return allowedPostAdminTools(
       capabilities: capabilities,
       sessionStamp: widget.sessionStamp,
+      authority: watch
+          ? context.watch<ViewerAuthorityProvider>()
+          : context.read<ViewerAuthorityProvider>(),
+    );
+  }
+
+  /// Whether the menu offers the community moderator removal on its own
+  /// row, read with [watch] while the menu is open so a change in authority
+  /// redraws it. A viewer who may also remove as an admin gets the admin
+  /// row, whose sheet lets them act as either.
+  bool _offersCommunityRemoval(BuildContext context, {bool watch = false}) =>
+      _communityRemovalAllowed(context, watch: watch) &&
+      !_adminTools(context, watch: watch).contains(PostAdminTool.remove);
+
+  bool _communityRemovalAllowed(BuildContext context, {bool watch = false}) =>
+      _communityToolAllowed(
+        context,
+        CommunityModerationCapability.remove,
+        watch: watch,
+      );
+
+  /// Whether the menu offers restoring the post as a community moderator.
+  /// An admin restore alone is not offered on a live post.
+  bool _communityRestoreAllowed(BuildContext context, {bool watch = false}) =>
+      _communityToolAllowed(
+        context,
+        CommunityModerationCapability.restore,
+        watch: watch,
+      );
+
+  /// Whether the menu offers banning the post's author from its community.
+  bool _communityBanAllowed(BuildContext context, {bool watch = false}) =>
+      _communityToolAllowed(
+        context,
+        CommunityModerationCapability.banAuthor,
+        watch: watch,
+      );
+
+  /// Whether the menu offers marking the post NSFW with the community's
+  /// label on its own row. A viewer who may also mark it as an admin gets
+  /// the admin row, whose sheet lets them act as either.
+  bool _offersCommunityLabel(BuildContext context, {bool watch = false}) =>
+      _communityToolAllowed(
+        context,
+        CommunityModerationCapability.label,
+        watch: watch,
+      ) &&
+      !_adminTools(context, watch: watch).contains(PostAdminTool.markNsfw);
+
+  /// Whether the menu offers retracting the community's NSFW label on its
+  /// own row; as for [_offersCommunityLabel], an admin row takes its place.
+  bool _offersCommunityLabelRetraction(
+    BuildContext context, {
+    bool watch = false,
+  }) =>
+      _communityToolAllowed(
+        context,
+        CommunityModerationCapability.retractLabel,
+        watch: watch,
+      ) &&
+      !_adminTools(
+        context,
+        watch: watch,
+      ).contains(PostAdminTool.removeNsfwLabel);
+
+  /// Whether the community tool for [capability] is allowed on the post
+  /// under the session it was loaded in.
+  bool _communityToolAllowed(
+    BuildContext context,
+    CommunityModerationCapability capability, {
+    required bool watch,
+  }) {
+    final capabilities =
+        _post.viewer?.communityModeration ??
+        const <CommunityModerationCapability>{};
+    // As for admin tools: authority is looked up only for a post that
+    // carries a community moderation token.
+    if (capabilities.isEmpty) {
+      return false;
+    }
+    return communityToolAllowed(
+      capability: capability,
+      capabilities: capabilities,
+      loadedUnderSessionKey: widget.sessionStamp,
       authority: watch
           ? context.watch<ViewerAuthorityProvider>()
           : context.read<ViewerAuthorityProvider>(),
@@ -271,11 +365,87 @@ class _PostOptionsMenuState extends State<PostOptionsMenu> {
       context.watch<AuthProvider>().did == _post.author.did;
 
   /// Runs [tool] if authority still allows it: an open menu may have been
-  /// built before authority changed.
+  /// built before authority changed. A removal the viewer may also make as
+  /// a community moderator asks which authority to act as.
   Future<void> _runAdminTool(PostAdminTool tool) async {
-    if (mounted && _adminTools(context).contains(tool)) {
-      await runPostAdminTool(context, shownPost: _post, tool: tool);
+    if (!mounted || !_adminTools(context).contains(tool)) {
+      return;
     }
+    if (tool == PostAdminTool.remove && _communityRemovalAllowed(context)) {
+      await runPostRemovalChoosingAuthority(context, shownPost: _post);
+      return;
+    }
+    final communityLabelTool = switch (tool) {
+      PostAdminTool.markNsfw => CommunityModerationCapability.label,
+      PostAdminTool.removeNsfwLabel =>
+        CommunityModerationCapability.retractLabel,
+      PostAdminTool.remove => null,
+    };
+    if (communityLabelTool != null &&
+        _communityToolAllowed(context, communityLabelTool, watch: false)) {
+      await runPostLabelChoosingAuthority(
+        context,
+        shownPost: _post,
+        retract: tool == PostAdminTool.removeNsfwLabel,
+        editedVersionHold: _editedVersionHold,
+      );
+      return;
+    }
+    await runPostAdminTool(context, shownPost: _post, tool: tool);
+  }
+
+  /// Opens the community removal if it is still offered.
+  Future<void> _runCommunityRemoval() async {
+    if (mounted && _offersCommunityRemoval(context)) {
+      await runCommunityPostRemoval(context, shownPost: _post);
+    }
+  }
+
+  /// Marks the post NSFW with the community's label in one tap if that is
+  /// still offered.
+  Future<void> _runCommunityLabel() async {
+    if (mounted && _offersCommunityLabel(context)) {
+      await runCommunityPostLabel(
+        context,
+        shownPost: _post,
+        editedVersionHold: _editedVersionHold,
+      );
+    }
+  }
+
+  /// Opens the community's retract sheet if it is still offered.
+  Future<void> _runCommunityLabelRetraction() async {
+    if (mounted && _offersCommunityLabelRetraction(context)) {
+      await runCommunityPostLabelRetraction(context, shownPost: _post);
+    }
+  }
+
+  /// Opens the ban sheet for the post's author if it is still offered.
+  Future<void> _runCommunityBan() async {
+    if (mounted && _communityBanAllowed(context)) {
+      await runCommunityPostBan(context, shownPost: _post);
+    }
+  }
+
+  /// Opens the restore if it is still offered; a viewer who may also
+  /// restore as an admin chooses which authority to act as.
+  Future<void> _runRestore() async {
+    if (!mounted || !_communityRestoreAllowed(context)) {
+      return;
+    }
+    final asAdmin = adminToolAllowed(
+      capability: ModerationCapability.restore,
+      capabilities: _post.viewer?.moderation ?? const <ModerationCapability>{},
+      loadedUnderSessionKey: widget.sessionStamp,
+      authority: context.read<ViewerAuthorityProvider>(),
+    );
+    await runPostRestore(
+      context,
+      postUri: _post.uri,
+      asAdmin: asAdmin,
+      asCommunity: true,
+      communityDid: _post.community.did,
+    );
   }
 
   @override
@@ -392,7 +562,26 @@ class _PostOptionsMenuState extends State<PostOptionsMenu> {
         Builder(
           builder: (context) {
             final adminTools = _adminTools(context, watch: true);
-            if (adminTools.isEmpty) {
+            final communityRemoval = _offersCommunityRemoval(
+              context,
+              watch: true,
+            );
+            final communityLabel = _offersCommunityLabel(context, watch: true);
+            final communityLabelRetraction = _offersCommunityLabelRetraction(
+              context,
+              watch: true,
+            );
+            final restore = _communityRestoreAllowed(context, watch: true);
+            // Nobody is offered a ban of their own account.
+            final ban =
+                _communityBanAllowed(context, watch: true) &&
+                !_watchIsPostAuthor(context);
+            if (adminTools.isEmpty &&
+                !communityLabel &&
+                !communityLabelRetraction &&
+                !communityRemoval &&
+                !restore &&
+                !ban) {
               return const SizedBox.shrink();
             }
             return Column(
@@ -413,6 +602,53 @@ class _PostOptionsMenuState extends State<PostOptionsMenu> {
                       style: tool.destructive
                           ? const TextStyle(color: Colors.red)
                           : null,
+                    ),
+                  ),
+                if (communityLabel)
+                  MenuItemButton(
+                    onPressed: _runCommunityLabel,
+                    leadingIcon: Icon(PostAdminTool.markNsfw.icon, size: 20),
+                    child: Text(PostAdminTool.markNsfw.label),
+                  ),
+                if (communityLabelRetraction)
+                  MenuItemButton(
+                    onPressed: _runCommunityLabelRetraction,
+                    leadingIcon: Icon(
+                      PostAdminTool.removeNsfwLabel.icon,
+                      size: 20,
+                    ),
+                    child: Text(PostAdminTool.removeNsfwLabel.label),
+                  ),
+                if (communityRemoval)
+                  MenuItemButton(
+                    onPressed: _runCommunityRemoval,
+                    leadingIcon: const Icon(
+                      Icons.delete_outline,
+                      size: 20,
+                      color: Colors.red,
+                    ),
+                    child: const Text(
+                      'Remove',
+                      style: TextStyle(color: Colors.red),
+                    ),
+                  ),
+                if (restore)
+                  MenuItemButton(
+                    onPressed: _runRestore,
+                    leadingIcon: const Icon(Icons.restore, size: 20),
+                    child: const Text('Restore post'),
+                  ),
+                if (ban)
+                  MenuItemButton(
+                    onPressed: _runCommunityBan,
+                    leadingIcon: const Icon(
+                      Icons.block,
+                      size: 20,
+                      color: Colors.red,
+                    ),
+                    child: const Text(
+                      'Ban from community',
+                      style: TextStyle(color: Colors.red),
                     ),
                   ),
               ],

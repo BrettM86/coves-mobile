@@ -1,3 +1,4 @@
+import 'package:coves_flutter/models/community_moderation.dart';
 import 'package:coves_flutter/models/moderation.dart';
 import 'package:coves_flutter/models/viewer_authority.dart';
 import 'package:coves_flutter/providers/viewer_authority_provider.dart';
@@ -149,6 +150,117 @@ void main() {
       expect(
         adminToolAllowed(
           capability: ModerationCapability.remove,
+          capabilities: arranged.capabilities,
+          loadedUnderSessionKey: arranged.stamp,
+          authority: arranged.authority,
+        ),
+        row.allowed,
+        reason: row.name,
+      );
+    }
+  });
+
+  test('B10 community tools need the remove token and a stamp from the '
+      'current session, and ignore instance revocation', () async {
+    const communityRemove = {CommunityModerationCapability.remove};
+    final rows =
+        <
+          ({
+            String name,
+            Future<
+              ({
+                Set<CommunityModerationCapability> capabilities,
+                Object? stamp,
+                ViewerAuthorityProvider authority,
+              })
+            >
+            Function()
+            arrange,
+            bool allowed,
+          })
+        >[
+          (
+            name: 'capability present, stamp from the current session',
+            arrange: () async {
+              final (_, authority) = await authorityFor(
+                'did:plc:community-mod',
+                admin: false,
+              );
+              return (
+                capabilities: communityRemove,
+                stamp: authority.sessionKey,
+                authority: authority,
+              );
+            },
+            allowed: true,
+          ),
+          (
+            name: 'instance authority revoked',
+            arrange: () async {
+              final (_, authority) = await authorityFor('did:plc:admin-a');
+              authority.markRevoked();
+              expect(authority.isRevoked, isTrue);
+              return (
+                capabilities: communityRemove,
+                stamp: authority.sessionKey,
+                authority: authority,
+              );
+            },
+            allowed: true,
+          ),
+          (
+            name: 'stamp from another session',
+            arrange: () async {
+              final (auth, authority) = await authorityFor(
+                'did:plc:community-mod',
+                admin: false,
+              );
+              final stamp = authority.sessionKey;
+              auth.setSignedInDid('did:plc:other-mod');
+              await pumpEventQueue();
+              return (
+                capabilities: communityRemove,
+                stamp: stamp,
+                authority: authority,
+              );
+            },
+            allowed: false,
+          ),
+          (
+            name: 'signed out',
+            arrange: () async {
+              final (_, authority) = await authorityFor(null);
+              expect(authority.sessionKey, isNull);
+              return (
+                capabilities: communityRemove,
+                stamp: authority.sessionKey,
+                authority: authority,
+              );
+            },
+            allowed: false,
+          ),
+          (
+            name: 'capability absent',
+            arrange: () async {
+              final (_, authority) = await authorityFor(
+                'did:plc:community-mod',
+                admin: false,
+              );
+              return (
+                capabilities: const <CommunityModerationCapability>{},
+                stamp: authority.sessionKey,
+                authority: authority,
+              );
+            },
+            allowed: false,
+          ),
+        ];
+
+    for (final row in rows) {
+      final arranged = await row.arrange();
+      expect(
+        communityToolAllowed(
+          capability: CommunityModerationCapability.remove,
           capabilities: arranged.capabilities,
           loadedUnderSessionKey: arranged.stamp,
           authority: arranged.authority,

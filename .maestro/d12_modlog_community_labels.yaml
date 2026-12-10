@@ -1,0 +1,88 @@
+# Section D — public moderation log (guest), community NSFW label filters
+# (community moderator NSFW PRD, chunk 05): the action filter offers
+# "NSFW labels" and "NSFW label removals" only while a community filter is
+# set, because listActions accepts label actions only with a community.
+# Clearing the community drops a label action back to All actions.
+# PRECONDITION: signed out (run after a2_signout_landing). Reaches the log
+# the way d6 does, through "Explore communities" and the discovery screen's
+# "Moderation log" card, and filters to "News" (!news@coves.social).
+# The local log may hold no label actions, so a label filter shows label
+# rows or the filtered empty message. Leaves the app signed out.
+appId: social.coves.dev
+---
+- retry:
+    maxRetries: 2
+    commands:
+      - launchApp:
+          stopApp: true
+      - extendedWaitUntil:
+          visible: "Sign in"
+          timeout: 30000
+- waitForAnimationToEnd:
+    timeout: 5000
+- tapOn: "Explore communities"
+- extendedWaitUntil:
+    visible: "Discover feed.*"
+    timeout: 30000
+- tapOn: "Communities"
+- waitForAnimationToEnd:
+    timeout: 5000
+- extendedWaitUntil:
+    visible: "Popular[\\s\\S]*"
+    timeout: 15000
+- scrollUntilVisible:
+    element: "Moderation log[\\s\\S]*"
+    direction: DOWN
+    timeout: 20000
+- tapOn: "Moderation log[\\s\\S]*"
+- extendedWaitUntil:
+    visible: "All actions"
+    timeout: 15000
+# Without a community filter the menu holds All actions, Removals and
+# Restores only
+- tapOn: "All actions"
+- extendedWaitUntil:
+    visible: "Restores"
+    timeout: 10000
+- assertNotVisible: "NSFW labels"
+- assertNotVisible: "NSFW label removals"
+- tapOn: "Removals"
+- extendedWaitUntil:
+    visible: "[\\s\\S]*(removed|No moderation actions match these filters\\.)[\\s\\S]*"
+    timeout: 15000
+# Pick the community
+- tapOn: "Community"
+- extendedWaitUntil:
+    visible: "Filter by community"
+    timeout: 15000
+- extendedWaitUntil:
+    visible: "(N\\n)?News[\\s\\S]*"
+    timeout: 15000
+- tapOn: "(N\\n)?News[\\s\\S]*"
+- extendedWaitUntil:
+    visible: "Community filter\\n!news@coves.social"
+    timeout: 15000
+# With the community set the menu adds the two label actions
+- tapOn: "Removals"
+- extendedWaitUntil:
+    visible: "NSFW labels"
+    timeout: 10000
+- assertVisible: "NSFW label removals"
+- tapOn: "NSFW label removals"
+- extendedWaitUntil:
+    visible: "Community filter\\n!news@coves.social"
+    timeout: 15000
+- extendedWaitUntil:
+    visible: "[\\s\\S]*(removed the NSFW label from|stopped applying|No moderation actions match these filters\\.)[\\s\\S]*"
+    timeout: 15000
+- assertNotVisible: "[\\s\\S]*marked (a|an) [a-z]+ NSFW[\\s\\S]*"
+- assertVisible: "NSFW label removals"
+- takeScreenshot: build/maestro/d12_modlog_label_removals
+# Clearing the community drops the label action back to All actions
+- tapOn: "Clear community filter"
+- extendedWaitUntil:
+    visible: "All actions"
+    timeout: 15000
+- assertNotVisible: "NSFW label removals"
+- assertNotVisible: "Community filter[\\s\\S]*"
+- takeScreenshot: build/maestro/d12_modlog_cleared

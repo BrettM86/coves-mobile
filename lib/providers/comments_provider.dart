@@ -6,6 +6,7 @@ import 'package:sentry_flutter/sentry_flutter.dart';
 
 import '../models/comment.dart';
 import '../models/comment_thread_tree.dart';
+import '../models/community_moderation.dart';
 import '../models/image_attachment.dart';
 import '../models/moderation.dart';
 import '../models/moderation_action.dart';
@@ -157,11 +158,9 @@ class CommentsProvider with ChangeNotifier {
     }
     final authorityDid =
         state.localRemoval?.serviceDid ?? action?.action.authorityDid;
-    final sequence = ++_removalSequence;
-    _removals[commentUri] = (
-      sequence: sequence,
-      served: null,
-      moderation: ModerationView(
+    _recordRemoval(
+      commentUri,
+      ModerationView(
         state: ModerationState.removed,
         contentLabels: state.moderation.contentLabels,
         sources: [
@@ -172,6 +171,45 @@ class CommentsProvider with ChangeNotifier {
             ),
         ],
       ),
+    );
+  }
+
+  /// Records a confirmed removal of [commentUri] by the moderators of
+  /// [communityDid] and shows it as the removed placeholder, like
+  /// [markCommentRemoved]. The placeholder's moderation carries one
+  /// community-scoped source for [communityDid].
+  void markCommentRemovedByCommunity({
+    required String commentUri,
+    required String communityDid,
+  }) {
+    if (_isDisposed) {
+      return;
+    }
+    _recordRemoval(
+      commentUri,
+      ModerationView(
+        state: ModerationState.removed,
+        sources: [
+          ModerationSource(
+            authorityDid: communityDid,
+            scope: ModerationScope(
+              kind: ModerationScopeKind.community,
+              communityDid: communityDid,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Records the removal of [commentUri] held by [moderation] and applies
+  /// its placeholder to the loaded tree.
+  void _recordRemoval(String commentUri, ModerationView moderation) {
+    final sequence = ++_removalSequence;
+    _removals[commentUri] = (
+      sequence: sequence,
+      served: null,
+      moderation: moderation,
     );
 
     final current = _controller.items;
@@ -215,12 +253,47 @@ class CommentsProvider with ChangeNotifier {
     );
   }
 
+  /// Shows the server's [served] copy of a loaded comment in place of the
+  /// loaded one, keeping the node's replies. Nothing when the tree does not
+  /// hold it.
+  void replaceServedComment(CommentView served) {
+    if (_isDisposed) {
+      return;
+    }
+    final node = _tree.findByUri(served.uri);
+    if (node == null) {
+      return;
+    }
+    _controller.replaceItems(
+      _tree.replaceNode(node.copyWith(comment: served)).tree.nodes,
+    );
+  }
+
   /// Forgets the removal of [commentUri] recorded through
   /// [markCommentRemoved], after the comment was restored, so the overlay
   /// no longer replaces it. Nodes already showing the placeholder keep it
   /// until a reload replaces them with what the server serves.
   void clearCommentRemoval(String commentUri) {
     _removals.remove(commentUri);
+  }
+
+  /// The loaded copy of the comment at [commentUri], wherever it is in the
+  /// loaded tree; null when the tree does not hold it.
+  CommentView? loadedComment(String commentUri) {
+    CommentView? find(List<ThreadViewComment> threads) {
+      for (final thread in threads) {
+        if (thread.comment.uri == commentUri) {
+          return thread.comment;
+        }
+        final found = find(thread.replies ?? const []);
+        if (found != null) {
+          return found;
+        }
+      }
+      return null;
+    }
+
+    return find(_controller.items);
   }
 
   /// The sequence number of the latest removal recorded through
@@ -913,11 +986,17 @@ class CommentsProvider with ChangeNotifier {
       return;
     }
     final served = entry?.comment;
+    final viewer = served?.viewer;
+    final offersRestore =
+        viewer != null &&
+        (viewer.moderation.contains(ModerationCapability.restore) ||
+            viewer.communityModeration.contains(
+              CommunityModerationCapability.restore,
+            ));
     if (served == null ||
         !served.isDeleted ||
         served.moderation?.state != ModerationState.removed ||
-        !(served.viewer?.moderation.contains(ModerationCapability.restore) ??
-            false)) {
+        !offersRestore) {
       return;
     }
     _removals[commentUri] = (

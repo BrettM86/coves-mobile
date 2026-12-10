@@ -1,0 +1,140 @@
+# Section G — Act-as on post Remove and Restore (community moderators PRD,
+# chunk 02): for a viewer who is both instance admin and community
+# owner/moderator, the post detail ⋮ menu shows one "Remove post" whose
+# sheet has an "Act as: Community / Coves admin" choice defaulting to
+# Community. A community removal turns detail into the community tombstone,
+# whose restore needs no reason; choosing Coves admin switches to the admin
+# form. Each restore replaces the tombstone with the post.
+#
+# Self-contained round-trip: the flow ends with the post restored, so it can
+# be re-run.
+#
+# Target: "LC02 feed 1795927025436" (not authored by mari) in
+# !lcmods56659 (c-lcmods56659.coves.social, did:plc:4d5ueql43pzgcx4dc6y5f5sk),
+# whose owners are mari and livecheck.local.coves.dev.
+#
+# NOT in config.yaml's flowsOrder: the community is reachable only by adb
+# deep link, so fire it BEFORE running this flow. Signed in as
+# mari.local.coves.dev (instance admin + community owner):
+#   adb shell am force-stop social.coves.dev
+#   adb shell am start -n social.coves.dev/social.coves.MainActivity \
+#     -a android.intent.action.VIEW \
+#     -d 'social.coves:///community/did%3Aplc%3A4d5ueql43pzgcx4dc6y5f5sk'
+# The `standalone` tag is excluded in config.yaml.
+appId: social.coves.dev
+tags:
+  - standalone
+---
+- extendedWaitUntil:
+    visible: "LC02 feed 1795927025436"
+    timeout: 30000
+- tapOn: "LC02 feed 1795927025436"
+- extendedWaitUntil:
+    visible: "More options"
+    timeout: 15000
+- assertVisible: "[\\s\\S]*Live check chunk 02 feed post\\.[\\s\\S]*"
+
+# Check 1: one "Remove post" in the menu
+- tapOn: "More options"
+- extendedWaitUntil:
+    visible: "Report post"
+    timeout: 10000
+- assertVisible: "Remove post"
+- assertNotVisible:
+    text: "Remove post"
+    index: 1
+- takeScreenshot: build/maestro/g7_menu
+
+# Check 2: the sheet offers Act as, defaulting to Community
+- tapOn: "Remove post"
+- extendedWaitUntil:
+    visible: "Act as"
+    timeout: 10000
+- assertVisible: ".*Community.*"
+- assertVisible: ".*Coves admin.*"
+- extendedWaitUntil:
+    visible: "Remove from community"
+    timeout: 10000
+- assertVisible: "This post will be removed from the community."
+- takeScreenshot: build/maestro/g7_remove_sheet_default
+
+# Check 3: a community removal shows the community tombstone in place
+- tapOn: "Moderator discretion"
+- tapOn: "Remove"
+- extendedWaitUntil:
+    visible: "\\[Removed by community moderator\\][\\s\\S]*"
+    timeout: 20000
+- assertVisible: "Restore post"
+- takeScreenshot: build/maestro/g7_tombstone
+
+# Check 4: a community-removed post's Restore is community-only (the
+# viewer's instance moderation does not list restore there), so it asks for
+# no reason and no authority
+- tapOn: "Restore post"
+- extendedWaitUntil:
+    visible: "Restore to community"
+    timeout: 10000
+- assertVisible: "This post will be restored to the community."
+- assertNotVisible: "Act as"
+- assertNotVisible: "Moderator discretion"
+- takeScreenshot: build/maestro/g7_restore_sheet_community
+- tapOn: "Restore"
+
+# Check 5: the restored post replaces the tombstone
+- extendedWaitUntil:
+    visible: "[\\s\\S]*Live check chunk 02 feed post\\.[\\s\\S]*"
+    timeout: 20000
+- assertNotVisible: "\\[Removed by community moderator\\][\\s\\S]*"
+- takeScreenshot: build/maestro/g7_restored_community
+
+# Check 6: choosing Coves admin in the Remove sheet switches to the admin
+# form and removes as a server admin
+- tapOn: "More options"
+- extendedWaitUntil:
+    visible: "Remove post"
+    timeout: 10000
+- tapOn: "Remove post"
+- extendedWaitUntil:
+    visible: "Remove from community"
+    timeout: 10000
+- tapOn: ".*Coves admin.*"
+- extendedWaitUntil:
+    visible: "Private note.*"
+    timeout: 10000
+- assertNotVisible: "Remove from community"
+- takeScreenshot: build/maestro/g7_remove_sheet_admin
+- tapOn: "Moderator discretion"
+- tapOn: "Remove"
+- extendedWaitUntil:
+    visible: "\\[Removed by server admin\\][\\s\\S]*"
+    timeout: 20000
+- assertVisible: "Restore post"
+- takeScreenshot: build/maestro/g7_tombstone_admin
+
+# Check 7: that tombstone's Restore. The backend lists restore in the
+# tombstone's communityModeration only while the post's community status is
+# still removed (Q12), and that varied between runs on the local stack: when
+# it is listed, the sheet shows Act as defaulting to Community ("Restore to
+# community"); otherwise the admin form. Either way, restore as Coves admin.
+- tapOn: "Restore post"
+- extendedWaitUntil:
+    visible: "Restore to community|Restore post"
+    timeout: 10000
+- runFlow:
+    when:
+      visible: "Act as"
+    commands:
+      - assertVisible: "Restore to community"
+      - takeScreenshot: build/maestro/g7_restore_sheet_act_as
+      - tapOn: ".*Coves admin.*"
+- extendedWaitUntil:
+    visible: "Moderator discretion"
+    timeout: 10000
+- takeScreenshot: build/maestro/g7_restore_sheet_admin
+- tapOn: "Moderator discretion"
+- tapOn: "Restore"
+- extendedWaitUntil:
+    visible: "[\\s\\S]*Live check chunk 02 feed post\\.[\\s\\S]*"
+    timeout: 20000
+- assertNotVisible: "\\[Removed by server admin\\][\\s\\S]*"
+- takeScreenshot: build/maestro/g7_restored_admin

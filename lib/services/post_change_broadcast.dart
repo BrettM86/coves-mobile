@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../models/post.dart';
+import '../models/post_get_result.dart';
 
 sealed class PostChange {
   const PostChange();
@@ -18,6 +19,15 @@ final class PostReplaced extends PostChange {
   final PostView post;
 }
 
+/// A removed post stays where it is shown, as [tombstone].
+final class PostWithheld extends PostChange {
+  const PostWithheld(this.tombstone);
+
+  final PostTombstone tombstone;
+
+  String get uri => tombstone.uri;
+}
+
 typedef PostChangeListener = void Function(PostChange change);
 
 class PostChangeBroadcast {
@@ -26,6 +36,9 @@ class PostChangeBroadcast {
   void removePost(String uri) => _dispatch(PostRemoved(uri));
 
   void replacePost(PostView post) => _dispatch(PostReplaced(post));
+
+  void withholdPost(PostTombstone tombstone) =>
+      _dispatch(PostWithheld(tombstone));
 
   void addPostChangeListener(PostChangeListener listener) {
     _listeners.add(listener);

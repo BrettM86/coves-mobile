@@ -1,6 +1,16 @@
+import 'community.dart';
 import 'moderation.dart';
 
-enum ModerationActionKind { remove, restore, label, retractLabel, unknown }
+enum ModerationActionKind {
+  remove,
+  restore,
+  label,
+  retractLabel,
+  grantRole,
+  removeRole,
+  transferOwnership,
+  unknown,
+}
 
 enum ModerationReason {
   spam,
@@ -9,6 +19,7 @@ enum ModerationReason {
   illegalContent,
   ruleViolation,
   moderatorDiscretion,
+  subjectMoved,
   unknown,
 }
 
@@ -27,6 +38,8 @@ extension ModerationReasonWireToken on ModerationReason {
       'social.coves.moderation.defs#reasonRuleViolation',
     ModerationReason.moderatorDiscretion =>
       'social.coves.moderation.defs#reasonModeratorDiscretion',
+    ModerationReason.subjectMoved =>
+      'social.coves.moderation.defs#reasonSubjectMoved',
     ModerationReason.unknown => null,
   };
 }
@@ -63,6 +76,11 @@ class ModerationActionRef {
   }
 }
 
+/// An AT-URI naming an account: `at://` followed by a DID and nothing else.
+final RegExp _accountUriPattern = RegExp(
+  r'^at://(did:[a-z]+:[a-zA-Z0-9._:%-]*[a-zA-Z0-9._-])$',
+);
+
 class ModerationSubjectRef {
   const ModerationSubjectRef({
     required this.uri,
@@ -77,6 +95,13 @@ class ModerationSubjectRef {
 
   /// The root post of a comment's thread; null when absent or not given.
   final String? rootUri;
+
+  /// The account DID when [uri] names an account (exactly `at://<did>`);
+  /// null for a record URI.
+  String? get accountDid {
+    final match = _accountUriPattern.firstMatch(uri);
+    return match?.group(1);
+  }
 
   static ModerationSubjectRef? tryParse(Object? json) {
     if (json is! Map<String, dynamic>) {
@@ -149,7 +174,16 @@ class ModerationActionView {
     this.reason,
     this.reverses,
     this.contentSnapshot,
+    this.adminActing = false,
+    this.role,
   });
+
+  /// Whether a Coves admin took this action on the community's behalf.
+  final bool adminActing;
+
+  /// The role a role action granted, removed or transferred; null when the
+  /// row names none.
+  final CommunityRole? role;
 
   final ModerationActionRef ref;
   final ModerationActionKind action;
@@ -193,6 +227,7 @@ class ModerationActionView {
 
     final actor = json['actor'];
     final reason = json['reason'];
+    final role = json['role'];
     return ModerationActionView(
       ref: ref,
       action: switch (action) {
@@ -200,6 +235,9 @@ class ModerationActionView {
         'restore' => ModerationActionKind.restore,
         'label' => ModerationActionKind.label,
         'retract-label' => ModerationActionKind.retractLabel,
+        'grant-role' => ModerationActionKind.grantRole,
+        'remove-role' => ModerationActionKind.removeRole,
+        'transfer-ownership' => ModerationActionKind.transferOwnership,
         _ => ModerationActionKind.unknown,
       },
       createdAt: date,
@@ -220,6 +258,14 @@ class ModerationActionView {
       authorityDid: authorityDid,
       scope: ModerationScope.fromJson(scope),
       origin: origin,
+      adminActing: json['adminActing'] == true,
+      role: role is String
+          ? switch (role) {
+              'owner' => CommunityRole.owner,
+              'moderator' => CommunityRole.moderator,
+              _ => CommunityRole.unknown,
+            }
+          : null,
     );
   }
 }

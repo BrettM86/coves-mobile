@@ -5,9 +5,11 @@ import 'package:flutter/foundation.dart';
 
 import '../constants/image_upload_limits.dart';
 import '../constants/moderation_constants.dart';
+import '../models/actor_role.dart';
 import '../models/bluesky_profile_import.dart';
 import '../models/comment.dart';
 import '../models/community.dart';
+import '../models/community_moderation.dart';
 import '../models/liked_item.dart';
 import '../models/moderation_action.dart';
 import '../models/moderation_subject_state.dart';
@@ -538,6 +540,513 @@ class CovesApiService {
     );
   }
 
+  /// Reads the community moderation state of the post or comment at
+  /// [subjectUri], or of the account DID [subjectUri] in [community] (an
+  /// account subject needs the community). Every failure, including a
+  /// response without an integer version, is an [ApiException].
+  Future<CommunityModerationState> getCommunityState(
+    String subjectUri, {
+    String? community,
+  }) {
+    return _request(
+      operation: 'fetch community moderation state',
+      send: () => _dio.get(
+        '/xrpc/social.coves.moderation.getCommunityState',
+        queryParameters: {'subject': subjectUri, 'community': ?community},
+      ),
+      parse: (data) => CommunityModerationState.fromJson(_asJsonMap(data)),
+    );
+  }
+
+  /// Removes the post at [subjectUri] from its community at
+  /// [expectedVersion] for [code]. [reason] is the message shown to the
+  /// author and is omitted from the body when null.
+  ///
+  /// Throws [ArgumentError] without sending a request when [code] is
+  /// [CommunityRemovalCode.unknown]; every other failure is an
+  /// [ApiException].
+  Future<CommunityMutationResult> removePost({
+    required String subjectUri,
+    required CommunityRemovalCode code,
+    String? reason,
+    required int expectedVersion,
+    required String idempotencyKey,
+  }) async {
+    final codeToken = code.wireToken;
+    if (codeToken == null) {
+      throw ArgumentError.value(code, 'code', 'must be a known removal code');
+    }
+    return _request(
+      operation: 'remove community post',
+      send: () => _dio.post(
+        '/xrpc/social.coves.community.removePost',
+        data: {
+          'subject': subjectUri,
+          'code': codeToken,
+          'reason': ?reason,
+          'expectedVersion': expectedVersion,
+          'idempotencyKey': idempotencyKey,
+        },
+      ),
+      parse: (data) => CommunityMutationResult.fromJson(_asJsonMap(data)),
+    );
+  }
+
+  /// The viewer's open community invitations, each with the roster version
+  /// to answer it at. Every failure is an [ApiException].
+  Future<List<ViewerInvitation>> listViewerInvitations() {
+    return _request(
+      operation: 'fetch viewer invitations',
+      send: () =>
+          _dio.get('/xrpc/social.coves.community.listViewerInvitations'),
+      parse: (data) =>
+          ViewerInvitationsResponse.fromJson(_asJsonMap(data)).invitations,
+    );
+  }
+
+  /// Accepts the invitation [invitation] at [expectedVersion]. Every failure
+  /// is an [ApiException].
+  Future<RosterMutationResult> acceptInvitation({
+    required String invitation,
+    required int expectedVersion,
+    required String idempotencyKey,
+  }) {
+    return _request(
+      operation: 'accept community invitation',
+      send: () => _dio.post(
+        '/xrpc/social.coves.community.acceptInvitation',
+        data: {
+          'invitation': invitation,
+          'expectedVersion': expectedVersion,
+          'idempotencyKey': idempotencyKey,
+        },
+      ),
+      parse: (data) => RosterMutationResult.fromJson(_asJsonMap(data)),
+    );
+  }
+
+  /// Declines the invitation [invitation] at [expectedVersion]. Every failure
+  /// is an [ApiException].
+  Future<void> declineInvitation({
+    required String invitation,
+    required int expectedVersion,
+    required String idempotencyKey,
+  }) {
+    return _request<void>(
+      operation: 'decline community invitation',
+      send: () => _dio.post(
+        '/xrpc/social.coves.community.declineInvitation',
+        data: {
+          'invitation': invitation,
+          'expectedVersion': expectedVersion,
+          'idempotencyKey': idempotencyKey,
+        },
+      ),
+      parse: (_) {},
+    );
+  }
+
+  /// Bans the account DID [subject] from [community] at [expectedVersion].
+  /// [reason] is shown to the banned account; a null [expiresAt] bans
+  /// permanently. Null fields are omitted from the body. Every failure is an
+  /// [ApiException].
+  Future<CommunityMutationResult> banAccount({
+    required String community,
+    required String subject,
+    String? reason,
+    String? expiresAt,
+    required int expectedVersion,
+    required String idempotencyKey,
+  }) {
+    return _request(
+      operation: 'ban community account',
+      send: () => _dio.post(
+        '/xrpc/social.coves.community.banAccount',
+        data: {
+          'community': community,
+          'subject': subject,
+          'reason': ?reason,
+          'expiresAt': ?expiresAt,
+          'expectedVersion': expectedVersion,
+          'idempotencyKey': idempotencyKey,
+        },
+      ),
+      parse: (data) => CommunityMutationResult.fromJson(_asJsonMap(data)),
+    );
+  }
+
+  /// Invites the account [subject] (a handle or DID) to moderate
+  /// [community] at the roster version [expectedVersion]. Every failure is
+  /// an [ApiException].
+  Future<CommunityInvitationResult> inviteModerator({
+    required String community,
+    required String subject,
+    required int expectedVersion,
+    required String idempotencyKey,
+  }) {
+    return _request(
+      operation: 'invite community moderator',
+      send: () => _dio.post(
+        '/xrpc/social.coves.community.inviteModerator',
+        data: {
+          'community': community,
+          'subject': subject,
+          'expectedVersion': expectedVersion,
+          'idempotencyKey': idempotencyKey,
+        },
+      ),
+      parse: (data) => CommunityInvitationResult.fromJson(_asJsonMap(data)),
+    );
+  }
+
+  /// Offers ownership of [community] to the moderator [subject] (a handle or
+  /// DID) at the roster version [expectedVersion]. Every failure is an
+  /// [ApiException].
+  Future<CommunityInvitationResult> offerOwnership({
+    required String community,
+    required String subject,
+    required int expectedVersion,
+    required String idempotencyKey,
+  }) {
+    return _request(
+      operation: 'offer community ownership',
+      send: () => _dio.post(
+        '/xrpc/social.coves.community.offerOwnership',
+        data: {
+          'community': community,
+          'subject': subject,
+          'expectedVersion': expectedVersion,
+          'idempotencyKey': idempotencyKey,
+        },
+      ),
+      parse: (data) => CommunityInvitationResult.fromJson(_asJsonMap(data)),
+    );
+  }
+
+  /// Removes the moderator DID [subject] from [community] at the roster
+  /// version [expectedVersion]. Every failure is an [ApiException].
+  Future<RosterMutationResult> removeModerator({
+    required String community,
+    required String subject,
+    required int expectedVersion,
+    required String idempotencyKey,
+  }) {
+    return _request(
+      operation: 'remove community moderator',
+      send: () => _dio.post(
+        '/xrpc/social.coves.community.removeModerator',
+        data: {
+          'community': community,
+          'subject': subject,
+          'expectedVersion': expectedVersion,
+          'idempotencyKey': idempotencyKey,
+        },
+      ),
+      parse: (data) => RosterMutationResult.fromJson(_asJsonMap(data)),
+    );
+  }
+
+  /// Gives up the viewer's moderator role in [community] at the roster
+  /// version [expectedVersion]. Every failure is an [ApiException].
+  Future<RosterMutationResult> resignModerator({
+    required String community,
+    required int expectedVersion,
+    required String idempotencyKey,
+  }) {
+    return _request(
+      operation: 'resign community moderator',
+      send: () => _dio.post(
+        '/xrpc/social.coves.community.resignModerator',
+        data: {
+          'community': community,
+          'expectedVersion': expectedVersion,
+          'idempotencyKey': idempotencyKey,
+        },
+      ),
+      parse: (data) => RosterMutationResult.fromJson(_asJsonMap(data)),
+    );
+  }
+
+  /// The pending invitations of [community]; malformed items are skipped
+  /// and counted in a debug log. A response without an `invitations` list
+  /// fails. Every failure is an [ApiException].
+  Future<List<InvitationView>> listInvitations({required String community}) {
+    return _request(
+      operation: 'fetch community invitations',
+      send: () => _dio.get(
+        '/xrpc/social.coves.community.listInvitations',
+        queryParameters: {'community': community},
+      ),
+      parse: (data) {
+        final items = _asJsonMap(data)['invitations'];
+        if (items is! List) {
+          throw const FormatException('invitations must be a list');
+        }
+        final invitations = [
+          for (final item in items)
+            if (item is Map<String, dynamic>) ?InvitationView.tryFromJson(item),
+        ];
+        if (kDebugMode && invitations.length < items.length) {
+          debugPrint(
+            '⚠️ listInvitations dropped '
+            '${items.length - invitations.length} of ${items.length} '
+            'malformed entries',
+          );
+        }
+        return invitations;
+      },
+    );
+  }
+
+  /// Lists the bans of [community], one page at a time. Null [limit] and
+  /// [cursor] are omitted from the query. Every failure is an
+  /// [ApiException].
+  Future<CommunityBansPage> listBans({
+    required String community,
+    int? limit,
+    String? cursor,
+  }) {
+    return _request(
+      operation: 'fetch community bans',
+      send: () => _dio.get(
+        '/xrpc/social.coves.community.listBans',
+        queryParameters: {
+          'community': community,
+          'limit': ?limit,
+          'cursor': ?cursor,
+        },
+      ),
+      parse: (data) => CommunityBansPage.fromJson(_asJsonMap(data)),
+    );
+  }
+
+  /// Lists the open reports of [community], one page at a time.
+  Future<CommunityReportsPage> listReports({
+    required String community,
+    int? limit,
+    String? cursor,
+  }) {
+    return _request(
+      operation: 'fetch community reports',
+      send: () => _dio.get(
+        '/xrpc/social.coves.community.listReports',
+        queryParameters: {
+          'community': community,
+          'limit': ?limit,
+          'cursor': ?cursor,
+        },
+      ),
+      parse: (data) => CommunityReportsPage.fromJson(_asJsonMap(data)),
+    );
+  }
+
+  /// Dismisses the open reports on [subject] in [community]; returns the
+  /// number of reports dismissed.
+  Future<int> dismissReports({
+    required String community,
+    required String subject,
+    required String idempotencyKey,
+  }) {
+    return _request(
+      operation: 'dismiss community reports',
+      send: () => _dio.post(
+        '/xrpc/social.coves.community.dismissReports',
+        data: {
+          'community': community,
+          'subject': subject,
+          'idempotencyKey': idempotencyKey,
+        },
+      ),
+      parse: (data) {
+        final dismissedCount = _asJsonMap(data)['dismissedCount'];
+        if (dismissedCount is! int) {
+          throw const FormatException('dismissedCount must be an integer');
+        }
+        return dismissedCount;
+      },
+    );
+  }
+
+  /// Retracts the community's NSFW label from [subject] at
+  /// [expectedVersion]. Every failure is an [ApiException].
+  Future<CommunityMutationResult> retractCommunityContentLabel({
+    required String subject,
+    required int expectedVersion,
+    required String idempotencyKey,
+  }) {
+    return _request(
+      operation: 'retract community content label',
+      send: () => _dio.post(
+        '/xrpc/social.coves.community.retractContentLabel',
+        data: {
+          'subject': subject,
+          'labelValue': 'nsfw',
+          'expectedVersion': expectedVersion,
+          'idempotencyKey': idempotencyKey,
+        },
+      ),
+      parse: (data) => CommunityMutationResult.fromJson(_asJsonMap(data)),
+    );
+  }
+
+  /// Marks the post or comment [subject] at [cid] NSFW with the community's
+  /// label at [expectedVersion]. Every failure is an [ApiException].
+  Future<CommunityMutationResult> labelCommunityContent({
+    required String subject,
+    required String cid,
+    required int expectedVersion,
+    required String idempotencyKey,
+  }) {
+    return _request(
+      operation: 'label community content',
+      send: () => _dio.post(
+        '/xrpc/social.coves.community.labelContent',
+        data: {
+          'subject': subject,
+          'cid': cid,
+          'labelValue': 'nsfw',
+          'expectedVersion': expectedVersion,
+          'idempotencyKey': idempotencyKey,
+        },
+      ),
+      parse: (data) => CommunityMutationResult.fromJson(_asJsonMap(data)),
+    );
+  }
+
+  /// Denies the community appeal [appealId]. Every failure is an
+  /// [ApiException].
+  Future<CommunityAppealDenial> denyCommunityAppeal({
+    required String appealId,
+    required String idempotencyKey,
+  }) {
+    return _request(
+      operation: 'deny community appeal',
+      send: () => _dio.post(
+        '/xrpc/social.coves.community.denyAppeal',
+        data: {'appealId': appealId, 'idempotencyKey': idempotencyKey},
+      ),
+      parse: (data) => CommunityAppealDenial.fromJson(_asJsonMap(data)),
+    );
+  }
+
+  /// Lifts the ban of the account DID [subject] from [community] at
+  /// [expectedVersion]. Every failure is an [ApiException].
+  Future<CommunityMutationResult> unbanAccount({
+    required String community,
+    required String subject,
+    required int expectedVersion,
+    required String idempotencyKey,
+  }) {
+    return _request(
+      operation: 'unban community account',
+      send: () => _dio.post(
+        '/xrpc/social.coves.community.unbanAccount',
+        data: {
+          'community': community,
+          'subject': subject,
+          'expectedVersion': expectedVersion,
+          'idempotencyKey': idempotencyKey,
+        },
+      ),
+      parse: (data) => CommunityMutationResult.fromJson(_asJsonMap(data)),
+    );
+  }
+
+  /// Restores the post at [subjectUri], which its community removed, at
+  /// [expectedVersion]. Every failure is an [ApiException].
+  Future<CommunityMutationResult> restorePost({
+    required String subjectUri,
+    required int expectedVersion,
+    required String idempotencyKey,
+  }) {
+    return _request(
+      operation: 'restore community post',
+      send: () => _dio.post(
+        '/xrpc/social.coves.community.restorePost',
+        data: {
+          'subject': subjectUri,
+          'expectedVersion': expectedVersion,
+          'idempotencyKey': idempotencyKey,
+        },
+      ),
+      parse: (data) => CommunityMutationResult.fromJson(_asJsonMap(data)),
+    );
+  }
+
+  /// Removes the comment at [subjectUri] from its community at
+  /// [expectedVersion] for [code]. [reason] is the message shown to the
+  /// author and is omitted from the body when null.
+  ///
+  /// Throws [ArgumentError] without sending a request when [code] is
+  /// [CommunityRemovalCode.unknown]; every other failure is an
+  /// [ApiException].
+  Future<CommunityMutationResult> removeComment({
+    required String subjectUri,
+    required CommunityRemovalCode code,
+    String? reason,
+    required int expectedVersion,
+    required String idempotencyKey,
+  }) async {
+    final codeToken = code.wireToken;
+    if (codeToken == null) {
+      throw ArgumentError.value(code, 'code', 'must be a known removal code');
+    }
+    return _request(
+      operation: 'remove community comment',
+      send: () => _dio.post(
+        '/xrpc/social.coves.community.removeComment',
+        data: {
+          'subject': subjectUri,
+          'code': codeToken,
+          'reason': ?reason,
+          'expectedVersion': expectedVersion,
+          'idempotencyKey': idempotencyKey,
+        },
+      ),
+      parse: (data) => CommunityMutationResult.fromJson(_asJsonMap(data)),
+    );
+  }
+
+  /// Restores the comment at [subjectUri], which its community removed, at
+  /// [expectedVersion]. Every failure is an [ApiException].
+  Future<CommunityMutationResult> restoreComment({
+    required String subjectUri,
+    required int expectedVersion,
+    required String idempotencyKey,
+  }) {
+    return _request(
+      operation: 'restore community comment',
+      send: () => _dio.post(
+        '/xrpc/social.coves.community.restoreComment',
+        data: {
+          'subject': subjectUri,
+          'expectedVersion': expectedVersion,
+          'idempotencyKey': idempotencyKey,
+        },
+      ),
+      parse: (data) => CommunityMutationResult.fromJson(_asJsonMap(data)),
+    );
+  }
+
+  /// Lists the communities in which [actor] holds a role. Every failure,
+  /// including a malformed role list, is an [ApiException].
+  Future<List<ActorRoleView>> getActorRoles(String actor) {
+    return _request(
+      operation: 'fetch actor roles',
+      send: () => _dio.get(
+        '/xrpc/social.coves.community.getActorRoles',
+        queryParameters: {'actor': actor},
+      ),
+      parse: (data) {
+        final roles = _asJsonMap(data)['roles'];
+        if (roles is! List) {
+          throw const FormatException('roles must be a list');
+        }
+        return [for (final role in roles) ActorRoleView.fromJson(role)];
+      },
+    );
+  }
+
   /// Removes [subject] at [expectedVersion] for [reason].
   ///
   /// Throws [ArgumentError] without sending a request when [reason] is
@@ -685,6 +1194,27 @@ class CovesApiService {
         },
       ),
       parse: (_) {},
+    );
+  }
+
+  /// Appeals the community NSFW label on [subject], the signed-in author's
+  /// own post or comment.
+  Future<CommunityLabelAppealResult> appealCommunityContentLabel({
+    required StrongRef subject,
+    String? reason,
+  }) {
+    final trimmedReason = reason?.trim();
+    return _request<CommunityLabelAppealResult>(
+      operation: 'send community label appeal',
+      send: () => _dio.post(
+        '/xrpc/social.coves.community.appealContentLabel',
+        data: {
+          'subject': _strongRefJson(subject),
+          if (trimmedReason != null && trimmedReason.isNotEmpty)
+            'reason': trimmedReason,
+        },
+      ),
+      parse: (data) => CommunityLabelAppealResult.fromJson(_asJsonMap(data)),
     );
   }
 
@@ -909,6 +1439,19 @@ class CovesApiService {
         queryParameters: {'community': community},
       ),
       parse: (data) => CommunityView.fromJson(_asJsonMap(data)),
+    );
+  }
+
+  /// The owner and moderators of [community] (a DID), from
+  /// social.coves.community.getModerators.
+  Future<CommunityRoster> getModerators({required String community}) {
+    return _request(
+      operation: 'fetch community moderators',
+      send: () => _dio.get(
+        '/xrpc/social.coves.community.getModerators',
+        queryParameters: {'community': community},
+      ),
+      parse: (data) => CommunityRoster.fromJson(_asJsonMap(data)),
     );
   }
 

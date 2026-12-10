@@ -34,7 +34,7 @@ String moderationNotificationSentence(
   bool forDisplay = false,
 }) {
   String communityName() =>
-      _communityName(notification, forDisplay: forDisplay);
+      notificationCommunityMention(notification, forDisplay: forDisplay);
   switch (notification.reason) {
     case NotificationReason.communityBanned:
       // The model accepts RFC 3339's lowercase 't' and 'z', which
@@ -76,7 +76,9 @@ String moderationNotificationSentence(
         NotificationReason.mention ||
         NotificationReason.upvote ||
         NotificationReason.contentLabeled ||
-        NotificationReason.appealResolved:
+        NotificationReason.appealResolved ||
+        NotificationReason.communityInvitation ||
+        NotificationReason.communityReport:
       throw ArgumentError.value(
         notification.reason,
         'notification.reason',
@@ -124,9 +126,9 @@ String? moderationNotificationReasonLine(
   return parts.isEmpty ? null : parts.join(' ');
 }
 
-/// The community as `!name@instance`, else `!name`; with [forDisplay], a
-/// word joiner follows the "!".
-String _communityName(
+/// The [notification]'s community as `!name@instance`, else `!name`; with
+/// [forDisplay], a word joiner follows the "!".
+String notificationCommunityMention(
   NotificationView notification, {
   required bool forDisplay,
 }) {

@@ -1,0 +1,53 @@
+# Section G — Author's community-removal notice (community moderators PRD,
+# chunk 05): when the viewer authored a post that the community's
+# moderators removed, the server serves the author the post (not a
+# tombstone) with communityRemoval, and the app shows "Removed by the
+# community's moderators", the removal code as text and the moderators'
+# message, on the feed card and on the detail view.
+#
+# Precondition (NOT done by this flow): signed in as mari.local.coves.dev,
+# remove mari's "Moderator live check post" in !lcmods56659 as Community
+# (post detail ⋮ → Remove post → Act as Community), code Spam, message
+# "LC05 note to author". A community-removed post drops out of the community
+# feed, so this flow reads it from mari's own profile.
+#
+# Not a round trip: on 2026-12-05 the app offered no restore for the
+# author-served post (its ⋮ menu lists Remove post, not Restore post;
+# restore lives only on tombstones). The `standalone` tag is excluded in
+# config.yaml.
+appId: social.coves.dev
+tags:
+  - standalone
+---
+- retry:
+    maxRetries: 2
+    commands:
+      - launchApp:
+          stopApp: true
+      - extendedWaitUntil:
+          visible: "Discover feed.*"
+          timeout: 30000
+- waitForAnimationToEnd:
+    timeout: 5000
+- tapOn: "Me"
+- extendedWaitUntil:
+    visible: "[\\s\\S]*@mari.local.coves.dev[\\s\\S]*"
+    timeout: 15000
+
+# Check 1: the feed card shows the notice with the code and the message
+- scrollUntilVisible:
+    element:
+      text: "[\\s\\S]*Removed by the community's moderators[\\s\\S]*"
+    direction: DOWN
+    timeout: 20000
+- assertVisible: "[\\s\\S]*Removed by the community's moderators[\\s\\S]*Spam[\\s\\S]*LC05 note to author[\\s\\S]*"
+- takeScreenshot: build/maestro/g10_card_notice
+
+# Check 2: the detail view shows the same notice under the author row
+- tapOn: "Moderator live check post"
+- extendedWaitUntil:
+    visible: "More options"
+    timeout: 15000
+- assertVisible: "[\\s\\S]*Removed by the community's moderators[\\s\\S]*Spam[\\s\\S]*LC05 note to author[\\s\\S]*"
+- assertVisible: "[\\s\\S]*A post for the community moderator live check\\.[\\s\\S]*"
+- takeScreenshot: build/maestro/g10_detail_notice

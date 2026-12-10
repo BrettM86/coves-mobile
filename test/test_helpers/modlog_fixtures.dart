@@ -1,7 +1,10 @@
 import 'package:coves_flutter/constants/app_theme.dart';
+import 'package:coves_flutter/main.dart';
+import 'package:coves_flutter/models/community.dart';
 import 'package:coves_flutter/models/moderation.dart';
 import 'package:coves_flutter/models/moderation_action.dart';
 import 'package:coves_flutter/models/viewer_authority.dart';
+import 'package:coves_flutter/providers/auth_provider.dart';
 import 'package:coves_flutter/providers/viewer_authority_provider.dart';
 import 'package:coves_flutter/screens/moderation/modlog_screen.dart';
 import 'package:coves_flutter/services/coves_api_service.dart';
@@ -15,10 +18,12 @@ import 'package:provider/provider.dart';
 
 import 'fake_providers.dart';
 import 'pump_helpers.dart';
+import 'sign_in_flow_fakes.dart';
 import 'test_mocks.dart';
 
 /// A public modlog row at instance scope, as the AppView returns it.
 /// [origin] is 'local' unless the row came from another moderation service.
+/// [authorityDid] is 'did:web:coves.social' unless given.
 ModerationActionView action(
   String serviceDid,
   String actionId, {
@@ -33,6 +38,9 @@ ModerationActionView action(
   ModerationScope scope = const ModerationScope(
     kind: ModerationScopeKind.instance,
   ),
+  String authorityDid = 'did:web:coves.social',
+  bool adminActing = false,
+  CommunityRole? role,
 }) => ModerationActionView(
   ref: ModerationActionRef(serviceDid: serviceDid, actionId: actionId),
   action: kind,
@@ -42,9 +50,11 @@ ModerationActionView action(
   subject: subject,
   contentSnapshot: contentSnapshot,
   createdAt: createdAt ?? DateTime.utc(2026, 10, 1, 12),
-  authorityDid: 'did:web:coves.social',
+  authorityDid: authorityDid,
   scope: scope,
   origin: origin,
+  adminActing: adminActing,
+  role: role,
 );
 
 /// Text rendered as one run, whether by a Text, a Text.rich or a RichText.
@@ -101,6 +111,11 @@ void stubPublicLog(MockCovesApiService api) {
 /// Pumps ModlogScreen at '/' with a '/post/:postUri' destination that
 /// prints its location. Returns a callback that unmounts the screen and
 /// disposes the auth, authority and profile cache.
+///
+/// [viewport] is the logical screen size (400x1600 unless given). With
+/// [productionLocation] the screen is not built here: the production router
+/// (`createRouter`, acceptances done) is opened at that location, so the
+/// app's own `/modlog` route builds the screen from its query.
 Future<(GoRouter, Future<void> Function())> pumpModlog(
   WidgetTester tester, {
   required CovesApiService api,
@@ -108,24 +123,30 @@ Future<(GoRouter, Future<void> Function())> pumpModlog(
   required ViewerAuthorityProvider authority,
   String? subject,
   DateTime Function()? clock,
+  Size viewport = const Size(400, 1600),
+  String? productionLocation,
 }) async {
-  tester.view.physicalSize = const Size(400, 1600);
+  tester.view.physicalSize = viewport;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
   final cache = ProfileCache(auth);
-  final router = GoRouter(
-    routes: [
-      GoRoute(
-        path: '/',
-        builder: (_, _) => ModlogScreen(subject: subject, clock: clock),
-      ),
-      GoRoute(
-        path: '/post/:postUri',
-        builder: (_, state) => Scaffold(body: Text('post:${state.uri}')),
-      ),
-    ],
-  );
+  final eula = AcceptedEulaProvider();
+  final guidelines = AcceptedGuidelinesProvider();
+  final router = productionLocation != null
+      ? (createRouter(auth, eula, guidelines)..go(productionLocation))
+      : GoRouter(
+          routes: [
+            GoRoute(
+              path: '/',
+              builder: (_, _) => ModlogScreen(subject: subject, clock: clock),
+            ),
+            GoRoute(
+              path: '/post/:postUri',
+              builder: (_, state) => Scaffold(body: Text('post:${state.uri}')),
+            ),
+          ],
+        );
   var disposed = false;
   void disposeAll() {
     if (disposed) {
@@ -133,6 +154,8 @@ Future<(GoRouter, Future<void> Function())> pumpModlog(
     }
     disposed = true;
     router.dispose();
+    guidelines.dispose();
+    eula.dispose();
     authority.dispose();
     cache.dispose();
     auth.dispose();
@@ -148,6 +171,7 @@ Future<(GoRouter, Future<void> Function())> pumpModlog(
     MultiProvider(
       providers: [
         Provider<CovesApiService>.value(value: api),
+        ChangeNotifierProvider<AuthProvider>.value(value: auth),
         Provider<ProfileCache>.value(value: cache),
         ChangeNotifierProvider<ViewerAuthorityProvider>.value(value: authority),
       ],

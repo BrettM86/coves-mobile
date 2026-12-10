@@ -1,4 +1,5 @@
 import 'package:coves_flutter/models/notification.dart';
+import 'package:coves_flutter/models/post.dart';
 import 'package:coves_flutter/utils/removal_copy.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -644,8 +645,8 @@ void main() {
         final notification = row({'createdAt': createdAt});
 
         expect(notification, isNotNull);
-        final rootPost = notification!.rootPost;
-        expect(rootPost!.author?.did, 'did:plc:poster');
+        final rootPost = notification!.rootPost!;
+        expect(rootPost.author?.did, 'did:plc:poster');
         expect(rootPost.author?.handle, 'poster.example');
         expect(rootPost.author?.displayName, 'Poster');
         expect(rootPost.author?.avatar, 'https://cdn.example/poster.jpg');
@@ -668,8 +669,8 @@ void main() {
         final notification = row({'author': author});
 
         expect(notification, isNotNull);
-        final rootPost = notification!.rootPost;
-        expect(rootPost!.author, isNull);
+        final rootPost = notification!.rootPost!;
+        expect(rootPost.author, isNull);
         expect(rootPost.title, 'Root title');
         expect(rootPost.createdAt, '2026-10-01T12:00:00.000Z');
         expect(rootPost.stats?.score, -3);
@@ -687,8 +688,8 @@ void main() {
         final notification = row({'createdAt': createdAt});
 
         expect(notification, isNotNull);
-        final rootPost = notification!.rootPost;
-        expect(rootPost!.createdAt, isNull);
+        final rootPost = notification!.rootPost!;
+        expect(rootPost.createdAt, isNull);
         expect(rootPost.author?.handle, 'poster.example');
         expect(rootPost.stats?.score, -3);
       });
@@ -708,11 +709,147 @@ void main() {
         final notification = row({'stats': stats});
 
         expect(notification, isNotNull);
-        final rootPost = notification!.rootPost;
-        expect(rootPost!.stats, isNull);
+        final rootPost = notification!.rootPost!;
+        expect(rootPost.stats, isNull);
         expect(rootPost.author?.handle, 'poster.example');
         expect(rootPost.createdAt, '2026-10-01T12:00:00.000Z');
       });
     }
+  });
+
+  group('NotificationView.tryFromJson community invitation', () {
+    const sortAt = '2026-12-05T12:00:00Z';
+    const community = <String, dynamic>{
+      'did': 'did:plc:community1',
+      'name': 'gardening',
+      'handle': 'gardening.community.coves.social',
+    };
+    const author = <String, dynamic>{
+      'did': 'did:plc:alice',
+      'handle': 'alice.example',
+      'displayName': 'Alice',
+    };
+
+    Map<String, dynamic> invitationJson() => {
+      'reason': 'communityInvitation',
+      'sortAt': sortAt,
+      'isRead': false,
+      'community': community,
+      'author': author,
+    };
+
+    test('B1 parses with the community and inviter and no root post', () {
+      final notification = NotificationView.tryFromJson(invitationJson());
+
+      expect(notification, isNotNull);
+      expect(notification!.reason, NotificationReason.communityInvitation);
+      expect(notification.sortAt, '2026-12-05T12:00:00Z');
+      expect(notification.isRead, isFalse);
+      expect(notification.community?.did, 'did:plc:community1');
+      expect(notification.community?.name, 'gardening');
+      expect(notification.author?.did, 'did:plc:alice');
+      expect(notification.rootPost, isNull);
+    });
+
+    for (final missing in ['community', 'author']) {
+      test('B1 an invitation without $missing is dropped', () {
+        final json = invitationJson()..remove(missing);
+
+        expect(NotificationView.tryFromJson(json), isNull);
+      });
+    }
+
+    test('B1 withReadState keeps the community, author, missing root post '
+        'and identity', () {
+      final read = NotificationView.tryFromJson(invitationJson())!
+          .withReadState(isRead: true);
+
+      expect(read.isRead, isTrue);
+      expect(read.reason, NotificationReason.communityInvitation);
+      expect(read.community?.did, 'did:plc:community1');
+      expect(read.community?.name, 'gardening');
+      expect(read.author?.did, 'did:plc:alice');
+      expect(read.rootPost, isNull);
+      expect(
+        read.identity,
+        'communityInvitation|did:plc:community1|2026-12-05T12:00:00Z',
+      );
+    });
+  });
+
+  group('NotificationView.tryFromJson community report', () {
+    const sortAt = '2026-12-05T12:00:00Z';
+
+    Map<String, dynamic> reportJson({Object? reportCount = 4}) => {
+      'reason': 'communityReport',
+      'sortAt': sortAt,
+      'isRead': false,
+      'community': <String, dynamic>{
+        'did': 'did:plc:community1',
+        'name': 'modarea',
+      },
+      'reportCount': ?reportCount,
+    };
+
+    test('B3 parses with the community and report count and no root post', () {
+      final notification = NotificationView.tryFromJson(reportJson());
+
+      expect(notification, isNotNull);
+      expect(notification!.reason, NotificationReason.communityReport);
+      expect(notification.sortAt, '2026-12-05T12:00:00Z');
+      expect(notification.isRead, isFalse);
+      expect(notification.community?.did, 'did:plc:community1');
+      expect(notification.community?.name, 'modarea');
+      expect(notification.reportCount, 4);
+      expect(notification.rootPost, isNull);
+      expect(
+        notification.identity,
+        'communityReport|did:plc:community1|2026-12-05T12:00:00Z',
+      );
+    });
+
+    for (final row in [
+      (name: 'without community', json: reportJson()..remove('community')),
+      (name: 'without reportCount', json: reportJson(reportCount: null)),
+      (name: 'with a string reportCount', json: reportJson(reportCount: '4')),
+      (name: 'with a zero reportCount', json: reportJson(reportCount: 0)),
+    ]) {
+      test('B3 a report row ${row.name} is skipped by the page parse', () {
+        final page = NotificationPage.fromJson({
+          'notifications': [
+            row.json,
+            reportJson()..['sortAt'] = '2026-12-04T12:00:00Z',
+          ],
+        });
+
+        expect(
+          [for (final item in page.notifications) item.identity],
+          ['communityReport|did:plc:community1|2026-12-04T12:00:00Z'],
+        );
+      });
+    }
+
+    test('B3 withReadState keeps the report count, community, missing root '
+        'post and identity', () {
+      // Built directly so this row owns withReadState alone, not the parse.
+      final read = NotificationView(
+        reason: NotificationReason.communityReport,
+        sortAt: sortAt,
+        isRead: false,
+        community: CommunityRef(did: 'did:plc:community1', name: 'modarea'),
+        reportCount: 4,
+      ).withReadState(isRead: true);
+
+      expect(read.isRead, isTrue);
+      expect(read.reason, NotificationReason.communityReport);
+      expect(read.reportCount, 4);
+      expect(read.community?.did, 'did:plc:community1');
+      expect(read.community?.name, 'modarea');
+      expect(read.rootPost, isNull);
+      expect(
+        read.identity,
+        'communityReport|did:plc:community1|2026-12-05T12:00:00Z',
+      );
+    });
   });
 }

@@ -1,0 +1,87 @@
+# Section G — community report queue (community moderators PRD, chunk 11):
+# a post reported through the app's report dialog lands in the community's
+# Mod tools "Reports" section, after Banned accounts and Team, as one entry
+# with the post's text and author, the reason, the count and "Last
+# reported"; Dismiss asks first, then the entry leaves the queue.
+#
+# Self-contained round trip: reports "LC02 feed 1795927025436" (lcm22662's
+# post, not mari's) as Spam, then dismisses the reports on it, so the flow
+# leaves no open report it created and can be re-run. Remove is not
+# confirmed here (it would take the fixture post down).
+#
+# Not in config.yaml's flowsOrder: the community is reachable only by adb
+# deep link, so fire it BEFORE running this flow. Signed in as
+# mari.local.coves.dev (instance admin + community owner):
+#   adb shell am force-stop social.coves.dev
+#   adb shell am start -n social.coves.dev/social.coves.MainActivity \
+#     -a android.intent.action.VIEW \
+#     -d 'social.coves:///community/did%3Aplc%3A4d5ueql43pzgcx4dc6y5f5sk'
+# The `standalone` tag is excluded in config.yaml.
+appId: social.coves.dev
+tags:
+  - standalone
+---
+- extendedWaitUntil:
+    visible: "LC02 feed 1795927025436"
+    timeout: 30000
+
+# Check 1: report the post as Spam through the report dialog
+- tapOn: "LC02 feed 1795927025436"
+- extendedWaitUntil:
+    visible: "More options"
+    timeout: 15000
+- tapOn: "More options"
+- extendedWaitUntil:
+    visible: "Report post"
+    timeout: 10000
+- tapOn: "Report post"
+- extendedWaitUntil:
+    visible: "Why are you reporting this?"
+    timeout: 15000
+- tapOn: "Spam[\\s\\S]*"
+- tapOn: "Submit Report"
+- extendedWaitUntil:
+    notVisible: "Why are you reporting this?"
+    timeout: 15000
+- back
+
+# Check 2: Mod tools lists the report with reason, count and last reported
+- extendedWaitUntil:
+    visible: "Mod tools"
+    timeout: 15000
+- tapOn: "Mod tools"
+- extendedWaitUntil:
+    visible: "Banned accounts"
+    timeout: 15000
+- scrollUntilVisible:
+    element:
+      text: "LC02 feed 1795927025436[\\s\\S]*Spam[\\s\\S]*Last reported[\\s\\S]*"
+    direction: DOWN
+    timeout: 30000
+- assertVisible: "LC02 feed 1795927025436\\n@lcm22662\\.local\\.coves\\.dev\\nSpam[\\s\\S]*\\n\\d+ reports?\\nLast reported [^\\n]+"
+- takeScreenshot: build/maestro/g17_report_entry
+
+# Check 3: Dismiss asks first, then the entry leaves the queue. The entry
+# sits at the screen's foot; bring its buttons into view first.
+- scrollUntilVisible:
+    element:
+      text: "Dismiss"
+    direction: DOWN
+    centerElement: true
+    timeout: 15000
+- tapOn:
+    text: "Dismiss"
+    childOf:
+      text: "LC02 feed 1795927025436[\\s\\S]*Last reported[\\s\\S]*"
+- extendedWaitUntil:
+    visible: "Dismiss these reports?"
+    timeout: 10000
+- assertVisible: "The open reports on this item are closed. The item stays up."
+- takeScreenshot: build/maestro/g17_dismiss_confirm
+- tapOn:
+    text: "Dismiss"
+    below: "The open reports on this item are closed. The item stays up."
+- extendedWaitUntil:
+    notVisible: "LC02 feed 1795927025436[\\s\\S]*Last reported[\\s\\S]*"
+    timeout: 20000
+- takeScreenshot: build/maestro/g17_dismissed

@@ -1,0 +1,98 @@
+# Section G — community mod tools, banned accounts (community moderators
+# PRD, chunk 09): the community screen's "Mod tools" button opens the mod
+# tools screen; its "Banned accounts" section lists bans with the account,
+# reason, Permanent/Ends <date> and In force/Ended, offers Unban on rows in
+# force (behind a confirm dialog), and a "Ban an account" field that takes a
+# handle or DID and opens the ban sheet. An unknown handle shows
+# "No account found for <handle>.".
+#
+# Target: !lcmods56659 (c-lcmods56659.coves.social,
+# did:plc:4d5ueql43pzgcx4dc6y5f5sk). Bans lcm22662.local.coves.dev for 3
+# days, then unbans it, so the flow leaves no new ban in force and is
+# re-runnable. bob.local.coves.dev's pre-existing ban is left untouched.
+# Each ban row is its own semantics node labelled
+# "<account>\n[Reason: <reason>\n]Permanent|Ends <date>\nIn force|Ended",
+# with its Unban button as a child node; the field is its own text field
+# node labelled "Ban an account".
+#
+# Not in config.yaml's flowsOrder: the community is reachable only by adb
+# deep link, so fire it BEFORE running this flow. Signed in as
+# mari.local.coves.dev (instance admin + community owner):
+#   adb shell am force-stop social.coves.dev
+#   adb shell am start -n social.coves.dev/social.coves.MainActivity \
+#     -a android.intent.action.VIEW \
+#     -d 'social.coves:///community/did%3Aplc%3A4d5ueql43pzgcx4dc6y5f5sk'
+# The `standalone` tag is excluded in config.yaml.
+appId: social.coves.dev
+tags:
+  - standalone
+---
+- extendedWaitUntil:
+    visible: "Mod tools"
+    timeout: 30000
+
+# Check 1: the button opens the mod tools screen with the bans list
+- tapOn: "Mod tools"
+- extendedWaitUntil:
+    visible: "Banned accounts"
+    timeout: 15000
+- extendedWaitUntil:
+    visible: "@bob\\.local\\.coves\\.dev\\n[\\s\\S]*In force"
+    timeout: 15000
+- takeScreenshot: build/maestro/g15_bans_list
+
+# Check 2: an unknown handle shows the no-account message
+- tapOn: "Ban an account"
+- inputText: "nobody-g15.local.coves.dev"
+- hideKeyboard
+- tapOn: "Find account"
+- extendedWaitUntil:
+    visible: "No account found for nobody-g15\\.local\\.coves\\.dev\\."
+    timeout: 15000
+- takeScreenshot: build/maestro/g15_no_account
+# A plain tap can drop the cursor anywhere in the text (see d5): a long
+# press selects, then "Select all" if the toolbar offers it.
+- longPressOn: "Ban an account"
+- runFlow:
+    when:
+      visible: "Select all"
+    commands:
+      - tapOn: "Select all"
+- eraseText
+
+# Check 3: a handle opens the ban sheet; a 3-day ban adds an In force row
+- inputText: "lcm22662.local.coves.dev"
+- hideKeyboard
+- tapOn: "Find account"
+- extendedWaitUntil:
+    visible: "@lcm22662.local.coves.dev will be banned from this community."
+    timeout: 15000
+- tapOn: "3 days"
+- tapOn: "Reason (optional)"
+- inputText: "Maestro g15 check"
+- hideKeyboard
+- tapOn: "Ban"
+- extendedWaitUntil:
+    visible: "@lcm22662\\.local\\.coves\\.dev\\nReason: Maestro g15 check\\nEnds [^\\n]+\\nIn force"
+    timeout: 20000
+- takeScreenshot: build/maestro/g15_banned_row
+
+# Check 4: Unban asks first, then the row reads Ended
+- tapOn:
+    text: "Unban"
+    childOf:
+      text: "@lcm22662\\.local\\.coves\\.dev\\nReason: Maestro g15 check\\nEnds [^\\n]+\\nIn force"
+- extendedWaitUntil:
+    visible: "Unban @lcm22662.local.coves.dev?"
+    timeout: 10000
+- takeScreenshot: build/maestro/g15_unban_confirm
+- tapOn:
+    text: "Unban"
+    below: "Unban @lcm22662.local.coves.dev?"
+- extendedWaitUntil:
+    notVisible: "@lcm22662\\.local\\.coves\\.dev\\n[^@]*In force"
+    timeout: 20000
+# Earlier runs leave Ended rows for lcm22662; none may still be in force.
+- assertVisible: "@lcm22662\\.local\\.coves\\.dev\\nReason: Maestro g15 check\\nEnds [^\\n]+\\nEnded"
+- assertVisible: "@bob\\.local\\.coves\\.dev\\nEnds [^\\n]+\\nIn force"
+- takeScreenshot: build/maestro/g15_unbanned_row

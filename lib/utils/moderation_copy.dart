@@ -1,3 +1,4 @@
+import '../models/community.dart';
 import '../models/moderation.dart';
 import '../models/moderation_action.dart';
 
@@ -84,6 +85,7 @@ String? moderationReasonLabel(ModerationReason? reason) => switch (reason) {
   ModerationReason.illegalContent => 'Illegal content',
   ModerationReason.ruleViolation => 'Rule violation',
   ModerationReason.moderatorDiscretion => 'Moderator discretion',
+  ModerationReason.subjectMoved => 'Moved between communities',
   ModerationReason.unknown => 'Other reason',
 };
 
@@ -119,8 +121,126 @@ String moderationHeadlinePredicate(
     ModerationActionKind.restore => 'restored $noun',
     ModerationActionKind.label => 'marked $noun NSFW',
     ModerationActionKind.retractLabel => 'removed the NSFW label from $noun',
+    // Role actions name an account, whose headline is
+    // moderationAccountHeadlinePredicate; on a record they read as unknown.
+    ModerationActionKind.grantRole ||
+    ModerationActionKind.removeRole ||
+    ModerationActionKind.transferOwnership ||
     ModerationActionKind.unknown => 'took a moderation action on $noun',
   };
+}
+
+/// Headline for an actorless label or removal row moved between communities:
+/// a community's NSFW label or removal took effect again or stopped applying
+/// when its subject moved. Null for any other row.
+String? moderationSubjectMovedHeadline({
+  required ModerationActionKind kind,
+  required ModerationSubjectKind subjectKind,
+  required String? actorDid,
+  required ModerationReason? reason,
+}) {
+  if (actorDid != null || reason != ModerationReason.subjectMoved) {
+    return null;
+  }
+  final noun = switch (subjectKind) {
+    ModerationSubjectKind.post => 'a post',
+    ModerationSubjectKind.comment => 'a comment',
+    ModerationSubjectKind.item || ModerationSubjectKind.hidden => 'content',
+  };
+  return switch (kind) {
+    ModerationActionKind.label =>
+      "A community's NSFW label on $noun took effect again",
+    ModerationActionKind.retractLabel =>
+      "A community's NSFW label on $noun stopped applying",
+    ModerationActionKind.remove =>
+      "A community's removal of $noun took effect again",
+    ModerationActionKind.restore =>
+      "A community's removal of $noun stopped applying",
+    _ => null,
+  };
+}
+
+/// Meta line on a row a Coves admin took on a community's behalf.
+const String moderationAdminActingLabel =
+    'A Coves admin acted for this community';
+
+/// The DID of the community a row names: for an account subject, the
+/// community whose scope it is (its scope's community, else its authority);
+/// for a record, its public subject's community, else its private subject's,
+/// else the scope's. Null when the row names no community.
+String? moderationCommunityDidOf(
+  ModerationActionView action, {
+  ModerationSubjectRef? privateSubject,
+}) {
+  final scope = action.scope;
+  final scopeCommunity = scope.kind == ModerationScopeKind.community
+      ? scope.communityDid ?? action.authorityDid
+      : scope.communityDid;
+  if ((action.subject ?? privateSubject)?.accountDid != null) {
+    return scopeCommunity;
+  }
+  return action.subject?.communityDid ??
+      privateSubject?.communityDid ??
+      scopeCommunity;
+}
+
+/// The headline after its actor for a row whose subject is an account, e.g.
+/// "banned @carol.test from !gaming@coves.social". [accountLabel] names the
+/// account and [communityLabel] the row's community; a ban, an unban or a
+/// role change is told against the community only at community scope.
+String moderationAccountHeadlinePredicate(
+  ModerationActionKind kind, {
+  required ModerationScopeKind scopeKind,
+  required CommunityRole? role,
+  required String accountLabel,
+  required String? communityLabel,
+}) {
+  final community = scopeKind == ModerationScopeKind.community
+      ? communityLabel
+      : null;
+  const unknown = 'took a moderation action';
+  switch (kind) {
+    case ModerationActionKind.remove:
+      return community == null
+          ? 'removed $accountLabel'
+          : 'banned $accountLabel from $community';
+    case ModerationActionKind.restore:
+      return community == null
+          ? 'restored $accountLabel'
+          : 'unbanned $accountLabel from $community';
+    case ModerationActionKind.grantRole:
+      if (community == null) {
+        return unknown;
+      }
+      return switch (role) {
+        CommunityRole.moderator =>
+          'made $accountLabel a moderator of $community',
+        CommunityRole.owner => 'made $accountLabel the owner of $community',
+        _ => 'gave $accountLabel a role in $community',
+      };
+    case ModerationActionKind.removeRole:
+      if (community == null) {
+        return unknown;
+      }
+      return switch (role) {
+        CommunityRole.moderator =>
+          'removed $accountLabel as a moderator of $community',
+        CommunityRole.owner =>
+          'removed $accountLabel as the owner of $community',
+        _ => "removed $accountLabel's role in $community",
+      };
+    case ModerationActionKind.transferOwnership:
+      if (community == null) {
+        return unknown;
+      }
+      return role == CommunityRole.owner
+          ? 'transferred ownership of $community to $accountLabel'
+          : 'transferred $community to $accountLabel';
+    case ModerationActionKind.label:
+    case ModerationActionKind.retractLabel:
+    case ModerationActionKind.unknown:
+      return unknown;
+  }
 }
 
 const List<String> _monthAbbreviations = [

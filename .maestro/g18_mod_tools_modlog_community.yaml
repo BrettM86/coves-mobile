@@ -1,0 +1,74 @@
+# Section G — community entries in the modlog (community moderators PRD,
+# chunk 12): the Mod tools AppBar "Modlog" button opens
+# /modlog?community=<handle> filtered to the community, and the log names
+# account rows in the headline: "banned @x from !c", "made @x a moderator
+# of !c", "removed @x as a moderator of !c". An account ban row has no
+# Restore button (a removed-post row still does).
+#
+# Target: !lcmods56659 (c-lcmods56659.coves.social,
+# did:plc:4d5ueql43pzgcx4dc6y5f5sk). Reads only. Relies on earlier checks'
+# history in that community: bob.local.coves.dev's ban (left in force by
+# g15) and the moderator grants and removals of lcm22662 and livecheck
+# (2026-11-29). Signed in as mari.local.coves.dev (instance admin), the log
+# is the admin view; each row's headline is its own node starting with a
+# space after the actor's handle node.
+#
+# Rows below bob's ban are the 2026-11-29 role changes, so with the ban row
+# centred no Restore button may sit below its headline.
+#
+# Not in config.yaml's flowsOrder: the community is reachable only by adb
+# deep link, so fire it BEFORE running this flow:
+#   adb shell am force-stop social.coves.dev
+#   adb shell am start -n social.coves.dev/social.coves.MainActivity \
+#     -a android.intent.action.VIEW \
+#     -d 'social.coves:///community/did%3Aplc%3A4d5ueql43pzgcx4dc6y5f5sk'
+# The `standalone` tag is excluded in config.yaml.
+appId: social.coves.dev
+tags:
+  - standalone
+---
+- extendedWaitUntil:
+    visible: "Mod tools"
+    timeout: 30000
+- tapOn: "Mod tools"
+- extendedWaitUntil:
+    visible: "Banned accounts"
+    timeout: 15000
+
+# Check 1: the AppBar Modlog button opens the log filtered to the community
+- tapOn: "Modlog"
+- extendedWaitUntil:
+    visible: "Moderation log(\\nAdmin view)?"
+    timeout: 15000
+- extendedWaitUntil:
+    visible: "Community filter\\n!lcmods56659@coves\\.social"
+    timeout: 15000
+- takeScreenshot: build/maestro/g18_modlog_filtered
+
+# Check 2: a community ban row names the account and community, no Restore
+- scrollUntilVisible:
+    element: " ?banned @bob\\.local\\.coves\\.dev from !lcmods56659@coves\\.social"
+    direction: DOWN
+    centerElement: true
+    timeout: 60000
+- assertNotVisible:
+    text: "Restore"
+    below: " ?banned @bob\\.local\\.coves\\.dev from !lcmods56659@coves\\.social"
+- takeScreenshot: build/maestro/g18_ban_row
+
+# Check 3: role rows name the role and the community
+- scrollUntilVisible:
+    element: " ?made @lcm22662\\.local\\.coves\\.dev a moderator of !lcmods56659@coves\\.social"
+    direction: DOWN
+    timeout: 30000
+- scrollUntilVisible:
+    element: " ?removed @lcm22662\\.local\\.coves\\.dev as a moderator of !lcmods56659@coves\\.social"
+    direction: DOWN
+    timeout: 30000
+- takeScreenshot: build/maestro/g18_role_rows
+
+# Back returns to Mod tools
+- back
+- extendedWaitUntil:
+    visible: "Banned accounts"
+    timeout: 15000

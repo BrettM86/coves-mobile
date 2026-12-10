@@ -197,6 +197,75 @@ void main() {
     await tester.pumpAndSettle();
   });
 
+  testWidgets('a withhold broadcast while the cold load is in flight keeps '
+      'the tombstone when the older fetch lands', (tester) async {
+    final fakeAuthProvider = FakeAuthProvider();
+    final voteProvider = VoteProvider(
+      voteService: VoteService(
+        sessionKeyOf: () => null,
+        sessionGetter: () async => null,
+        didGetter: () => null,
+      ),
+      authProvider: fakeAuthProvider,
+    );
+    final commentsCache = CommentsProviderCache(
+      authProvider: fakeAuthProvider,
+      voteProvider: voteProvider,
+      commentService: CommentService(sessionKeyOf: () => null),
+      apiService: CovesApiService(sessionKeyOf: () => null),
+    );
+    final broadcast = PostChangeBroadcast();
+    final fetch = Completer<PostGetResult>();
+
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          Provider<PostChangeBroadcast>.value(value: broadcast),
+          ChangeNotifierProvider<AuthProvider>.value(value: fakeAuthProvider),
+          ChangeNotifierProvider<VoteProvider>.value(value: voteProvider),
+          Provider<CommentsProviderCache>.value(value: commentsCache),
+          viewerAuthorityRegistration(
+            auth: fakeAuthProvider,
+            apiService: CovesApiService(sessionKeyOf: () => null),
+          ),
+        ],
+        child: MaterialApp(
+          home: PostDetailLoader(
+            postUri: testUri,
+            fetchPost: (_) => fetch.future,
+          ),
+        ),
+      ),
+    );
+    expect(find.byType(FullScreenLoading), findsOneWidget);
+
+    broadcast.withholdPost(
+      const PostGetModerated(
+        uri: testUri,
+        moderation: ModerationView(
+          state: ModerationState.removed,
+          sources: [
+            ModerationSource(
+              authorityDid: 'did:web:coves.social',
+              scope: ModerationScope(kind: ModerationScopeKind.instance),
+            ),
+          ],
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.textContaining('[Removed by server admin]'), findsWidgets);
+
+    fetch.complete(PostGetSuccess(createMockPostView()));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('[Removed by server admin]'), findsWidgets);
+    expect(find.byType(PostDetailScreen), findsNothing);
+
+    await tester.pumpWidget(const MaterialApp(home: Scaffold()));
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('cold load seeds VoteProvider from the post viewer state', (
     tester,
   ) async {

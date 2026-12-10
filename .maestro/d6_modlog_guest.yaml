@@ -61,8 +61,8 @@ appId: social.coves.dev
 # A post subject (social.coves.community.post or .postv2) renders as a boxed
 # link to the post screen: its preview text, community, then "Post". The local log's subjects include postv2 posts, so
 # with rows loaded the link is required. The post screen opens on the post,
-# or on the "[Removed by server admin]" tombstone while it stays removed;
-# never on "Post Not Found".
+# or on the "[Removed by server admin]" / "[Removed by community moderator]"
+# tombstone while it stays removed; never on "Post Not Found".
 - runFlow:
     when:
       notVisible: "No moderation actions yet\\."
@@ -80,7 +80,7 @@ appId: social.coves.dev
           notVisible: "Moderation log"
           timeout: 15000
       - extendedWaitUntil:
-          visible: "[\\s\\S]*(View [0-9]+ comments?|\\[Removed by server admin\\])[\\s\\S]*"
+          visible: "[\\s\\S]*(View [0-9]+ comments?|\\[Removed by (server admin|community moderator)\\])[\\s\\S]*"
           timeout: 15000
       - assertNotVisible: "Post Not Found"
       - takeScreenshot: build/maestro/d6_modlog_post

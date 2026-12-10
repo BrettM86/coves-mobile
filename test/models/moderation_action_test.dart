@@ -1,5 +1,7 @@
+import 'package:coves_flutter/models/community.dart';
 import 'package:coves_flutter/models/moderation.dart';
 import 'package:coves_flutter/models/moderation_action.dart';
+import 'package:coves_flutter/utils/moderation_copy.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -188,6 +190,25 @@ void main() {
     },
   );
 
+  test('Community labels C1 the subject-moved reason token parses to '
+      'subjectMoved and reads "Moved between communities"', () {
+    final parsed = ModerationActionView.tryParse({
+      'ref': {'serviceDid': 'did:web:coves.social', 'actionId': 'a1'},
+      'action': 'label',
+      'createdAt': '2026-10-01T12:00:00.000Z',
+      'authorityDid': 'did:plc:community',
+      'scope': {'kind': 'community', 'communityDid': 'did:plc:community'},
+      'origin': 'local',
+      'reason': 'social.coves.moderation.defs#reasonSubjectMoved',
+    });
+
+    expect(parsed?.reason, ModerationReason.subjectMoved);
+    expect(
+      moderationReasonLabel(ModerationReason.subjectMoved),
+      'Moved between communities',
+    );
+  });
+
   test('B6 every known reason round-trips its exact lexicon token', () {
     const tokens = {
       ModerationReason.spam: 'social.coves.moderation.defs#reasonSpam',
@@ -200,6 +221,8 @@ void main() {
           'social.coves.moderation.defs#reasonRuleViolation',
       ModerationReason.moderatorDiscretion:
           'social.coves.moderation.defs#reasonModeratorDiscretion',
+      ModerationReason.subjectMoved:
+          'social.coves.moderation.defs#reasonSubjectMoved',
     };
     expect(
       tokens.keys.toSet(),
@@ -380,6 +403,109 @@ void main() {
         expect(outcome, 'kept', reason: '$log: $name');
         expect(fields(parsed), expected, reason: '$log: $name');
       }
+    }
+  });
+
+  test('Community entries B1 role, ban and admin-acting rows parse their '
+      'kind, role, account subject and adminActing', () {
+    Map<String, dynamic> row(
+      String id,
+      String action, {
+      String subjectUri = 'at://did:plc:carol',
+      Object? role,
+      Object? adminActing,
+    }) => {
+      'ref': {'serviceDid': 'did:web:coves.social', 'actionId': id},
+      'action': action,
+      'createdAt': '2026-10-01T12:00:00.000Z',
+      'actor': {'did': 'did:plc:mod'},
+      'subject': {'uri': subjectUri},
+      'authorityDid': 'did:plc:community1',
+      'scope': {'kind': 'community', 'communityDid': 'did:plc:community1'},
+      'origin': 'local',
+      'role': ?role,
+      'adminActing': ?adminActing,
+    };
+
+    // (row, kind, role, accountDid, adminActing)
+    final cases =
+        <
+          (
+            Map<String, dynamic>,
+            ModerationActionKind,
+            CommunityRole?,
+            String?,
+            bool,
+          )
+        >[
+          (
+            row('grant', 'grant-role', role: 'moderator'),
+            ModerationActionKind.grantRole,
+            CommunityRole.moderator,
+            'did:plc:carol',
+            false,
+          ),
+          (
+            row('revoke', 'remove-role', role: 'moderator', adminActing: true),
+            ModerationActionKind.removeRole,
+            CommunityRole.moderator,
+            'did:plc:carol',
+            true,
+          ),
+          (
+            row(
+              'transfer',
+              'transfer-ownership',
+              role: 'owner',
+              adminActing: false,
+            ),
+            ModerationActionKind.transferOwnership,
+            CommunityRole.owner,
+            'did:plc:carol',
+            false,
+          ),
+          (
+            row('ban', 'remove'),
+            ModerationActionKind.remove,
+            null,
+            'did:plc:carol',
+            false,
+          ),
+          (
+            row('admin-role', 'grant-role', role: 'admin'),
+            ModerationActionKind.grantRole,
+            CommunityRole.unknown,
+            'did:plc:carol',
+            false,
+          ),
+          (
+            row(
+              'post',
+              'remove',
+              subjectUri: 'at://did:plc:alice/social.coves.community.post/p1',
+            ),
+            ModerationActionKind.remove,
+            null,
+            null,
+            false,
+          ),
+          (
+            row('future', 'some-future-action'),
+            ModerationActionKind.unknown,
+            null,
+            'did:plc:carol',
+            false,
+          ),
+        ];
+
+    for (final (json, kind, role, accountDid, adminActing) in cases) {
+      final id = (json['ref'] as Map)['actionId'];
+      final parsed = ModerationActionView.tryParse(json);
+      expect(parsed, isNotNull, reason: '$id parses');
+      expect(parsed!.action, kind, reason: '$id kind');
+      expect(parsed.role, role, reason: '$id role');
+      expect(parsed.subject?.accountDid, accountDid, reason: '$id accountDid');
+      expect(parsed.adminActing, adminActing, reason: '$id adminActing');
     }
   });
 }

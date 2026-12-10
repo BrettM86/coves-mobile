@@ -150,4 +150,92 @@ void main() {
       }
     },
   );
+
+  group('B4 appealCommunityContentLabel', () {
+    const communityPath = '/xrpc/social.coves.community.appealContentLabel';
+    const postSubject = StrongRef(
+      uri: 'at://did:plc:author/social.coves.community.post/p1',
+      cid: 'bafy-post',
+    );
+    const subjectJson = {
+      'uri': 'at://did:plc:author/social.coves.community.post/p1',
+      'cid': 'bafy-post',
+    };
+
+    final bodyRows =
+        <({String name, String? reason, Map<String, Object> body})>[
+          (
+            name:
+                'with a reason inside surrounding whitespace sends it trimmed',
+            reason: '  \n Not nudity, a museum sculpture. \t ',
+            body: {
+              'subject': subjectJson,
+              'reason': 'Not nudity, a museum sculpture.',
+            },
+          ),
+          (
+            name: 'without a reason',
+            reason: null,
+            body: {'subject': subjectJson},
+          ),
+          (
+            name: 'with a whitespace-only reason',
+            reason: '  \n\t ',
+            body: {'subject': subjectJson},
+          ),
+        ];
+
+    for (final row in bodyRows) {
+      test('${row.name} posts the appeal body and parses the answer', () async {
+        adapter.onPost(
+          communityPath,
+          (server) => server.reply(200, {
+            'appealId': 'appeal-7',
+            'createdAt': '2026-12-01T10:00:00.000Z',
+          }),
+          data: Matchers.any,
+        );
+
+        final result = await service.appealCommunityContentLabel(
+          subject: postSubject,
+          reason: row.reason,
+        );
+
+        expect(requests, hasLength(1));
+        expect(requests.single.method, 'POST');
+        expect(requests.single.path, communityPath);
+        expect(requests.single.data, row.body);
+        expect(
+          (appealId: result.appealId, createdAt: result.createdAt),
+          (appealId: 'appeal-7', createdAt: DateTime.utc(2026, 12, 1, 10)),
+        );
+      });
+    }
+
+    test('surfaces the XRPC error name as errorCode', () async {
+      final errorRows = <(int, String)>[
+        (400, 'NotAppealable'),
+        (403, 'NotSubjectAuthor'),
+        (400, 'SubjectChanged'),
+      ];
+      for (final (status, code) in errorRows) {
+        adapter.onPost(
+          communityPath,
+          (server) => server.reply(status, {
+            'error': code,
+            'message': 'Server says $code',
+          }),
+          data: Matchers.any,
+        );
+
+        final outcome = await service
+            .appealCommunityContentLabel(subject: postSubject, reason: 'Hi')
+            .then<Object?>((_) => null, onError: (Object error) => error);
+
+        expect(outcome, isA<ApiException>(), reason: code);
+        expect((outcome as ApiException?)?.errorCode, code, reason: code);
+        expect(outcome?.statusCode, status, reason: code);
+      }
+    });
+  });
 }

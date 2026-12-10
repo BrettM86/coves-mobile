@@ -27,3 +27,32 @@ String labelAppealErrorMessage(Object error) {
 bool isFinalLabelAppealError(Object error) =>
     error is ApiException &&
     finalLabelAppealErrorCodes.contains(error.errorCode);
+
+/// The message shown for a community label appeal that failed with [error].
+String communityLabelAppealErrorMessage(Object error) {
+  final errorCode = error is ApiException ? error.errorCode : null;
+  return switch (errorCode) {
+    'NoActiveLabel' =>
+      'This no longer has a community NSFW label, so there is nothing to '
+          'appeal.',
+    'NotSubjectAuthor' => 'Only the author can appeal this label.',
+    'NotAppealable' => 'Appeals of this label are not available here.',
+    _ => labelAppealErrorMessage(error),
+  };
+}
+
+/// The server error names after which a community label appeal cannot be
+/// retried, so the appeal sheet closes instead of staying open.
+const Set<String> finalCommunityLabelAppealErrorCodes = {
+  'NoActiveLabel',
+  'NotSubjectAuthor',
+  'NotAppealable',
+  'AppealAlreadyOpen',
+  'AlreadyAppealed',
+};
+
+/// Whether [error] ends the community label appeal, so the appeal sheet
+/// should close.
+bool isFinalCommunityLabelAppealError(Object error) =>
+    error is ApiException &&
+    finalCommunityLabelAppealErrorCodes.contains(error.errorCode);

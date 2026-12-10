@@ -9,12 +9,45 @@
 /// endpoints on the strength of this function alone.
 library;
 
-/// Private moderation and admin routes must log only request metadata.
-/// listActions is the public exception; query values never affect the
-/// classification. createReport carries a label appeal's free-text reason.
+/// Community moderation, invitation and team procedures, the viewer's and
+/// the community's invitation lists, the ban list and the report queue (they
+/// carry reasons and DIDs), and community.get (its authenticated response
+/// carries viewer.banReason and viewer.invitation). Other
+/// social.coves.community routes (list, getModerators, subscribe, ...) are
+/// public and keep their full logs.
+const Set<String> _privateCommunityModerationPaths = {
+  '/xrpc/social.coves.community.get',
+  '/xrpc/social.coves.community.removePost',
+  '/xrpc/social.coves.community.restorePost',
+  '/xrpc/social.coves.community.removeComment',
+  '/xrpc/social.coves.community.restoreComment',
+  '/xrpc/social.coves.community.banAccount',
+  '/xrpc/social.coves.community.unbanAccount',
+  '/xrpc/social.coves.community.listBans',
+  '/xrpc/social.coves.community.listReports',
+  '/xrpc/social.coves.community.dismissReports',
+  '/xrpc/social.coves.community.listViewerInvitations',
+  '/xrpc/social.coves.community.acceptInvitation',
+  '/xrpc/social.coves.community.declineInvitation',
+  '/xrpc/social.coves.community.inviteModerator',
+  '/xrpc/social.coves.community.offerOwnership',
+  '/xrpc/social.coves.community.removeModerator',
+  '/xrpc/social.coves.community.resignModerator',
+  '/xrpc/social.coves.community.listInvitations',
+  '/xrpc/social.coves.community.labelContent',
+  '/xrpc/social.coves.community.retractContentLabel',
+  '/xrpc/social.coves.community.denyAppeal',
+  '/xrpc/social.coves.community.appealContentLabel',
+};
+
+/// Private moderation, community moderation and admin routes must log only
+/// request metadata. listActions is the public exception; query values never
+/// affect the classification. createReport carries a label appeal's free-text
+/// reason.
 bool isPrivateModerationPath(String requestPath) {
   final path = requestPath.split('?').first;
   return path.startsWith('/xrpc/social.coves.admin.') ||
+      _privateCommunityModerationPaths.contains(path) ||
       path == '/xrpc/com.atproto.moderation.createReport' ||
       (path.contains('social.coves.moderation.') &&
           path != '/xrpc/social.coves.moderation.listActions');

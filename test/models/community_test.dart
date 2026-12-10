@@ -268,6 +268,129 @@ void main() {
     });
   });
 
+  group('CommunityViewerState role and ban', () {
+    test('B1 parses role, ban, reason and expiry', () {
+      final viewer = CommunityViewerState.fromJson({
+        'role': 'owner',
+        'banned': true,
+        'banReason': 'Spamming links',
+        'banExpiresAt': '2027-03-15T12:00:00Z',
+      });
+
+      expect(viewer.role, CommunityRole.owner);
+      expect(viewer.banned, true);
+      expect(viewer.banReason, 'Spamming links');
+      expect(viewer.banExpiresAt, DateTime.utc(2027, 3, 15, 12));
+      expect(viewer.banExpiresAt!.isUtc, true);
+    });
+
+    for (final row in [
+      (role: 'moderator', expected: CommunityRole.moderator),
+      (role: 'curator', expected: CommunityRole.unknown),
+    ]) {
+      test('B1 role ${row.role} parses as ${row.expected.name}', () {
+        final viewer = CommunityViewerState.fromJson({'role': row.role});
+
+        expect(viewer.role, row.expected);
+      });
+    }
+
+    test('B1 malformed role and ban fields are each null while the '
+        'community and subscribed still parse', () {
+      final community = CommunityView.fromJson({
+        'did': 'did:plc:community1',
+        'name': 'test-community',
+        'viewer': {
+          'subscribed': true,
+          'role': 5,
+          'banned': 'yes',
+          'banReason': 7,
+          'banExpiresAt': 'not a date',
+        },
+      });
+
+      expect(community.did, 'did:plc:community1');
+      final viewer = community.viewer!;
+      expect(viewer.subscribed, true);
+      expect(viewer.role, isNull);
+      expect(viewer.banned, isNull);
+      expect(viewer.banReason, isNull);
+      expect(viewer.banExpiresAt, isNull);
+    });
+  });
+
+  group('CommunityViewerState invitation', () {
+    test('B2 an invitation exposes its id, role and expiry', () {
+      final viewer = CommunityViewerState.fromJson({
+        'invitation': {
+          'id': 'inv-1',
+          'role': 'owner',
+          'expiresAt': '2026-12-12T12:00:00Z',
+        },
+      });
+
+      final invitation = viewer.invitation;
+      expect(invitation, isNotNull);
+      expect(invitation!.id, 'inv-1');
+      expect(invitation.role, CommunityRole.owner);
+      expect(invitation.expiresAt, DateTime.utc(2026, 12, 12, 12));
+      expect(invitation.expiresAt.isUtc, isTrue);
+    });
+
+    test('B2 no invitation is null', () {
+      final viewer = CommunityViewerState.fromJson({'role': 'moderator'});
+
+      expect(viewer.invitation, isNull);
+    });
+  });
+
+  group('CommunityViewerState communityModeration', () {
+    for (final row
+        in <({String name, Object? json, Set<CommunityAction> expected})>[
+          (
+            name: 'ban and unban with an unknown token dropped',
+            json: ['ban-account', 'unban-account', 'foo'],
+            expected: {
+              CommunityAction.banAccount,
+              CommunityAction.unbanAccount,
+            },
+          ),
+          (
+            name: 'all five tokens',
+            json: [
+              'ban-account',
+              'unban-account',
+              'grant-role',
+              'remove-role',
+              'transfer-ownership',
+            ],
+            expected: {
+              CommunityAction.banAccount,
+              CommunityAction.unbanAccount,
+              CommunityAction.grantRole,
+              CommunityAction.removeRole,
+              CommunityAction.transferOwnership,
+            },
+          ),
+          (name: 'not a list', json: 'ban-account', expected: {}),
+        ]) {
+      test('B1 ${row.name} parses to ${row.expected.length} actions', () {
+        final viewer = CommunityViewerState.fromJson({
+          'role': 'moderator',
+          'communityModeration': row.json,
+        });
+
+        expect(viewer.communityModeration, row.expected);
+      });
+    }
+
+    test('B1 a missing communityModeration is an empty set', () {
+      final viewer = CommunityViewerState.fromJson({'role': 'moderator'});
+
+      expect(viewer.communityModeration, <CommunityAction>{});
+    });
+  });
+
   group('CreatePostResponse', () {
     test('should parse valid JSON', () {
       final json = {

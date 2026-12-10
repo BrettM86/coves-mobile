@@ -15,6 +15,7 @@
 
 import 'package:flutter/foundation.dart';
 
+import 'community_moderation.dart';
 import 'moderation.dart';
 import 'post.dart';
 
@@ -80,6 +81,9 @@ sealed class PostGetResult {
             : null,
         community: _tryParseCommunity(json['community']),
         viewerModeration: _parseViewerModeration(json['viewer']),
+        viewerCommunityModeration: _parseViewerCommunityModeration(
+          json['viewer'],
+        ),
       );
     }
 
@@ -98,6 +102,9 @@ sealed class PostGetResult {
       return PostGetCommunityRemoved(
         uri: json['uri'] as String,
         code: json['code'] is String ? json['code'] as String : null,
+        viewerCommunityModeration: _parseViewerCommunityModeration(
+          json['viewer'],
+        ),
       );
     }
 
@@ -119,6 +126,17 @@ sealed class PostGetResult {
       return const {};
     }
     return parseModerationCapabilities(viewer['moderation']);
+  }
+
+  /// Reads only `viewer.communityModeration` from a tombstone's narrow
+  /// viewer state.
+  static Set<CommunityModerationCapability> _parseViewerCommunityModeration(
+    Object? viewer,
+  ) {
+    if (viewer is! Map<String, dynamic>) {
+      return const {};
+    }
+    return parseCommunityModerationCapabilities(viewer['communityModeration']);
   }
 
   /// Community context is optional on a tombstone: a ref missing its
@@ -178,16 +196,27 @@ class PostGetBlocked extends PostGetResult {
   final BlockedBy blockedBy;
 }
 
+/// A removed post's tombstone: [PostGetModerated] or
+/// [PostGetCommunityRemoved].
+sealed class PostTombstone extends PostGetResult {
+  const PostTombstone();
+}
+
 /// Post was removed by instance-scoped or inherited moderation
 /// (`#moderatedPost`). Carries no content.
-class PostGetModerated extends PostGetResult {
+class PostGetModerated extends PostTombstone {
   const PostGetModerated({
     required this.uri,
     required this.moderation,
     this.authorDid,
     this.community,
     this.viewerModeration = const {},
+    this.viewerCommunityModeration = const {},
   });
+
+  /// Community moderation actions the signed-in viewer may take on the
+  /// tombstone.
+  final Set<CommunityModerationCapability> viewerCommunityModeration;
 
   @override
   final String uri;
@@ -206,8 +235,16 @@ class PostGetModerated extends PostGetResult {
 }
 
 /// Post was removed by its community's own moderators (`#removedPost`).
-class PostGetCommunityRemoved extends PostGetResult {
-  const PostGetCommunityRemoved({required this.uri, this.code});
+class PostGetCommunityRemoved extends PostTombstone {
+  const PostGetCommunityRemoved({
+    required this.uri,
+    this.code,
+    this.viewerCommunityModeration = const {},
+  });
+
+  /// Community moderation actions the signed-in viewer may take on the
+  /// tombstone.
+  final Set<CommunityModerationCapability> viewerCommunityModeration;
 
   @override
   final String uri;

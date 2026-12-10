@@ -398,6 +398,27 @@ void main() {
     }
   }
 
+  /// [surface] shows the removed post as its server admin tombstone, not
+  /// as the post.
+  void expectTombstone(Finder surface) {
+    expect(
+      find.descendant(
+        of: surface,
+        matching: find.text('[Removed by server admin]', skipOffstage: false),
+        skipOffstage: false,
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: surface,
+        matching: find.text('Post to remove', skipOffstage: false),
+        skipOffstage: false,
+      ),
+      findsNothing,
+    );
+  }
+
   String titleOn(Finder card) =>
       (card.evaluate().single.widget as PostCard).post.post.record!.title!;
 
@@ -1172,11 +1193,27 @@ void main() {
   });
 
   testWidgets(
-    'B8 admin removal reaches home, loaded profile and open community',
+    'B8 admin removal leaves the tombstone on home, loaded profile and open '
+    'community',
     (tester) async {
       _usePhoneLayout(tester);
       _answerPlatformChannel(tester);
       feeds = _LoadedSurfaces(api, moderatedUri: _adminPostUri)..stub();
+      // The server's re-read after the removal answers the tombstone.
+      when(api.getPost(_adminPostUri)).thenAnswer(
+        (_) async => const PostGetModerated(
+          uri: _adminPostUri,
+          moderation: ModerationView(
+            state: ModerationState.removed,
+            sources: [
+              ModerationSource(
+                authorityDid: 'did:web:coves.social',
+                scope: ModerationScope(kind: ModerationScopeKind.instance),
+              ),
+            ],
+          ),
+        ),
+      );
       when(api.getModerationSubjectState(_adminPostUri)).thenAnswer(
         (_) async => const ModerationSubjectState(
           subject: _adminPostUri,
@@ -1247,26 +1284,32 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        expect(changes.whereType<PostRemoved>().map((change) => change.uri), [
+        expect(changes.whereType<PostRemoved>(), isEmpty);
+        expect(changes.whereType<PostWithheld>().map((change) => change.uri), [
           _adminPostUri,
         ]);
-        expect(_card(_adminPostUri, within: community), findsNothing);
+        expectTombstone(community);
         expect(_card(_survivorUri, within: community), findsOneWidget);
-        expect(_card(_adminPostUri, within: profile), findsNothing);
-        expect(
-          _card(_adminPostUri, within: _home(FeedType.discover)),
-          findsNothing,
-        );
+        expectTombstone(profile);
+        expectTombstone(_home(FeedType.discover));
         expect(find.text('Post removed'), findsOneWidget);
         navigatorKey.currentState!.pop();
         await tester.pumpAndSettle();
-        await expectHomeWithoutPost(tester, uri: _adminPostUri);
+        expectTombstone(_home(FeedType.discover));
+        expect(
+          _card(_survivorUri, within: _home(FeedType.discover)),
+          findsOneWidget,
+        );
+        await tester.tap(find.text('Subscribed'));
+        await tester.pumpAndSettle();
+        expectTombstone(_home(FeedType.forYou));
+        expect(
+          _card(_survivorUri, within: _home(FeedType.forYou)),
+          findsOneWidget,
+        );
         await tester.tap(_nav('Me'));
         await tester.pumpAndSettle();
-        expect(
-          _card(_adminPostUri, within: find.byType(ProfileScreen)),
-          findsNothing,
-        );
+        expectTombstone(find.byType(ProfileScreen));
         expect(
           _card(_survivorUri, within: find.byType(ProfileScreen)),
           findsOneWidget,

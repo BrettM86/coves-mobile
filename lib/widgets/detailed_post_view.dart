@@ -23,6 +23,7 @@ import 'media/media_surface.dart';
 import 'media/native_image_embed.dart';
 import 'media/native_video_embed.dart';
 import 'media/streamable_video_embed.dart';
+import 'moderation/community_removal_notice.dart';
 import 'rich_text_renderer.dart';
 import 'sensitive_content.dart';
 import 'separated_selection_area.dart';
@@ -192,6 +193,15 @@ class _DetailedPostViewState extends State<DetailedPostView> {
         // Author row - compact Reddit-style
         _buildAuthorRow(),
 
+        // The author's notice that community moderators removed it.
+        if (widget.post.post.communityRemoval case final removal?) ...[
+          const SizedBox(height: 12),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: CommunityRemovalNotice(removal: removal),
+          ),
+        ],
+
         // Title through body is one selectable region; the banner and
         // media inside it are excluded from selection.
         SeparatedSelectionArea(
@@ -235,6 +245,7 @@ class _DetailedPostViewState extends State<DetailedPostView> {
                             contentLabels:
                                 widget.post.post.moderation?.contentLabels ??
                                 const [],
+                            community: widget.post.post.community,
                           ),
                         ],
                       ),

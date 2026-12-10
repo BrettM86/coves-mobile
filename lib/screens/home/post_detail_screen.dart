@@ -24,6 +24,7 @@ import '../../utils/error_messages.dart';
 import '../../utils/image_preparation.dart';
 import '../../utils/pagination_scroll_listener.dart';
 import '../../utils/post_web_link.dart';
+import '../../utils/removal_copy.dart';
 import '../../utils/responsive_utils.dart';
 import '../../utils/web_link_builder.dart';
 import '../../widgets/comment_thread.dart';
@@ -239,8 +240,9 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
   }
 
   /// Handle a change of signed-in account: sign-out pops the screen; a
-  /// sign-in or account switch moves it to the thread for the new account
-  /// and refetches the post's vote for that account.
+  /// sign-in or account switch drops the author-only removal notice, moves
+  /// to the thread for the new account and refetches the post for that
+  /// account.
   void _onAuthChanged() {
     if (!mounted) {
       return;
@@ -256,6 +258,11 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
     _accountChangeGeneration++;
 
     if (signedInDid != null) {
+      // The notice carries the moderators' private message to the
+      // previous account; the refetch brings back what this one may see.
+      if (_post.post.communityRemoval != null) {
+        _post = _post.copyWith(post: _post.post.withoutCommunityRemoval());
+      }
       _reacquireProvider();
       unawaited(_refreshPostVote());
       return;
@@ -303,7 +310,8 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
     }
   }
 
-  /// Fetch the post under the newly signed-in session and apply its vote.
+  /// Fetch the post under the newly signed-in session, show that read and
+  /// apply its vote.
   ///
   /// The post this screen shows carries the previous session's viewer state
   /// (none, when it was loaded signed out), and the comments provider
@@ -344,6 +352,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
         // action bar picks the vote up from this rebuild.
         setState(() {
           hydrator.hydratePost(result.post);
+          _post = _post.copyWith(post: result.post);
           _postVoteHydration = _PostVoteHydration.current;
         });
         return;
@@ -501,7 +510,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
   void _onPostChanged(PostChange change) {
     switch (change) {
       case PostReplaced(:final post) when post.uri == _post.post.uri:
-        setState(() => _post = _post.copyWith(post: post));
+        setState(() => _post = _post.copyWith(post: post).withTombstone(null));
         // A server view no longer draws from the composer's files; a copy
         // of the optimistic post (a moderation update) still does.
         if (!_drawsFromOwnedImageFiles(post)) {
@@ -511,7 +520,10 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
         if (!_leavingAfterDelete) {
           widget.onPostRemoved?.call();
         }
-      case PostReplaced() || PostRemoved():
+      case PostWithheld(:final uri, :final tombstone)
+          when uri == _post.post.uri:
+        setState(() => _post = _post.withTombstone(tombstone));
+      case PostReplaced() || PostRemoved() || PostWithheld():
         break;
     }
   }
@@ -818,6 +830,15 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
       return const Scaffold(
         backgroundColor: AppColors.background,
         body: FullScreenLoading(),
+      );
+    }
+
+    final tombstone = _post.tombstone;
+    if (tombstone != null) {
+      return NotFoundError(
+        title: 'Post Removed',
+        message: RemovalCopy.forTombstone(tombstone),
+        onBackPressed: _goBack,
       );
     }
 

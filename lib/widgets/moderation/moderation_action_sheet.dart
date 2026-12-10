@@ -3,22 +3,96 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../../constants/app_colors.dart';
 import '../../constants/moderation_constants.dart';
 import '../../models/moderation_action.dart';
 import '../../providers/viewer_authority_provider.dart';
 import '../../services/api_exceptions.dart';
 import '../../utils/moderation_copy.dart';
+import 'acting_authority_sheet.dart';
 
 class ModerationSheetDecision {
   const ModerationSheetDecision({
     this.close = true,
     this.failureMessage,
     this.retryLocked = false,
+    this.terminal = false,
   });
 
   final bool close;
   final String? failureMessage;
   final bool retryLocked;
+
+  /// Nothing the sheet offers can resolve the failure: its inputs lock and
+  /// only Close remains.
+  final bool terminal;
+}
+
+/// Shows a moderation sheet the way every moderation surface does: full
+/// height allowed, closed only by its own controls.
+Future<R?> showModerationSheet<R>(
+  BuildContext context,
+  WidgetBuilder builder,
+) => showModalBottomSheet<R>(
+  context: context,
+  isScrollControlled: true,
+  isDismissible: false,
+  enableDrag: false,
+  backgroundColor: AppColors.backgroundSecondary,
+  shape: const RoundedRectangleBorder(
+    borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+    side: BorderSide(color: AppColors.border),
+  ),
+  builder: (sheetContext) => Theme(
+    data: Theme.of(sheetContext).copyWith(
+      splashFactory: NoSplash.splashFactory,
+      splashColor: Colors.transparent,
+    ),
+    child: builder(sheetContext),
+  ),
+);
+
+/// Isolates keyboard-inset resizing from a moderation sheet's form subtree so
+/// animating the soft keyboard does not rebuild radio lists, chips, or inputs
+/// on every frame.
+class ModerationSheetFrame extends StatelessWidget {
+  const ModerationSheetFrame({
+    super.key,
+    required this.headerBuilder,
+    required this.body,
+  });
+
+  /// Builds the sheet header given the current max sheet height.
+  final Widget Function(double sheetHeight) headerBuilder;
+
+  /// Prebuilt scrollable body that stays stable while the keyboard animates.
+  final Widget body;
+
+  @override
+  Widget build(BuildContext context) {
+    final keyboardInset = MediaQuery.viewInsetsOf(context).bottom;
+    final sheetHeight = math
+        .max(0, 0.8 * (MediaQuery.sizeOf(context).height - keyboardInset))
+        .toDouble();
+    return Padding(
+      padding: EdgeInsets.only(bottom: keyboardInset),
+      child: SafeArea(
+        top: false,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: sheetHeight),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              headerBuilder(sheetHeight),
+              const Divider(height: 1, thickness: 1, color: AppColors.border),
+              Flexible(child: body),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 /// Label of the preselected choice in a sheet whose reason is optional.
@@ -35,6 +109,8 @@ class ModerationActionSheet<T> extends StatefulWidget {
     onSubmit,
     required this.authority,
     this.onResult,
+    this.actingAuthority,
+    this.awaitingAuthority = false,
     super.key,
   }) : reasonRequired = true,
        // The confirm button stays disabled until a reason is chosen.
@@ -50,6 +126,8 @@ class ModerationActionSheet<T> extends StatefulWidget {
     required this.onSubmit,
     required this.authority,
     this.onResult,
+    this.actingAuthority,
+    this.awaitingAuthority = false,
     super.key,
   }) : reasonRequired = false;
 
@@ -66,6 +144,12 @@ class ModerationActionSheet<T> extends StatefulWidget {
   /// with no message as soon as the session key changes, even while a
   /// submission is in flight, and ignores that submission's answer.
   final ViewerAuthorityProvider authority;
+
+  /// The Act-as control shown above the form, if the viewer may choose.
+  final ActingAuthorityControl? actingAuthority;
+
+  /// Whether the Act-as default is still pending; confirm stays disabled.
+  final bool awaitingAuthority;
 
   static Future<R?> show<R>(
     BuildContext context, {
@@ -118,13 +202,7 @@ class ModerationActionSheet<T> extends StatefulWidget {
   static Future<R?> _showSheet<R>(
     BuildContext context,
     ModerationActionSheet<R> sheet,
-  ) => showModalBottomSheet<R>(
-    context: context,
-    isScrollControlled: true,
-    isDismissible: false,
-    enableDrag: false,
-    builder: (_) => sheet,
-  );
+  ) => showModerationSheet<R>(context, (_) => sheet);
 
   @override
   State<ModerationActionSheet<T>> createState() =>
@@ -172,7 +250,10 @@ class _ModerationActionSheetState<T> extends State<ModerationActionSheet<T>> {
   }
 
   Future<void> _submit() async {
-    if (_submitting || _reasonMissing || _noteTooLong) {
+    if (_submitting ||
+        widget.awaitingAuthority ||
+        _reasonMissing ||
+        _noteTooLong) {
       return;
     }
     setState(() {
@@ -294,6 +375,7 @@ class _ModerationActionSheetState<T> extends State<ModerationActionSheet<T>> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        ?widget.actingAuthority?.call(locked: _submitting || _retryLocked),
         if (widget.reasonRequired)
           _reasonChoices<ModerationReason>(widget.reasons)
         else
@@ -323,7 +405,13 @@ class _ModerationActionSheetState<T> extends State<ModerationActionSheet<T>> {
         const SizedBox(height: 12),
         FilledButton(
           key: _primaryButtonKey,
-          onPressed: _reasonMissing || tooLong || _submitting ? null : _submit,
+          onPressed:
+              widget.awaitingAuthority ||
+                  _reasonMissing ||
+                  tooLong ||
+                  _submitting
+              ? null
+              : _submit,
           child: _submitting
               ? const SizedBox.square(
                   dimension: 20,

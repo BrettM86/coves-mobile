@@ -1,3 +1,5 @@
+import 'dart:ui' show CheckedState, Tristate;
+
 import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -47,4 +49,14 @@ void activateBySemantics(WidgetTester tester, Finder finder) {
 /// Fires the screen-reader activation gesture on [node].
 void activateSemanticsNode(SemanticsNode node) {
   node.owner!.performAction(node.id, SemanticsAction.tap);
+}
+
+/// Whether the semantics node carrying [finder]'s widget reads as chosen:
+/// checked (a radio or radio list tile) or selected (a choice chip). Either
+/// widget can render a one-of-many choice, so a test of the choice accepts
+/// both. Needs semantics enabled.
+bool isSemanticsChosen(WidgetTester tester, Finder finder) {
+  final flags = tester.getSemantics(finder).getSemanticsData().flagsCollection;
+  return flags.isChecked == CheckedState.isTrue ||
+      flags.isSelected == Tristate.isTrue;
 }

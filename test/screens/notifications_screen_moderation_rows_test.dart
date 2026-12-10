@@ -1,8 +1,12 @@
+import 'package:coves_flutter/models/community_moderation.dart';
+import 'package:coves_flutter/models/moderation_subject_state.dart';
 import 'package:coves_flutter/models/notification.dart';
 import 'package:coves_flutter/models/post.dart';
+import 'package:coves_flutter/widgets/label_attribution.dart';
 import 'package:coves_flutter/widgets/notifications/notification_moderation_row.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mockito/mockito.dart';
 
 import '../test_helpers/notifications_screen_harness.dart';
 import '../test_helpers/semantics_helpers.dart';
@@ -86,6 +90,23 @@ Map<String, dynamic> _commentRemovalWire() => removalNotificationWire(
   rootPost: commentSubjectRootPost,
   removalCode: 'spam',
   removalReason: 'Off-topic links',
+);
+
+/// A contentLabeled row whose label a community applied, the community
+/// carrying [origin] when given.
+Map<String, dynamic> _communityLabelWire({
+  Map<String, dynamic> subject = postSubject,
+  String? origin,
+}) => {
+  ...labelNotificationWire(subject: subject),
+  'labelScope': 'community',
+  'community': {...gardeningCommunity, 'origin': ?origin},
+};
+
+/// The row's own Appeal button text, outside any sheet.
+Finder get _rowAppeal => find.descendant(
+  of: find.byType(NotificationModerationRow),
+  matching: find.text('Appeal'),
 );
 
 void main() {
@@ -558,6 +579,165 @@ void main() {
       );
       expect(rowLabels, hasLength(1), reason: 'the row is one label');
       expect(rowLabels.single, isNot(contains(_wordJoiner)));
+      semantics.dispose();
+    });
+  });
+
+  group('B9 Appeal on label rows', () {
+    const typedReason = 'It is a seed catalogue photo, not explicit content.';
+
+    setUp(clearCommunityLabelSourceCache);
+
+    testWidgets('an instance label on a comment appeals the comment, not its '
+        'root post, without opening the row', (tester) async {
+      await _withRows(
+        tester,
+        [
+          labelNotificationWire(
+            subject: commentSubject,
+            rootPost: commentSubjectRootPost,
+          ),
+        ],
+        (harness) async {
+          when(
+            harness.api.createLabelAppeal(
+              subject: anyNamed('subject'),
+              reason: anyNamed('reason'),
+            ),
+          ).thenAnswer((_) async {});
+
+          await tester.tap(_rowAppeal);
+          await tester.pumpAndSettle();
+
+          expect(harness.router.state.uri.toString(), '/');
+          expect(find.text('Appeal NSFW label'), findsOneWidget);
+          await tester.enterText(
+            find.byKey(const Key('appeal-reason-field')),
+            typedReason,
+          );
+          await tester.tap(find.text('Send appeal'));
+          await tester.pumpAndSettle();
+
+          final captured = verify(
+            harness.api.createLabelAppeal(
+              subject: captureAnyNamed('subject'),
+              reason: captureAnyNamed('reason'),
+            ),
+          ).captured;
+          final subject = captured[0] as StrongRef;
+          expect(
+            (uri: subject.uri, cid: subject.cid, reason: captured[1]),
+            (uri: commentUri, cid: 'bafysubject', reason: typedReason),
+          );
+          expect(harness.router.state.uri.toString(), '/');
+        },
+      );
+    });
+
+    for (final (name, origin) in [
+      ('at this instance', 'coves.social'),
+      ('without an origin', null),
+    ]) {
+      testWidgets('a label by a community $name appeals to its moderators', (
+        tester,
+      ) async {
+        await _withRows(tester, [_communityLabelWire(origin: origin)], (
+          harness,
+        ) async {
+          when(
+            harness.api.appealCommunityContentLabel(
+              subject: anyNamed('subject'),
+              reason: anyNamed('reason'),
+            ),
+          ).thenAnswer(
+            (_) async => CommunityLabelAppealResult(
+              appealId: 'appeal-1',
+              createdAt: DateTime.utc(2026, 12),
+            ),
+          );
+
+          await tester.tap(_rowAppeal);
+          await tester.pumpAndSettle();
+          await tester.enterText(
+            find.byKey(const Key('appeal-reason-field')),
+            typedReason,
+          );
+          await tester.tap(find.text('Send appeal'));
+          await tester.pumpAndSettle();
+
+          final captured = verify(
+            harness.api.appealCommunityContentLabel(
+              subject: captureAnyNamed('subject'),
+              reason: captureAnyNamed('reason'),
+            ),
+          ).captured;
+          final subject = captured[0] as StrongRef;
+          expect(
+            (uri: subject.uri, cid: subject.cid, reason: captured[1]),
+            (uri: postUri, cid: 'bafysubject', reason: typedReason),
+          );
+        });
+      });
+    }
+
+    testWidgets('Appeal shows only on a label row whose subject is live and '
+        'whose label is not from a community hosted elsewhere', (tester) async {
+      final cases = [
+        (
+          'instance label on a live post',
+          labelNotificationWire(),
+          'Coves moderation marked your post NSFW',
+          true,
+        ),
+        (
+          'label by a community hosted elsewhere',
+          _communityLabelWire(origin: 'other.example'),
+          'marked your post NSFW',
+          false,
+        ),
+        (
+          'label on a removed post',
+          labelNotificationWire(
+            subject: {...postSubject, 'status': 'removedByModerator'},
+          ),
+          'Coves moderation marked your post NSFW',
+          false,
+        ),
+        (
+          'label on a deleted post',
+          labelNotificationWire(subject: {...postSubject, 'status': 'deleted'}),
+          'Coves moderation marked your post NSFW',
+          false,
+        ),
+        (
+          'resolved appeal',
+          labelNotificationWire(
+            reason: 'appealResolved',
+            appealOutcome: 'denied',
+          ),
+          'Your appeal was denied',
+          false,
+        ),
+      ];
+      final shown = <String, bool>{};
+      for (final (name, wire, headline, _) in cases) {
+        await _withRows(tester, [wire], (_) async {
+          expect(_shownWithin(headline), findsWidgets, reason: name);
+          shown[name] = _rowAppeal.evaluate().isNotEmpty;
+        });
+      }
+      expect(shown, {for (final (name, _, _, appeal) in cases) name: appeal});
+    });
+
+    testWidgets('a live post row with nothing to conceal reads Appeal as its '
+        'own button', (tester) async {
+      final semantics = tester.ensureSemantics();
+      await _withRows(tester, [labelNotificationWire()], (_) async {
+        expect(
+          activatableLabels(tester, find.byType(NotificationModerationRow)),
+          contains('Appeal'),
+        );
+      });
       semantics.dispose();
     });
   });

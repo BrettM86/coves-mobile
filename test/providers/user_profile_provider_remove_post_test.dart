@@ -2,10 +2,14 @@
 // profile posts in place: order is kept, nothing else about the posts state
 // changes, and nothing is refetched. A load-more that is in flight when the
 // post is removed appends onto the list as it is now, so the post stays gone.
+// A withheld post stays in place, in the posts and the likes, as its
+// tombstone until a replacement puts the live post back.
 
 import 'dart:async';
 
+import 'package:coves_flutter/models/liked_item.dart';
 import 'package:coves_flutter/models/post.dart';
+import 'package:coves_flutter/models/post_get_result.dart';
 import 'package:coves_flutter/models/user_profile.dart';
 import 'package:coves_flutter/providers/user_profile_provider.dart';
 import 'package:coves_flutter/services/post_change_broadcast.dart';
@@ -187,6 +191,78 @@ void main() {
       expect(notifications, 0);
       expect(requestedCursors, [null]);
     });
+    test(
+      'B2 a withheld post becomes its tombstone in place in the posts and '
+      'the likes, and its replacement puts the live post back there',
+      () async {
+        when(
+          mockApiService.getActorLikes(
+            actor: anyNamed('actor'),
+            filter: anyNamed('filter'),
+            limit: anyNamed('limit'),
+            cursor: anyNamed('cursor'),
+          ),
+        ).thenAnswer(
+          (_) async => LikesResponse(
+            feed: [
+              LikedPost(buildPost('x')),
+              LikedPost(buildPost('b')),
+              LikedPost(buildPost('y')),
+            ],
+          ),
+        );
+        await provider.loadLikes(refresh: true);
+        List<String> likedUris() =>
+            provider.likesState.items.map((item) => item.uri).toList();
+        expect(likedUris(), [postUri('x'), postUri('b'), postUri('y')]);
+        final postsBefore = provider.postsState.posts;
+        final likesBefore = provider.likesState.items;
+
+        // A uri that is not loaded changes nothing.
+        broadcast.withholdPost(
+          PostGetCommunityRemoved(uri: postUri('not-loaded')),
+        );
+        expect(provider.postsState.posts, postsBefore);
+        expect(provider.likesState.items, likesBefore);
+
+        final tombstone = PostGetCommunityRemoved(uri: postUri('b'));
+        broadcast.withholdPost(tombstone);
+
+        final posts = provider.postsState.posts;
+        expect(postUris(provider), [postUri('a'), postUri('b'), postUri('c')]);
+        expect(posts[1].tombstone, same(tombstone));
+        expect(posts[0], same(postsBefore[0]));
+        expect(posts[0].tombstone, isNull);
+        expect(posts[2], same(postsBefore[2]));
+        expect(posts[2].tombstone, isNull);
+        final likes = provider.likesState.items;
+        expect(likedUris(), [postUri('x'), postUri('b'), postUri('y')]);
+        expect((likes[1] as LikedPost).feedViewPost.tombstone, same(tombstone));
+        expect(likes[0], same(likesBefore[0]));
+        expect(likes[2], same(likesBefore[2]));
+
+        broadcast.replacePost(
+          buildPost('b').post.copyWith(
+            record: const PostRecord(
+              title: 'Restored live title',
+              content: 'body',
+            ),
+          ),
+        );
+
+        final restored = provider.postsState.posts;
+        expect(postUris(provider), [postUri('a'), postUri('b'), postUri('c')]);
+        expect(restored[1].post.record!.title, 'Restored live title');
+        expect(restored[1].tombstone, isNull);
+        final restoredLike = provider.likesState.items[1] as LikedPost;
+        expect(likedUris(), [postUri('x'), postUri('b'), postUri('y')]);
+        expect(
+          restoredLike.feedViewPost.post.record!.title,
+          'Restored live title',
+        );
+        expect(restoredLike.feedViewPost.tombstone, isNull);
+      },
+    );
   });
 
   test('B4 a post removed while load-more is in flight does not come back when '

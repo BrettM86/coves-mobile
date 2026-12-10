@@ -1,7 +1,34 @@
 import 'package:coves_flutter/models/notification.dart';
+import 'package:coves_flutter/models/post.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../test_helpers/upvote_notification_fixture.dart';
+
+/// The community whose moderators labelled the viewer's content.
+const _community = <String, dynamic>{
+  'did': 'did:plc:c',
+  'handle': 'c-c.coves.social',
+  'name': 'c',
+};
+
+/// The moderator who applied a community label, as the backend may send it.
+const _moderator = <String, dynamic>{
+  'did': 'did:plc:mallory',
+  'handle': 'mallory.coves.social',
+  'displayName': 'Mod Mallory',
+};
+
+/// A label row with [extra] fields added to the wire.
+Map<String, dynamic> _scoped(
+  Map<String, dynamic> extra, {
+  String reason = 'contentLabeled',
+}) => {
+  ...labelNotificationWire(
+    reason: reason,
+    appealOutcome: reason == 'appealResolved' ? 'granted' : null,
+  ),
+  ...extra,
+};
 
 void main() {
   group('B11 label notification parsing', () {
@@ -181,5 +208,101 @@ void main() {
 
     expect(read.isRead, isTrue);
     expect(read.appealOutcome, NotificationAppealOutcome.denied);
+  });
+
+  group('label scope parsing', () {
+    for (final reason in ['contentLabeled', 'appealResolved']) {
+      for (final (name, extra, scope, communityDid)
+          in <(String, Map<String, dynamic>, NotificationLabelScope, String?)>[
+            (
+              'community scope with a community',
+              {'labelScope': 'community', 'community': _community},
+              NotificationLabelScope.community,
+              'did:plc:c',
+            ),
+            (
+              'community scope with a moderator',
+              {
+                'labelScope': 'community',
+                'community': _community,
+                'moderator': _moderator,
+              },
+              NotificationLabelScope.community,
+              'did:plc:c',
+            ),
+            ('no labelScope', {}, NotificationLabelScope.instance, null),
+            (
+              'instance scope',
+              {'labelScope': 'instance'},
+              NotificationLabelScope.instance,
+              null,
+            ),
+          ]) {
+        test('B1 $reason with $name parses as $scope', () {
+          final row = NotificationView.tryFromJson(
+            _scoped(extra, reason: reason),
+          );
+
+          expect(row, isNotNull);
+          expect(row!.labelScope, scope);
+          expect(row.community?.did, communityDid);
+          if (communityDid != null) {
+            expect(row.community!.name, 'c');
+            expect(row.community!.handle, 'c-c.coves.social');
+          }
+        });
+      }
+    }
+
+    for (final (name, extra) in <(String, Map<String, dynamic>)>[
+      ('community scope without a community', {'labelScope': 'community'}),
+      (
+        'community scope with a community without a valid did',
+        {
+          'labelScope': 'community',
+          'community': {..._community, 'did': 'not-a-did'},
+        },
+      ),
+      (
+        'community scope with a community with a blank name',
+        {
+          'labelScope': 'community',
+          'community': {..._community, 'name': '  '},
+        },
+      ),
+      ('an unknown labelScope', {'labelScope': 'other'}),
+    ]) {
+      test('B2 a label row with $name is dropped', () {
+        for (final reason in ['contentLabeled', 'appealResolved']) {
+          expect(
+            NotificationView.tryFromJson(_scoped(extra, reason: reason)),
+            isNull,
+            reason: reason,
+          );
+        }
+      });
+    }
+
+    test('B1 withReadState keeps labelScope and community', () {
+      final row = NotificationView(
+        reason: NotificationReason.contentLabeled,
+        sortAt: '2026-10-09T12:00:00.000Z',
+        isRead: false,
+        rootPost: const NotificationReference(uri: postUri, cid: 'bafyroot'),
+        subject: const NotificationReference(uri: postUri, cid: 'bafysubject'),
+        labelScope: NotificationLabelScope.community,
+        community: CommunityRef(
+          did: 'did:plc:c',
+          name: 'c',
+          handle: 'c-c.coves.social',
+        ),
+      );
+
+      final read = row.withReadState(isRead: true);
+
+      expect(read.isRead, isTrue);
+      expect(read.labelScope, NotificationLabelScope.community);
+      expect(read.community?.did, 'did:plc:c');
+    });
   });
 }

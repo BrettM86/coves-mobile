@@ -16,6 +16,7 @@ import '../../services/api_exceptions.dart';
 import '../../services/coves_api_service.dart';
 import '../../services/moderation_errors.dart';
 import '../../services/post_change_broadcast.dart';
+import 'acting_authority_sheet.dart';
 import 'moderation_action_sheet.dart';
 import 'moderation_failure_decision.dart';
 
@@ -65,10 +66,54 @@ List<PostAdminTool> allowedPostAdminTools({
       tool,
 ];
 
+/// Message for a removal whose re-read failed.
+const removalRefreshFailedMessage =
+    'Post removed, but the view could not refresh.';
+
+/// After a removal of [postUri] succeeded, re-reads the post so every
+/// surface shows its tombstone in place, or the live post when the server
+/// still returns it (to its author). A read that is neither, or that lands
+/// after the session changed, takes the post off every surface instead; no
+/// read is made once the session changed. Completes with false
+/// only when the read failed, which also takes the post off.
+Future<bool> withholdRemovedPost({
+  required CovesApiService apiService,
+  required PostChangeBroadcast broadcast,
+  required String postUri,
+  required bool Function() sessionChanged,
+}) async {
+  if (sessionChanged()) {
+    broadcast.removePost(postUri);
+    return true;
+  }
+  final PostGetResult latest;
+  try {
+    latest = await apiService.getPost(postUri);
+  } on ApiException {
+    broadcast.removePost(postUri);
+    return false;
+  }
+  if (sessionChanged()) {
+    broadcast.removePost(postUri);
+    return true;
+  }
+  switch (latest) {
+    case PostTombstone():
+      broadcast.withholdPost(latest);
+    // The author still gets the live post, with its removal notice.
+    case PostGetSuccess(:final post):
+      broadcast.replacePost(post);
+    case PostGetNotFound() || PostGetBlocked():
+      broadcast.removePost(postUri);
+  }
+  return true;
+}
+
 /// Opens [tool]'s sheet for [shownPost] and applies the answer on every
 /// surface showing the post through [PostChangeBroadcast].
 ///
-/// A removal takes the post off those surfaces. An NSFW change first
+/// A removal leaves the post's tombstone in place on those surfaces (see
+/// [withholdRemovedPost]). An NSFW change first
 /// publishes the shown post with the mutation's moderation state and no
 /// admin tools, then the server's own read of the post: capabilities come
 /// only from the server. If that read fails, the first post stays.
@@ -77,6 +122,18 @@ Future<void> runPostAdminTool(
   required PostView shownPost,
   required PostAdminTool tool,
 }) async {
+  final sheet = preparePostAdminTool(context, shownPost: shownPost, tool: tool);
+  await showModerationSheet<ModerationFlowResult>(context, (_) => sheet());
+}
+
+/// [tool]'s sheet for [shownPost], applying the answer as
+/// [runPostAdminTool] describes; every sheet it builds shares one flow, so a
+/// retry survives a rebuild.
+ModerationSheetBuilder preparePostAdminTool(
+  BuildContext context, {
+  required PostView shownPost,
+  required PostAdminTool tool,
+}) {
   final apiService = context.read<CovesApiService>();
   final broadcast = context.read<PostChangeBroadcast>();
   final voteProvider = context.read<VoteProvider>();
@@ -137,6 +194,18 @@ Future<void> runPostAdminTool(
     }
   }
 
+  /// Re-reads the removed post, then shows [message], or says the view
+  /// could not refresh. Runs on after the sheet or card is gone.
+  Future<void> reportRemoval(String message) async {
+    final refreshed = await withholdRemovedPost(
+      apiService: apiService,
+      broadcast: broadcast,
+      postUri: subject.uri,
+      sessionChanged: sessionChanged,
+    );
+    showMessage(refreshed ? message : removalRefreshFailedMessage);
+  }
+
   Future<ModerationFlowResult> retryOr(
     Future<ModerationFlowResult> Function() submitFresh,
   ) async {
@@ -152,24 +221,29 @@ Future<void> runPostAdminTool(
           outcome.result.outcome == ModerationMutationOutcome.applied;
       switch (tool) {
         case PostAdminTool.remove:
-          broadcast.removePost(subject.uri);
-          showMessage(applied ? 'Post removed' : 'Post was already removed');
+          // Not awaited: the sheet closes on the mutation's answer while
+          // the re-read is still out.
+          unawaited(
+            reportRemoval(
+              applied ? 'Post removed' : 'Post was already removed',
+            ),
+          );
         case PostAdminTool.markNsfw || PostAdminTool.removeNsfwLabel
             when outcome.result.state.moderation.state ==
                 ModerationState.removed:
-          // A label change can succeed on a removed post; the post still
-          // leaves every surface.
-          broadcast.removePost(subject.uri);
-          showMessage('Someone else already removed this post.');
+          // A label change can succeed on a removed post; the post shows
+          // as its tombstone.
+          unawaited(reportRemoval('Someone else already removed this post.'));
         case PostAdminTool.markNsfw || PostAdminTool.removeNsfwLabel:
           // Not awaited: the sheet closes on the mutation's answer while
           // the server's read of the post is still out.
           unawaited(publishModeration(outcome.result.state.moderation));
           showMessage(switch ((tool, applied)) {
-            (PostAdminTool.markNsfw, true) => 'Marked NSFW',
-            (PostAdminTool.markNsfw, false) => 'Post was already NSFW',
-            (_, true) => 'NSFW label removed',
-            (_, false) => 'Post had no NSFW label',
+            (PostAdminTool.markNsfw, true) => 'Post marked NSFW.',
+            (PostAdminTool.markNsfw, false) =>
+              'This post was already marked NSFW.',
+            (_, true) => 'Post NSFW label retracted.',
+            (_, false) => "This post's NSFW label was already retracted.",
           });
       }
       return const ModerationSheetDecision();
@@ -183,8 +257,7 @@ Future<void> runPostAdminTool(
         if (failure.currentState?.moderation.state != ModerationState.removed) {
           return false;
         }
-        broadcast.removePost(subject.uri);
-        showMessage('Someone else already removed this post.');
+        unawaited(reportRemoval('Someone else already removed this post.'));
         return true;
       },
       reloadSubject: (error) async {
@@ -203,32 +276,33 @@ Future<void> runPostAdminTool(
     );
   }
 
-  switch (tool) {
-    case PostAdminTool.remove:
-      await ModerationActionSheet.show<ModerationFlowResult>(
-        context,
-        title: 'Remove post',
-        confirmLabel: 'Remove',
-        reasons: removalReasons,
-        failureMessage: "Couldn't remove this post. Try again.",
-        authority: authority,
-        onSubmit: (reason, privateNote) => retryOr(
-          () => flow.submitRemoval(
-            subject: subject,
-            reason: reason,
-            privateNote: privateNote,
-          ),
+  return ({actingAuthority, awaitingAuthority = false}) => switch (tool) {
+    PostAdminTool.remove => ModerationActionSheet<ModerationFlowResult>(
+      title: 'Remove post',
+      confirmLabel: 'Remove',
+      reasons: removalReasons,
+      failureMessage: "Couldn't remove this post. Try again.",
+      authority: authority,
+      actingAuthority: actingAuthority,
+      awaitingAuthority: awaitingAuthority,
+      onSubmit: (reason, privateNote) => retryOr(
+        () => flow.submitRemoval(
+          subject: subject,
+          reason: reason,
+          privateNote: privateNote,
         ),
-        onResult: onResult,
-      );
-    case PostAdminTool.markNsfw:
-      await ModerationActionSheet.showOptionalReason<ModerationFlowResult>(
-        context,
-        title: 'Mark NSFW',
+      ),
+      onResult: onResult,
+    ),
+    PostAdminTool.markNsfw =>
+      ModerationActionSheet<ModerationFlowResult>.optionalReason(
+        title: 'Mark post NSFW',
         confirmLabel: 'Mark NSFW',
         reasons: labelReasons,
         failureMessage: "Couldn't mark this post NSFW. Try again.",
         authority: authority,
+        actingAuthority: actingAuthority,
+        awaitingAuthority: awaitingAuthority,
         onSubmit: (reason, privateNote) => retryOr(
           () => flow.submitLabel(
             subject: subject,
@@ -237,15 +311,16 @@ Future<void> runPostAdminTool(
           ),
         ),
         onResult: onResult,
-      );
-    case PostAdminTool.removeNsfwLabel:
-      await ModerationActionSheet.showOptionalReason<ModerationFlowResult>(
-        context,
-        title: 'Remove NSFW label',
+      ),
+    PostAdminTool.removeNsfwLabel =>
+      ModerationActionSheet<ModerationFlowResult>.optionalReason(
+        title: 'Remove post NSFW label',
         confirmLabel: 'Remove NSFW label',
         reasons: labelReasons,
         failureMessage: "Couldn't remove the NSFW label. Try again.",
         authority: authority,
+        actingAuthority: actingAuthority,
+        awaitingAuthority: awaitingAuthority,
         onSubmit: (reason, privateNote) => retryOr(
           () => flow.submitLabelRetraction(
             subject: subject,
@@ -254,6 +329,6 @@ Future<void> runPostAdminTool(
           ),
         ),
         onResult: onResult,
-      );
-  }
+      ),
+  };
 }

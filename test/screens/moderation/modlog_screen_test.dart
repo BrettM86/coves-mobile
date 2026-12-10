@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:coves_flutter/constants/app_theme.dart';
 import 'package:coves_flutter/main.dart';
 import 'package:coves_flutter/models/community.dart';
+import 'package:coves_flutter/models/moderation.dart';
 import 'package:coves_flutter/models/moderation_action.dart';
 import 'package:coves_flutter/models/user_profile.dart';
 import 'package:coves_flutter/providers/community_guidelines_provider.dart';
@@ -59,6 +60,7 @@ void main() {
     WidgetTester tester, {
     double height = 700,
     String? subject,
+    String? community,
     DateTime Function()? clock,
   }) async {
     tester.view.physicalSize = Size(400, height);
@@ -75,7 +77,11 @@ void main() {
         ],
         child: MaterialApp(
           theme: AppTheme.dark,
-          home: ModlogScreen(subject: subject, clock: clock),
+          home: ModlogScreen(
+            subject: subject,
+            community: community,
+            clock: clock,
+          ),
         ),
       ),
     );
@@ -1787,5 +1793,279 @@ void main() {
       isSemantics(label: 'Post', isLink: true, hasTapAction: true),
     );
     handle.dispose();
+  });
+
+  /// The action filter menu's entries, in order, while the menu is open.
+  List<String> actionMenuLabels(WidgetTester tester) => tester
+      .widgetList<Text>(
+        find.descendant(
+          of: find.byType(MenuItemButton),
+          matching: find.byType(Text),
+        ),
+      )
+      .map((text) => text.data!)
+      .toList();
+
+  /// Records each listModerationActions request and answers with no rows;
+  /// the route community 'did:plc:c' resolves to !gardening@coves.social.
+  List<Map<Symbol, dynamic>> stubCommunityLog() {
+    final calls = <Map<Symbol, dynamic>>[];
+    when(
+      api.listModerationActions(
+        cursor: anyNamed('cursor'),
+        limit: anyNamed('limit'),
+        action: anyNamed('action'),
+        community: anyNamed('community'),
+        subject: anyNamed('subject'),
+      ),
+    ).thenAnswer((invocation) async {
+      calls.add(invocation.namedArguments);
+      return const ModerationActionPage(actions: []);
+    });
+    when(api.getCommunity(community: 'did:plc:c')).thenAnswer(
+      (_) async => CommunityView(
+        did: 'did:plc:c',
+        name: 'gardening',
+        origin: 'coves.social',
+      ),
+    );
+    return calls;
+  }
+
+  testWidgets('Community labels C4 without a community filter the action '
+      'filter offers only All actions, Removals and Restores', (tester) async {
+    stubCommunityLog();
+
+    await pumpModlog(tester);
+    await tester.tap(find.text('All actions'));
+    await pumpFrames(tester);
+
+    expect(actionMenuLabels(tester), ['All actions', 'Removals', 'Restores']);
+  });
+
+  testWidgets('Community labels C5 with a community filter the action filter '
+      'offers NSFW labels and NSFW label removals, each read for that '
+      'community', (tester) async {
+    final calls = stubCommunityLog();
+
+    await pumpModlog(tester, community: 'did:plc:c');
+    expect(find.text('!gardening@coves.social'), findsOneWidget);
+    await tester.tap(find.text('All actions'));
+    await pumpFrames(tester);
+    expect(actionMenuLabels(tester), [
+      'All actions',
+      'Removals',
+      'Restores',
+      'NSFW labels',
+      'NSFW label removals',
+    ]);
+    await tester.tap(find.text('NSFW labels').last);
+    await pumpFrames(tester);
+    expect(
+      (calls.last[#cursor], calls.last[#community], calls.last[#action]),
+      (null, 'did:plc:c', 'label'),
+    );
+
+    await chooseActionFilter(
+      tester,
+      from: 'NSFW labels',
+      to: 'NSFW label removals',
+    );
+    expect(
+      (calls.last[#cursor], calls.last[#community], calls.last[#action]),
+      (null, 'did:plc:c', 'retract-label'),
+    );
+  });
+
+  for (final (choice, wireAction) in [
+    ('NSFW labels', 'label'),
+    ('NSFW label removals', 'retract-label'),
+  ]) {
+    testWidgets('Community labels C6 clearing the community resets the '
+        '$wireAction action filter to All actions', (tester) async {
+      final calls = stubCommunityLog();
+
+      await pumpModlog(tester, community: 'did:plc:c');
+      await chooseActionFilter(tester, from: 'All actions', to: choice);
+      expect(
+        (calls.last[#community], calls.last[#action]),
+        ('did:plc:c', wireAction),
+      );
+      final before = calls.length;
+
+      await tester.tap(find.byTooltip('Clear community filter'));
+      await pumpFrames(tester);
+
+      expect(calls.length, greaterThan(before));
+      expect(
+        (
+          calls[before][#cursor],
+          calls[before][#community],
+          calls[before][#action],
+        ),
+        (null, null, null),
+      );
+      expect(find.text('All actions'), findsOneWidget);
+      expect(find.text(choice), findsNothing);
+    });
+  }
+
+  for (final textScale in [1.0, 1.3]) {
+    testWidgets('Community labels C6b at ${textScale}x text on a 320px screen '
+        'the NSFW label removals choice ellipsizes and leaves the long '
+        'community filter its clear button', (tester) async {
+      tester.platformDispatcher.textScaleFactorTestValue = textScale;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final calls = stubCommunityLog();
+      when(api.getCommunity(community: 'did:plc:c')).thenAnswer(
+        (_) async => CommunityView(
+          did: 'did:plc:c',
+          name: 'a' * 64,
+          origin: 'coves.social',
+        ),
+      );
+
+      await pumpModlog(tester, community: 'did:plc:c');
+      tester.view.physicalSize = const Size(320, 700);
+      await pumpFrames(tester);
+      await chooseActionFilter(
+        tester,
+        from: 'All actions',
+        to: 'NSFW label removals',
+      );
+      expect(calls.last[#action], 'retract-label');
+      expect(tester.takeException(), isNull);
+
+      final clear = find.byTooltip('Clear community filter');
+      expect(clear.hitTestable(), findsOneWidget);
+      expect(tester.getRect(clear).right, lessThanOrEqualTo(320));
+    });
+  }
+
+  testWidgets('Community labels C7 a community NSFW label row with an actor '
+      'names the actor, the label and the community scope', (tester) async {
+    const community = 'did:plc:community1';
+    when(
+      api.listModerationActions(
+        cursor: anyNamed('cursor'),
+        limit: anyNamed('limit'),
+        action: anyNamed('action'),
+        community: anyNamed('community'),
+        subject: anyNamed('subject'),
+      ),
+    ).thenAnswer(
+      (_) async => ModerationActionPage(
+        actions: [
+          action(
+            'did:web:coves.social',
+            'community-label',
+            kind: ModerationActionKind.label,
+            actorDid: 'did:plc:mod',
+            subject: const ModerationSubjectRef(
+              uri: 'at://did:plc:author/social.coves.community.post/p1',
+              communityDid: community,
+            ),
+            scope: const ModerationScope(
+              kind: ModerationScopeKind.community,
+              communityDid: community,
+            ),
+            authorityDid: community,
+          ),
+        ],
+      ),
+    );
+    when(api.getProfile(actor: 'did:plc:mod')).thenAnswer(
+      (_) async => UserProfile(did: 'did:plc:mod', handle: 'mod.test'),
+    );
+    when(api.getCommunity(community: community)).thenAnswer(
+      (_) async => CommunityView(
+        did: community,
+        name: 'modarea',
+        origin: 'coves.social',
+      ),
+    );
+
+    await pumpModlog(tester);
+    final row = tile('did:web:coves.social', 'community-label');
+    expect(
+      find.descendant(
+        of: row,
+        matching: renderedText('@mod.test marked a post NSFW'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: row, matching: find.text('Community')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: row, matching: find.text('!modarea@coves.social')),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('Community labels C8 an actorless NSFW label row moved between '
+      'communities reads as the community label, with no Server admin', (
+    tester,
+  ) async {
+    ModerationActionView moved(
+      String id,
+      ModerationActionKind kind,
+      String uri,
+    ) => action(
+      'did:web:coves.social',
+      id,
+      kind: kind,
+      reason: ModerationReason.subjectMoved,
+      subject: ModerationSubjectRef(uri: uri),
+    );
+    when(
+      api.listModerationActions(
+        cursor: anyNamed('cursor'),
+        limit: anyNamed('limit'),
+        action: anyNamed('action'),
+        community: anyNamed('community'),
+        subject: anyNamed('subject'),
+      ),
+    ).thenAnswer(
+      (_) async => ModerationActionPage(
+        actions: [
+          moved(
+            'moved-label',
+            ModerationActionKind.label,
+            'at://did:plc:author/social.coves.community.post/p1',
+          ),
+          moved(
+            'moved-retract',
+            ModerationActionKind.retractLabel,
+            'at://did:plc:author/social.coves.community.comment/c1',
+          ),
+        ],
+      ),
+    );
+
+    await pumpModlog(tester);
+    for (final (id, headline) in [
+      ('moved-label', "A community's NSFW label on a post took effect again"),
+      (
+        'moved-retract',
+        "A community's NSFW label on a comment stopped applying",
+      ),
+    ]) {
+      final row = tile('did:web:coves.social', id);
+      expect(
+        find.descendant(of: row, matching: renderedText(headline)),
+        findsOneWidget,
+        reason: id,
+      );
+      expect(
+        find.descendant(
+          of: row,
+          matching: renderedTextContaining('Server admin'),
+        ),
+        findsNothing,
+        reason: id,
+      );
+    }
   });
 }

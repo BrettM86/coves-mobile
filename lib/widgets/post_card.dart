@@ -24,6 +24,7 @@ import 'media/media_surface.dart';
 import 'media/native_image_embed.dart';
 import 'media/native_video_embed.dart';
 import 'media/streamable_video_embed.dart';
+import 'moderation/community_removal_notice.dart';
 import 'post_card_actions.dart';
 import 'rich_text_renderer.dart';
 import 'sensitive_content.dart';
@@ -378,6 +379,14 @@ class _PostCardContent extends StatelessWidget {
                     child: _buildAuthorFooter(context),
                   ),
 
+                // The author's notice that community moderators removed it.
+                if (post.post.communityRemoval case final removal?) ...[
+                  ContentOnlySelectionExclusion(
+                    child: CommunityRemovalNotice(removal: removal),
+                  ),
+                  const SizedBox(height: 8),
+                ],
+
                 // Title and text wrapped in InkWell for navigation
                 if (!disableNavigation && (showsTitle || showsText))
                   InkWell(
@@ -440,6 +449,7 @@ class _PostCardContent extends StatelessWidget {
                       selfLabels: post.post.record?.labels ?? const [],
                       contentLabels:
                           post.post.moderation?.contentLabels ?? const [],
+                      community: post.post.community,
                     ),
                   ),
                   const SizedBox(height: 8),

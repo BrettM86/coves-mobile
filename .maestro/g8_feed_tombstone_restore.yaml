@@ -1,0 +1,127 @@
+# Section G — feed tombstones in place (community moderators PRD, chunk
+# 03): removing a post from its feed card's "Post options" menu leaves a
+# tombstone card in the feed where the post was, with "Restore post" for a
+# viewer allowed to restore. Restoring from that tombstone brings the live
+# card back in place. Covers both authorities: a community removal and a
+# Coves admin removal.
+#
+# The community feed's cards carry no per-card semantics label, so the menu
+# is the first card's; the flow asserts that card is the target first.
+#
+# Self-contained round-trip: the flow ends with the post restored, so it can
+# be re-run.
+#
+# Target: "LC02 feed 1795927025436" (not authored by mari) in
+# !lcmods56659 (c-lcmods56659.coves.social, did:plc:4d5ueql43pzgcx4dc6y5f5sk),
+# whose owners are mari and livecheck.local.coves.dev.
+#
+# NOT in config.yaml's flowsOrder: the community is reachable only by adb
+# deep link, so fire it BEFORE running this flow. Signed in as
+# mari.local.coves.dev (instance admin + community owner):
+#   adb shell am force-stop social.coves.dev
+#   adb shell am start -n social.coves.dev/social.coves.MainActivity \
+#     -a android.intent.action.VIEW \
+#     -d 'social.coves:///community/did%3Aplc%3A4d5ueql43pzgcx4dc6y5f5sk'
+# The `standalone` tag is excluded in config.yaml.
+appId: social.coves.dev
+tags:
+  - standalone
+---
+- extendedWaitUntil:
+    visible: "LC02 feed 1795927025436"
+    timeout: 30000
+- takeScreenshot: build/maestro/g8_feed_before
+
+# Check 1: community removal from the card leaves a tombstone in place
+# The target is the community feed's first (newest) card; its title being
+# the first card's is asserted before the first card's menu is opened.
+- assertVisible:
+    text: "LC02 feed 1795927025436"
+    above:
+      text: "Post options"
+      index: 0
+- tapOn:
+    text: "Post options"
+    index: 0
+- extendedWaitUntil:
+    visible: "Remove post"
+    timeout: 10000
+- tapOn: "Remove post"
+- extendedWaitUntil:
+    visible: "Remove from community"
+    timeout: 10000
+- assertVisible: "Act as"
+- tapOn: "Moderator discretion"
+- tapOn: "Remove"
+- extendedWaitUntil:
+    visible: "\\[Removed by community moderator\\][\\s\\S]*"
+    timeout: 20000
+- assertNotVisible: "LC02 feed 1795927025436"
+- assertVisible: "Restore post"
+- takeScreenshot: build/maestro/g8_tombstone_community
+
+# Check 2: restoring from the feed tombstone brings the card back in place
+- tapOn: "Restore post"
+- extendedWaitUntil:
+    visible: "Restore to community"
+    timeout: 10000
+- assertNotVisible: "Act as"
+- tapOn: "Restore"
+- extendedWaitUntil:
+    visible: "LC02 feed 1795927025436"
+    timeout: 20000
+- assertNotVisible: "\\[Removed by community moderator\\][\\s\\S]*"
+- takeScreenshot: build/maestro/g8_restored_community
+
+# Check 3: Coves admin removal from the card leaves the admin tombstone
+# The target is the community feed's first (newest) card; its title being
+# the first card's is asserted before the first card's menu is opened.
+- assertVisible:
+    text: "LC02 feed 1795927025436"
+    above:
+      text: "Post options"
+      index: 0
+- tapOn:
+    text: "Post options"
+    index: 0
+- extendedWaitUntil:
+    visible: "Remove post"
+    timeout: 10000
+- tapOn: "Remove post"
+- extendedWaitUntil:
+    visible: "Remove from community"
+    timeout: 10000
+- tapOn: ".*Coves admin.*"
+- extendedWaitUntil:
+    visible: "Private note.*"
+    timeout: 10000
+- tapOn: "Moderator discretion"
+- tapOn: "Remove"
+- extendedWaitUntil:
+    visible: "\\[Removed by server admin\\][\\s\\S]*"
+    timeout: 20000
+- assertNotVisible: "LC02 feed 1795927025436"
+- assertVisible: "Restore post"
+- takeScreenshot: build/maestro/g8_tombstone_admin
+
+# Check 4: restore as Coves admin from the tombstone (the sheet may offer
+# Act as, as in g7 check 7)
+- tapOn: "Restore post"
+- extendedWaitUntil:
+    visible: "Restore to community|Restore post"
+    timeout: 10000
+- runFlow:
+    when:
+      visible: "Act as"
+    commands:
+      - tapOn: ".*Coves admin.*"
+- extendedWaitUntil:
+    visible: "Moderator discretion"
+    timeout: 10000
+- tapOn: "Moderator discretion"
+- tapOn: "Restore"
+- extendedWaitUntil:
+    visible: "LC02 feed 1795927025436"
+    timeout: 20000
+- assertNotVisible: "\\[Removed by server admin\\][\\s\\S]*"
+- takeScreenshot: build/maestro/g8_restored_admin

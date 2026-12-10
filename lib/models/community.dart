@@ -140,13 +140,43 @@ class CommunityView {
 }
 
 /// Current user's relationship with a community
+/// The viewer's role in a community. Any role string the app does not know
+/// is [unknown].
+enum CommunityRole { owner, moderator, unknown }
+
+/// A community moderation action the viewer may take.
+enum CommunityAction {
+  banAccount,
+  unbanAccount,
+  grantRole,
+  removeRole,
+  transferOwnership,
+}
+
 class CommunityViewerState {
-  CommunityViewerState({this.subscribed, this.member});
+  CommunityViewerState({
+    this.subscribed,
+    this.member,
+    this.role,
+    this.banned,
+    this.banReason,
+    this.banExpiresAt,
+    this.invitation,
+    this.communityModeration = const {},
+  });
 
   factory CommunityViewerState.fromJson(Map<String, dynamic> json) {
     return CommunityViewerState(
       subscribed: json['subscribed'] as bool?,
       member: json['member'] as bool?,
+      role: _parseRole(json['role']),
+      banned: json['banned'] is bool ? json['banned'] as bool : null,
+      banReason: json['banReason'] is String
+          ? json['banReason'] as String
+          : null,
+      banExpiresAt: _parseUtc(json['banExpiresAt']),
+      invitation: CommunityViewerInvitation.tryFromJson(json['invitation']),
+      communityModeration: _parseCommunityActions(json['communityModeration']),
     );
   }
 
@@ -155,6 +185,143 @@ class CommunityViewerState {
 
   /// Whether the user is a member of this community
   final bool? member;
+
+  /// The viewer's role in this community, if any.
+  final CommunityRole? role;
+
+  /// Whether the viewer is banned from this community.
+  final bool? banned;
+
+  /// The reason given for the viewer's ban.
+  final String? banReason;
+
+  /// When the viewer's ban ends (UTC); null for a permanent ban.
+  final DateTime? banExpiresAt;
+
+  /// The viewer's open invitation to a role in this community, if any.
+  final CommunityViewerInvitation? invitation;
+
+  /// The community moderation actions the viewer may take.
+  final Set<CommunityAction> communityModeration;
+}
+
+/// An open invitation for the viewer to take [role] in a community.
+class CommunityViewerInvitation {
+  CommunityViewerInvitation({
+    required this.id,
+    required this.role,
+    required this.expiresAt,
+  });
+
+  /// Null when [value] is not an invitation with an id, a known role and an
+  /// expiry, so a malformed invitation never fails the community.
+  static CommunityViewerInvitation? tryFromJson(Object? value) {
+    if (value is! Map<String, dynamic>) {
+      return null;
+    }
+    final id = value['id'];
+    final role = _parseRole(value['role']);
+    final expiresAt = _parseUtc(value['expiresAt']);
+    if (id is! String ||
+        role == null ||
+        role == CommunityRole.unknown ||
+        expiresAt == null) {
+      return null;
+    }
+    return CommunityViewerInvitation(id: id, role: role, expiresAt: expiresAt);
+  }
+
+  final String id;
+  final CommunityRole role;
+
+  /// When the invitation lapses (UTC).
+  final DateTime expiresAt;
+}
+
+/// One role holder in a community roster.
+class CommunityRoleView {
+  CommunityRoleView({
+    required this.subject,
+    required this.role,
+    required this.createdAt,
+  });
+
+  final String subject;
+  final CommunityRole role;
+  final DateTime createdAt;
+}
+
+/// The owner and moderators of a community, as served by getModerators.
+class CommunityRoster {
+  CommunityRoster({this.owner, required this.moderators});
+
+  /// Throws [FormatException] when the roster is malformed.
+  factory CommunityRoster.fromJson(Map<String, dynamic> json) {
+    final owner = json['owner'];
+    final moderators = json['moderators'];
+    if (moderators != null && moderators is! List) {
+      throw const FormatException('getModerators: moderators is not a list');
+    }
+    return CommunityRoster(
+      owner: owner == null ? null : _parseRoleView(owner),
+      moderators: [
+        for (final moderator in (moderators as List?) ?? const [])
+          _parseRoleView(moderator),
+      ],
+    );
+  }
+
+  final CommunityRoleView? owner;
+  final List<CommunityRoleView> moderators;
+}
+
+CommunityRole? _parseRole(Object? value) {
+  if (value is! String) {
+    return null;
+  }
+  return switch (value) {
+    'owner' => CommunityRole.owner,
+    'moderator' => CommunityRole.moderator,
+    _ => CommunityRole.unknown,
+  };
+}
+
+/// Unknown tokens are dropped; anything other than a list yields no actions.
+Set<CommunityAction> _parseCommunityActions(Object? value) {
+  if (value is! List) {
+    return const {};
+  }
+  return {
+    for (final token in value)
+      ?switch (token) {
+        'ban-account' => CommunityAction.banAccount,
+        'unban-account' => CommunityAction.unbanAccount,
+        'grant-role' => CommunityAction.grantRole,
+        'remove-role' => CommunityAction.removeRole,
+        'transfer-ownership' => CommunityAction.transferOwnership,
+        _ => null,
+      },
+  };
+}
+
+DateTime? _parseUtc(Object? value) {
+  if (value is! String) {
+    return null;
+  }
+  return DateTime.tryParse(value)?.toUtc();
+}
+
+CommunityRoleView _parseRoleView(Object? value) {
+  if (value is! Map<String, dynamic>) {
+    throw const FormatException('getModerators: role view is not an object');
+  }
+  final subject = value['subject'];
+  final role = _parseRole(value['role']);
+  final createdAt = _parseUtc(value['createdAt']);
+  if (subject is! String || role == null || createdAt == null) {
+    throw const FormatException('getModerators: malformed role view');
+  }
+  return CommunityRoleView(subject: subject, role: role, createdAt: createdAt);
 }
 
 /// Request body for POST /xrpc/social.coves.community.post.create

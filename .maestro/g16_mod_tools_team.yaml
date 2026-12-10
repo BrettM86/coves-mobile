@@ -1,0 +1,131 @@
+# Section G — community mod tools, Team section (community moderators PRD,
+# chunk 10): below Banned accounts, the Team section lists the owner and the
+# moderators; moderator rows carry Remove and Offer ownership for owners and
+# instance admins, both behind a confirmation bottom sheet. An instance admin
+# also gets an "Offer ownership to an account" field. The "Handle or DID"
+# field invites a moderator and adds a pending invitation row
+# ("<account>\nModerator\nExpires <date>"); an unknown handle shows
+# "No account has this handle or DID.". Resign asks first; the owner gets
+# "You are the owner. Transfer ownership before you resign." and keeps the
+# role.
+#
+# Target: !lcmods56659 (c-lcmods56659.coves.social,
+# did:plc:4d5ueql43pzgcx4dc6y5f5sk). Owner mari.local.coves.dev (display
+# name "bretton"), moderator livecheck.local.coves.dev.
+# Fixture rules: never confirm Remove or Offer ownership; the Remove sheet is
+# opened and closed. Invites lcm22662.local.coves.dev as a moderator only when
+# no pending invitation for it is listed, so re-runs tolerate the invitation
+# left behind by an earlier run (it stays pending until it expires).
+#
+# Not in config.yaml's flowsOrder: the community is reachable only by adb
+# deep link, so fire it BEFORE running this flow. Signed in as
+# mari.local.coves.dev (instance admin + community owner):
+#   adb shell am force-stop social.coves.dev
+#   adb shell am start -n social.coves.dev/social.coves.MainActivity \
+#     -a android.intent.action.VIEW \
+#     -d 'social.coves:///community/did%3Aplc%3A4d5ueql43pzgcx4dc6y5f5sk'
+# The `standalone` tag is excluded in config.yaml.
+appId: social.coves.dev
+tags:
+  - standalone
+---
+- extendedWaitUntil:
+    visible: "Mod tools"
+    timeout: 30000
+- tapOn: "Mod tools"
+- extendedWaitUntil:
+    visible: "Banned accounts"
+    timeout: 15000
+
+# Check 1: the Team roster shows the owner and the moderator, with Remove
+# and Offer ownership on the moderator row
+- scrollUntilVisible:
+    element: "livecheck\\.local\\.coves\\.dev\\nModerator[\\s\\S]*"
+    timeout: 20000
+- assertVisible: "Team"
+- assertVisible: "bretton\\nOwner"
+- assertVisible:
+    text: "Remove"
+    childOf: "livecheck\\.local\\.coves\\.dev\\nModerator[\\s\\S]*"
+- assertVisible:
+    text: "Offer ownership"
+    childOf: "livecheck\\.local\\.coves\\.dev\\nModerator[\\s\\S]*"
+- takeScreenshot: build/maestro/g16_team_roster
+
+# Check 2: Remove opens a confirmation sheet; Close leaves the roster as is
+- tapOn:
+    text: "Remove"
+    childOf: "livecheck\\.local\\.coves\\.dev\\nModerator[\\s\\S]*"
+- extendedWaitUntil:
+    visible: "Remove livecheck.local.coves.dev as a moderator?"
+    timeout: 10000
+- takeScreenshot: build/maestro/g16_remove_sheet
+- tapOn: "Close"
+- extendedWaitUntil:
+    notVisible: "Remove livecheck.local.coves.dev as a moderator?"
+    timeout: 10000
+- assertVisible: "livecheck\\.local\\.coves\\.dev\\nModerator[\\s\\S]*"
+
+# Check 3: the instance-admin offer field and the invite field are shown
+- scrollUntilVisible:
+    element: "Pending invitations"
+    timeout: 20000
+- assertVisible: "Offer ownership to an account"
+- assertVisible: "Handle or DID"
+
+# Check 4: an unknown handle shows the no-account message
+- tapOn: "Handle or DID"
+- inputText: "nobody-g16.local.coves.dev"
+- hideKeyboard
+- tapOn: "Invite"
+- extendedWaitUntil:
+    visible: "No account has this handle or DID."
+    timeout: 15000
+- takeScreenshot: build/maestro/g16_invite_not_found
+# A plain tap can drop the cursor anywhere in the text (see d5): a long
+# press selects, then "Select all" if the toolbar offers it.
+- longPressOn: "Handle or DID"
+- runFlow:
+    when:
+      visible: "Select all"
+    commands:
+      - tapOn: "Select all"
+- eraseText
+- hideKeyboard
+
+# Check 5: inviting lcm22662 adds a pending Moderator row with its expiry
+- runFlow:
+    when:
+      notVisible: "@?lcm22662\\.local\\.coves\\.dev\\nModerator\\nExpires [\\s\\S]*"
+    commands:
+      - tapOn: "Handle or DID"
+      - inputText: "lcm22662.local.coves.dev"
+      - hideKeyboard
+      - tapOn: "Invite"
+- scrollUntilVisible:
+    element: "@?lcm22662\\.local\\.coves\\.dev\\nModerator\\nExpires [\\s\\S]*"
+    timeout: 20000
+- takeScreenshot: build/maestro/g16_pending_invite
+
+# Check 6: the owner's Resign is refused with the transfer message
+- scrollUntilVisible:
+    element: "Resign"
+    direction: UP
+    timeout: 20000
+- tapOn: "Resign"
+- extendedWaitUntil:
+    visible: "Resign as a moderator?"
+    timeout: 10000
+- tapOn:
+    text: "Resign"
+    below: "Resign as a moderator?"
+- extendedWaitUntil:
+    visible: "You are the owner. Transfer ownership before you resign."
+    timeout: 15000
+- takeScreenshot: build/maestro/g16_resign_owner_refused
+- tapOn: "Close"
+- extendedWaitUntil:
+    notVisible: "Resign as a moderator?"
+    timeout: 10000
+- assertVisible: "Team"
+- assertVisible: "bretton\\nOwner"

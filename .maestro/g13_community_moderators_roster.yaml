@@ -1,0 +1,62 @@
+# Section G — community roster and viewer role (community moderators PRD,
+# chunk 07): the community header shows the viewer's role as a badge beside
+# the name ("Owner" / "Moderator"), and the About tab lists the owner first,
+# then the moderators, each with its role label; tapping a row opens that
+# account's profile.
+#
+# Target: !lcmods56659 (c-lcmods56659.coves.social,
+# did:plc:4d5ueql43pzgcx4dc6y5f5sk), display name "Live check moderators".
+# Owner mari.local.coves.dev (display name "bretton"), moderator
+# livecheck.local.coves.dev (no display name, so the row shows its handle).
+# Read-only: re-runnable.
+#
+# Not in config.yaml's flowsOrder: the community is reachable only by adb
+# deep link, so fire it BEFORE running this flow. Signed in as
+# mari.local.coves.dev (instance admin + community owner):
+#   adb shell am force-stop social.coves.dev
+#   adb shell am start -n social.coves.dev/social.coves.MainActivity \
+#     -a android.intent.action.VIEW \
+#     -d 'social.coves:///community/did%3Aplc%3A4d5ueql43pzgcx4dc6y5f5sk'
+# The `standalone` tag is excluded in config.yaml.
+appId: social.coves.dev
+tags:
+  - standalone
+---
+# Flutter merges the header into one semantics node, and each roster row
+# into "<name>\n<role>", so the assertions match those whole labels.
+- extendedWaitUntil:
+    visible: "Live check moderators\\nOwner\\n[\\s\\S]*"
+    timeout: 30000
+
+# Check 1: the viewer's role badge sits beside the name in the header
+- takeScreenshot: build/maestro/g13_header_owner_badge
+
+# Check 2: the About tab lists the owner first, then the moderator
+- tapOn: "About"
+- extendedWaitUntil:
+    visible: "Moderators"
+    timeout: 15000
+- extendedWaitUntil:
+    visible: "livecheck.local.coves.dev\\nModerator"
+    timeout: 15000
+- assertVisible:
+    text: "bretton\\nOwner"
+    below: "Moderators"
+    above: "livecheck.local.coves.dev\\nModerator"
+- takeScreenshot: build/maestro/g13_about_moderators
+
+# Check 3: a row opens the account's profile
+- tapOn: "livecheck.local.coves.dev\\nModerator"
+- extendedWaitUntil:
+    visible: "[\\s\\S]*@livecheck\\.local\\.coves\\.dev[\\s\\S]*"
+    timeout: 15000
+- takeScreenshot: build/maestro/g13_moderator_profile
+- back
+- extendedWaitUntil:
+    visible: "Moderators"
+    timeout: 15000
+- tapOn: "bretton\\nOwner"
+- extendedWaitUntil:
+    visible: "[\\s\\S]*@mari\\.local\\.coves\\.dev[\\s\\S]*"
+    timeout: 15000
+- takeScreenshot: build/maestro/g13_owner_profile

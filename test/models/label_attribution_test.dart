@@ -222,4 +222,128 @@ void main() {
       );
     }
   });
+
+  test('B1 communityLabelSourceDid is the community DID of the first '
+      'community source of the nsfw label', () {
+    final rows =
+        <
+          ({
+            String name,
+            List<ContentLabelView> contentLabels,
+            String? expected,
+          })
+        >[
+          (
+            name: 'one community source',
+            contentLabels: [
+              _nsfw([_community]),
+            ],
+            expected: 'did:plc:community',
+          ),
+          (
+            name: 'two community sources, first wins',
+            contentLabels: [
+              _nsfw([_instance, _otherCommunity, _community]),
+            ],
+            expected: 'did:plc:other',
+          ),
+          (
+            name: 'instance and author only',
+            contentLabels: [
+              _nsfw([_instance]),
+            ],
+            expected: null,
+          ),
+          (name: 'no content labels', contentLabels: [], expected: null),
+          (
+            name: 'community source on a non-nsfw label',
+            contentLabels: [
+              const ContentLabelView(value: 'spoiler', sources: [_community]),
+            ],
+            expected: null,
+          ),
+        ];
+    for (final row in rows) {
+      expect(
+        communityLabelSourceDid(row.contentLabels),
+        row.expected,
+        reason: row.name,
+      );
+    }
+  });
+
+  test('B1 isCommunityLabelAppealEligible only for the author of content '
+      'carrying a community-scoped nsfw label', () {
+    final rows =
+        <
+          ({
+            String name,
+            String? viewerDid,
+            List<ContentLabelView> contentLabels,
+            bool expected,
+          })
+        >[
+          (
+            name: 'author, community nsfw',
+            viewerDid: _authorDid,
+            contentLabels: [
+              _nsfw([_community]),
+            ],
+            expected: true,
+          ),
+          (
+            name: 'another viewer, community nsfw',
+            viewerDid: 'did:plc:someoneelse',
+            contentLabels: [
+              _nsfw([_community]),
+            ],
+            expected: false,
+          ),
+          (
+            name: 'signed out, community nsfw',
+            viewerDid: null,
+            contentLabels: [
+              _nsfw([_community]),
+            ],
+            expected: false,
+          ),
+          (
+            name: 'author, instance-only nsfw',
+            viewerDid: _authorDid,
+            contentLabels: [
+              _nsfw([_instance]),
+            ],
+            expected: false,
+          ),
+        ];
+    for (final row in rows) {
+      expect(
+        isCommunityLabelAppealEligible(
+          viewerDid: row.viewerDid,
+          authorDid: _authorDid,
+          contentLabels: row.contentLabels,
+        ),
+        row.expected,
+        reason: row.name,
+      );
+    }
+  });
+
+  test('B2 isRemoteCommunityOrigin is true only for an origin other than the '
+      'local domain', () {
+    final rows = <(String?, bool)>[
+      ('coves.social', false),
+      ('lemmy.world', true),
+      (null, false),
+      ('', false),
+      (' Coves.Social ', false),
+    ];
+    for (final (origin, expected) in rows) {
+      expect(
+        isRemoteCommunityOrigin(origin, localDomain: 'coves.social'),
+        expected,
+        reason: '$origin',
+      );
+    }
+  });
 }

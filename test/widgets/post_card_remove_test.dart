@@ -5,6 +5,7 @@ import 'package:coves_flutter/models/moderation.dart';
 import 'package:coves_flutter/models/moderation_action.dart';
 import 'package:coves_flutter/models/moderation_subject_state.dart';
 import 'package:coves_flutter/models/post.dart';
+import 'package:coves_flutter/models/post_get_result.dart';
 import 'package:coves_flutter/models/viewer_authority.dart';
 import 'package:coves_flutter/providers/auth_provider.dart';
 import 'package:coves_flutter/providers/block_provider.dart';
@@ -53,6 +54,20 @@ ModerationSubjectState _subjectState({String version = 'v7'}) =>
       currentSubject: const StrongRef(uri: postUri, cid: 'cid-newer'),
     );
 
+/// What the server's re-read of the post answers after a removal.
+const _removedTombstone = PostGetModerated(
+  uri: postUri,
+  moderation: ModerationView(
+    state: ModerationState.removed,
+    sources: [
+      ModerationSource(
+        authorityDid: 'did:web:coves.social',
+        scope: ModerationScope(kind: ModerationScopeKind.instance),
+      ),
+    ],
+  ),
+);
+
 Finder get _removeButton => find.ancestor(
   of: find.text('Remove'),
   matching: find.bySubtype<ButtonStyleButton>(),
@@ -79,6 +94,8 @@ void main() {
     broadcast = PostChangeBroadcast();
     when(api.getViewerAuthority())
         .thenAnswer((_) async => const ViewerAuthority(instanceAdmin: true));
+    provideDummy<PostGetResult>(_removedTombstone);
+    when(api.getPost(postUri)).thenAnswer((_) async => _removedTombstone);
   });
 
   tearDown(() {
@@ -469,7 +486,7 @@ void main() {
     );
   }
 
-  testWidgets('B8u unchanged publishes removal and shows already removed', (
+  testWidgets('B8u unchanged withholds the post and shows already removed', (
     tester,
   ) async {
     final changes = <PostChange>[];
@@ -492,7 +509,8 @@ void main() {
     );
     await pumpCard(tester);
     await submit(tester);
-    expect(changes.whereType<PostRemoved>().map((change) => change.uri), [
+    expect(changes.whereType<PostRemoved>(), isEmpty);
+    expect(changes.whereType<PostWithheld>().map((change) => change.uri), [
       postUri,
     ]);
     expect(find.text('Post was already removed'), findsOneWidget);
@@ -606,7 +624,8 @@ void main() {
       );
       expect(keys[1], keys[0]);
       expect(find.byType(BottomSheet), findsNothing);
-      expect(changes.whereType<PostRemoved>().map((change) => change.uri), [
+      expect(changes.whereType<PostRemoved>(), isEmpty);
+      expect(changes.whereType<PostWithheld>().map((change) => change.uri), [
         postUri,
       ]);
     },
@@ -719,46 +738,48 @@ void main() {
     },
   );
 
-  testWidgets('W3 StateConflict already removed closes and publishes removal', (
-    tester,
-  ) async {
-    final changes = <PostChange>[];
-    broadcast.addPostChangeListener(changes.add);
-    var reads = 0;
-    when(api.getModerationSubjectState(postUri)).thenAnswer((_) async {
-      if (++reads == 1) {
-        return _subjectState();
-      }
-      return const ModerationSubjectState(
-        subject: postUri,
-        version: 'v8',
-        moderation: ModerationView(state: ModerationState.removed),
-        recordState: ModerationRecordState.present,
+  testWidgets(
+    'W3 StateConflict already removed closes and withholds the post',
+    (tester) async {
+      final changes = <PostChange>[];
+      broadcast.addPostChangeListener(changes.add);
+      var reads = 0;
+      when(api.getModerationSubjectState(postUri)).thenAnswer((_) async {
+        if (++reads == 1) {
+          return _subjectState();
+        }
+        return const ModerationSubjectState(
+          subject: postUri,
+          version: 'v8',
+          moderation: ModerationView(state: ModerationState.removed),
+          recordState: ModerationRecordState.present,
+        );
+      });
+      when(
+        api.removeContent(
+          subject: anyNamed('subject'),
+          expectedVersion: anyNamed('expectedVersion'),
+          idempotencyKey: anyNamed('idempotencyKey'),
+          reason: anyNamed('reason'),
+          privateNote: anyNamed('privateNote'),
+        ),
+      ).thenThrow(
+        ApiException('Conflict', statusCode: 400, errorCode: 'StateConflict'),
       );
-    });
-    when(
-      api.removeContent(
-        subject: anyNamed('subject'),
-        expectedVersion: anyNamed('expectedVersion'),
-        idempotencyKey: anyNamed('idempotencyKey'),
-        reason: anyNamed('reason'),
-        privateNote: anyNamed('privateNote'),
-      ),
-    ).thenThrow(
-      ApiException('Conflict', statusCode: 400, errorCode: 'StateConflict'),
-    );
-    await pumpCard(tester);
-    await submit(tester);
-    expect(find.byType(BottomSheet), findsNothing);
-    expect(
-      find.text('Someone else already removed this post.'),
-      findsOneWidget,
-    );
-    expect(changes.whereType<PostRemoved>().map((change) => change.uri), [
-      postUri,
-    ]);
-    verify(api.getModerationSubjectState(postUri)).called(2);
-  });
+      await pumpCard(tester);
+      await submit(tester);
+      expect(find.byType(BottomSheet), findsNothing);
+      expect(
+        find.text('Someone else already removed this post.'),
+        findsOneWidget,
+      );
+      expect(changes.whereType<PostRemoved>(), isEmpty);
+      expect(changes.whereType<PostWithheld>().map((change) => change.uri), [
+        postUri,
+      ]);
+      verify(api.getModerationSubjectState(postUri)).called(2);
+    },
+  );
 
   testWidgets('W3 StateConflict with clear v8 requires editable confirmation', (
     tester,
@@ -938,7 +959,7 @@ void main() {
   });
 
   for (final interruption in ['modal barrier', 'card removed from tree']) {
-    testWidgets('B10 success publishes removal after $interruption', (
+    testWidgets('B10 success withholds the post after $interruption', (
       tester,
     ) async {
       final removal = Completer<ModerationMutationResult>();
@@ -984,7 +1005,8 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        expect(changes.whereType<PostRemoved>().map((change) => change.uri), [
+        expect(changes.whereType<PostRemoved>(), isEmpty);
+        expect(changes.whereType<PostWithheld>().map((change) => change.uri), [
           postUri,
         ]);
       } finally {

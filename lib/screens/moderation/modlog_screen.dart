@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -28,9 +29,13 @@ import '../../widgets/paginated_sliver_list.dart';
 import '../compose/community_picker_screen.dart';
 
 class ModlogScreen extends StatefulWidget {
-  const ModlogScreen({super.key, this.subject, this.clock});
+  const ModlogScreen({super.key, this.subject, this.community, this.clock});
 
   final String? subject;
+
+  /// A community to filter the log to, by DID or handle. The screen looks it
+  /// up before it reads the log, so it never reads the log unfiltered.
+  final String? community;
 
   /// Source of the current time for day headers and relative times;
   /// [DateTime.now] when null.
@@ -50,7 +55,10 @@ class _ModlogScreenState extends State<ModlogScreen> {
   /// without private fields, so one controller serves both logs.
   late final CursorPaginationController<AdminModerationActionView> _controller;
   late final PaginationScrollListener _paginationListener;
-  final Map<String, String?> _actorHandles = {};
+
+  /// Handle per account DID, for actors and account subjects alike; null
+  /// while the lookup is in flight or after it failed.
+  final Map<String, String?> _handles = {};
 
   /// Display handle ("!name@origin") per community DID, null while the
   /// lookup is in flight or after it failed. A DID is looked up until one
@@ -63,6 +71,18 @@ class _ModlogScreenState extends State<ModlogScreen> {
   String? _action;
   CommunityView? _community;
   String? _subject;
+
+  /// The route's community identifier while its lookup is pending or has
+  /// failed; null once it became [_community] or the filter was changed.
+  /// While set, the log is not read.
+  String? _communityLink;
+
+  /// The message of the last failed [_communityLink] lookup.
+  String? _communityLinkError;
+
+  /// Bumped whenever a [_communityLink] lookup starts or the community filter
+  /// changes; an answer for an older lookup changes nothing.
+  int _communityLinkGeneration = 0;
 
   /// Bumped whenever the list starts a new run: a filter change, a switch of
   /// log, a pull-to-refresh, or an invalid-cursor restart. An answer for an
@@ -91,16 +111,23 @@ class _ModlogScreenState extends State<ModlogScreen> {
   static String? _actorDidOf(AdminModerationActionView entry) =>
       entry.actorDid ?? entry.action.actorDid;
 
-  /// The row's community: its public subject's, else its private subject's,
-  /// else its scope's.
+  /// The account the row's subject names; null for a record subject.
+  static String? _accountDidOf(AdminModerationActionView entry) =>
+      (entry.action.subject ?? entry.privateSubject)?.accountDid;
+
   static String? _communityDidOf(AdminModerationActionView entry) =>
-      entry.action.subject?.communityDid ??
-      entry.privateSubject?.communityDid ??
-      entry.action.scope.communityDid;
+      moderationCommunityDidOf(
+        entry.action,
+        privateSubject: entry.privateSubject,
+      );
 
   @override
   void initState() {
     super.initState();
+    final community = widget.community;
+    if (community != null && community.isNotEmpty) {
+      _communityLink = community;
+    }
     final subject = widget.subject;
     if (subject != null) {
       if (moderationSubjectUriKind(subject) == ModerationSubjectKind.post) {
@@ -131,7 +158,11 @@ class _ModlogScreenState extends State<ModlogScreen> {
       if (!mounted) {
         return;
       }
-      _controller.refresh();
+      if (_communityLink != null) {
+        unawaited(_resolveCommunityLink());
+      } else {
+        _controller.refresh();
+      }
       unawaited(_askAuthorityAgainIfUnavailable());
     });
   }
@@ -253,14 +284,15 @@ class _ModlogScreenState extends State<ModlogScreen> {
       return;
     }
     for (final entry in _controller.items) {
-      final actorDid = _actorDidOf(entry);
-      if (actorDid == null || _actorHandles.containsKey(actorDid)) {
-        continue;
-      }
-      final cachedProfile = _profileCache.get(actorDid);
-      _actorHandles[actorDid] = cachedProfile?.handle;
-      if (cachedProfile == null) {
-        unawaited(_resolveActor(actorDid));
+      for (final did in [_actorDidOf(entry), _accountDidOf(entry)]) {
+        if (did == null || _handles.containsKey(did)) {
+          continue;
+        }
+        final cachedProfile = _profileCache.get(did);
+        _handles[did] = cachedProfile?.handle;
+        if (cachedProfile == null) {
+          unawaited(_resolveHandle(did));
+        }
       }
     }
     for (final entry in _controller.items) {
@@ -288,20 +320,21 @@ class _ModlogScreenState extends State<ModlogScreen> {
     });
   }
 
-  Future<void> _resolveActor(String actorDid) async {
+  Future<void> _resolveHandle(String did) async {
     final String? handle;
     try {
-      handle = (await _apiService.getProfile(actor: actorDid)).handle;
+      handle = (await _apiService.getProfile(actor: did)).handle;
     } on ApiException {
-      // The row names "A moderator" when a lookup fails; it never shows the
-      // DID. An ApiException covers network, HTTP and parse failures alike.
+      // An actor whose lookup fails is named "A moderator", never by DID; an
+      // account subject is named by its DID. An ApiException covers network,
+      // HTTP and parse failures alike.
       return;
     }
     if (!mounted) {
       return;
     }
     setState(() {
-      _actorHandles[actorDid] = handle;
+      _handles[did] = handle;
     });
   }
 
@@ -329,6 +362,50 @@ class _ModlogScreenState extends State<ModlogScreen> {
     });
   }
 
+  /// Looks up the route's community and, once found, reads the log filtered
+  /// to it. A failure shows a full-screen error whose Retry asks again.
+  Future<void> _resolveCommunityLink() async {
+    final identifier = _communityLink;
+    if (identifier == null) {
+      return;
+    }
+    final generation = ++_communityLinkGeneration;
+    if (_communityLinkError != null) {
+      setState(() => _communityLinkError = null);
+    }
+    final CommunityView community;
+    try {
+      community = await _apiService.getCommunity(community: identifier);
+    } on ApiException catch (error) {
+      if (!mounted || generation != _communityLinkGeneration) {
+        return;
+      }
+      setState(() {
+        _communityLinkError = getErrorMessage(
+          error,
+          fallback: 'Failed to load this community. Please try again.',
+        );
+      });
+      return;
+    }
+    if (!mounted || generation != _communityLinkGeneration) {
+      return;
+    }
+    setState(() {
+      _communityLink = null;
+      _community = community;
+    });
+    _restartFilteredList();
+  }
+
+  /// Drops a pending or failed route community lookup: the viewer chose the
+  /// community filter themselves.
+  void _dropCommunityLink() {
+    _communityLinkGeneration++;
+    _communityLink = null;
+    _communityLinkError = null;
+  }
+
   Future<bool> _retry() {
     _invalidCursorRecoveryUsed = false;
     return _controller.retry();
@@ -347,17 +424,25 @@ class _ModlogScreenState extends State<ModlogScreen> {
     unawaited(_controller.refresh());
   }
 
-  /// Whether [entry] offers Restore: a local removal with a subject, in the
-  /// admin log of the instance admin whose session loaded the rows. Log rows
-  /// carry no per-viewer moderation state, so the server decides the rest
-  /// when the restore runs.
-  bool _offersRestore(AdminModerationActionView entry) =>
-      _adminLog &&
-      _viewerAuthority.status == ViewerAuthorityStatus.instanceAdmin &&
-      _controller.sessionStamp == _viewerAuthority.sessionKey &&
-      entry.action.action == ModerationActionKind.remove &&
-      entry.action.origin == 'local' &&
-      (entry.action.subject ?? entry.privateSubject) != null;
+  /// Whether [entry] offers Restore: a local removal of a post or comment,
+  /// in the admin log of the instance admin whose session loaded the rows.
+  /// An account subject, such as a community ban, is not restorable here.
+  /// Log rows carry no per-viewer moderation state, so the server decides
+  /// the rest when the restore runs.
+  bool _offersRestore(AdminModerationActionView entry) {
+    final subject = entry.action.subject ?? entry.privateSubject;
+    if (subject == null) {
+      return false;
+    }
+    final subjectKind = moderationSubjectUriKind(subject.uri);
+    return _adminLog &&
+        _viewerAuthority.status == ViewerAuthorityStatus.instanceAdmin &&
+        _controller.sessionStamp == _viewerAuthority.sessionKey &&
+        entry.action.action == ModerationActionKind.remove &&
+        entry.action.origin == 'local' &&
+        (subjectKind == ModerationSubjectKind.post ||
+            subjectKind == ModerationSubjectKind.comment);
+  }
 
   /// Opens the restore sheet for [entry]'s removal. The restore runs only
   /// while that removal is still the subject's local removal; every answer
@@ -468,6 +553,11 @@ class _ModlogScreenState extends State<ModlogScreen> {
     _runGeneration++;
     _invalidCursorRecoveryUsed = false;
     _controller.reset();
+    // The route's community lookup reads the log once it is found.
+    if (_communityLink != null) {
+      setState(() {});
+      return;
+    }
     unawaited(_controller.refresh());
   }
 
@@ -486,15 +576,23 @@ class _ModlogScreenState extends State<ModlogScreen> {
             const CommunityPickerScreen(title: 'Filter by community'),
       ),
     );
-    if (!mounted || community == null || _community?.did == community.did) {
+    if (!mounted ||
+        community == null ||
+        (_communityLink == null && _community?.did == community.did)) {
       return;
     }
+    _dropCommunityLink();
     _community = community;
     _restartFilteredList();
   }
 
   void _clearCommunity() {
+    _dropCommunityLink();
     _community = null;
+    // NSFW label actions are offered only with a community filter set.
+    if (_action == 'label' || _action == 'retract-label') {
+      _action = null;
+    }
     _restartFilteredList();
   }
 
@@ -504,10 +602,15 @@ class _ModlogScreenState extends State<ModlogScreen> {
   }
 
   /// The action filter's choices: label and the `action` sent to the log.
-  static const List<(String, String?)> _actionChoices = [
+  /// NSFW label actions are offered only while a community filter is set.
+  List<(String, String?)> get _actionChoices => [
     ('All actions', null),
     ('Removals', 'remove'),
     ('Restores', 'restore'),
+    if (_community != null) ...[
+      ('NSFW labels', 'label'),
+      ('NSFW label removals', 'retract-label'),
+    ],
   ];
 
   Widget _buildFilters() {
@@ -535,12 +638,27 @@ class _ModlogScreenState extends State<ModlogScreen> {
                     spacing: 4,
                     children: [_buildActionFilter(), _buildCommunityFilter()],
                   )
-                : Row(
-                    spacing: 8,
-                    children: [
-                      _buildActionFilter(),
-                      Flexible(child: _buildCommunityFilter()),
-                    ],
+                : LayoutBuilder(
+                    builder: (context, constraints) => Row(
+                      spacing: 8,
+                      children: [
+                        // A long action label ellipsizes before it squeezes
+                        // the community filter below its label and clear
+                        // button.
+                        ConstrainedBox(
+                          constraints: BoxConstraints(
+                            maxWidth: math.max(
+                              0,
+                              constraints.maxWidth -
+                                  8 -
+                                  _communityFilterMinWidth,
+                            ),
+                          ),
+                          child: _buildActionFilter(),
+                        ),
+                        Flexible(child: _buildCommunityFilter()),
+                      ],
+                    ),
                   ),
           ),
         ),
@@ -573,6 +691,10 @@ class _ModlogScreenState extends State<ModlogScreen> {
       ],
     );
   }
+
+  /// Width the community filter keeps beside the action filter: room for
+  /// a few characters of its label and its 48px clear button.
+  static const double _communityFilterMinWidth = 120;
 
   static const _filterLabelStyle = TextStyle(
     fontSize: 14,
@@ -787,8 +909,16 @@ class _ModlogScreenState extends State<ModlogScreen> {
     };
     final error = _controller.error;
     final now = (widget.clock ?? DateTime.now)();
+    final communityLinkError = _communityLinkError;
     final Widget body;
-    if (items.isEmpty && _controller.isLoading) {
+    if (_communityLink != null) {
+      body = communityLinkError == null
+          ? const FullScreenLoading()
+          : FullScreenError(
+              message: communityLinkError,
+              onRetry: () => unawaited(_resolveCommunityLink()),
+            );
+    } else if (items.isEmpty && _controller.isLoading) {
       body = const FullScreenLoading();
     } else if (items.isEmpty && error != null) {
       body = FullScreenError(message: error, onRetry: _retry);
@@ -824,7 +954,8 @@ class _ModlogScreenState extends State<ModlogScreen> {
                   ),
                   child: ModlogEntryTile(
                     action: entry.action,
-                    actorHandle: _actorHandles[_actorDidOf(entry)],
+                    actorHandle: _handles[_actorDidOf(entry)],
+                    accountHandle: _handles[_accountDidOf(entry)],
                     reversedAction: actionsByRef[entry.action.reverses],
                     privateActorDid: entry.actorDid,
                     privateNote: entry.privateNote,

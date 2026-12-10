@@ -7,6 +7,7 @@ import '../utils/display_utils.dart';
 import '../utils/url_launcher.dart';
 import '../utils/url_policy.dart';
 import 'community_avatar.dart';
+import 'community_role_badge.dart';
 import 'community_software_logo.dart';
 
 /// Community header widget displaying banner, avatar, and community info
@@ -18,9 +19,12 @@ import 'community_software_logo.dart';
 /// - Stats row showing subscriber/member counts, and a "View on `host`"
 ///   button for bridged communities
 class CommunityHeader extends StatelessWidget {
-  const CommunityHeader({required this.community, super.key});
+  const CommunityHeader({required this.community, this.viewerRole, super.key});
 
   final CommunityView? community;
+
+  /// The viewer's role, shown as a badge beside the name; null for none.
+  final CommunityRole? viewerRole;
 
   static const double bannerHeight = 150;
 
@@ -195,17 +199,29 @@ class CommunityHeader extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const SizedBox(height: 4),
-                // Display name
-                Text(
-                  community?.displayName ?? community?.name ?? 'Loading...',
-                  style: const TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.bold,
-                    color: AppColors.textPrimary,
-                    letterSpacing: -0.3,
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                // Display name, then the viewer's role badge
+                Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        community?.displayName ??
+                            community?.name ??
+                            'Loading...',
+                        style: const TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.bold,
+                          color: AppColors.textPrimary,
+                          letterSpacing: -0.3,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    if (CommunityRoleBadge.labelFor(viewerRole) != null) ...[
+                      const SizedBox(width: 8),
+                      CommunityRoleBadge(role: viewerRole),
+                    ],
+                  ],
                 ),
                 // Handle
                 if (_handleLabel() case final label?) ...[

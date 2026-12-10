@@ -247,6 +247,7 @@ class _PostOverBaseRoute {
     WidgetTester tester, {
     String? focusCommentUri,
     bool coldLoaded = false,
+    FeedViewPost? post,
   }) async {
     await tester.pumpWidget(
       MultiProvider(
@@ -277,7 +278,7 @@ class _PostOverBaseRoute {
                 )
               : PostDetailScreen(
                   sessionStamp: null,
-                  post: _feedPost(),
+                  post: post ?? _feedPost(),
                   focusCommentUri: focusCommentUri,
                 ),
         ),
@@ -699,6 +700,51 @@ void main() {
           _secondSignedInPostVoteUri,
         );
         expect(_postVoteButton('Upvote post'), findsOneWidget);
+      } finally {
+        await harness.dispose(tester);
+      }
+    },
+  );
+
+  testWidgets(
+    'given the author viewing their community-removed post, when they switch '
+    'accounts, then the moderator\'s private message leaves the screen at '
+    'once and the post shows as the new account gets it',
+    (tester) async {
+      const privateMessage = 'Private note from the moderators';
+      final harness = _PostOverBaseRoute(
+        FakeAuthProvider(signedInDid: _signedInDid),
+      );
+      final postResponse = Completer<PostGetResult>();
+      try {
+        await harness.pumpPost(
+          tester,
+          post: FeedViewPost(
+            post: _postFor(_signedInDid).copyWith(
+              communityRemoval: const CommunityRemoval(
+                code: 'spam',
+                reason: privateMessage,
+              ),
+            ),
+          ),
+        );
+        expect(find.text(privateMessage), findsOneWidget);
+        harness.heldPostResponse = postResponse;
+
+        harness.auth.setSignedInDid(_secondSignedInDid);
+        await tester.pump();
+        _expectNoErrors(tester, 'on the frame after switching accounts');
+        expect(
+          find.text(privateMessage),
+          findsNothing,
+          reason: 'the author-only notice must not wait for the refetch',
+        );
+
+        postResponse.complete(PostGetSuccess(_postFor(_secondSignedInDid)));
+        await tester.pumpAndSettle();
+        _expectNoErrors(tester, 'after the post refetch landed');
+        expect(find.text(privateMessage), findsNothing);
+        expect(harness.postRequestDids, [_secondSignedInDid]);
       } finally {
         await harness.dispose(tester);
       }

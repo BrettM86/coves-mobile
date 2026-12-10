@@ -5,6 +5,7 @@
 
 import 'package:flutter/foundation.dart';
 
+import 'community_moderation.dart';
 import 'moderation.dart';
 import 'post.dart';
 
@@ -505,13 +506,21 @@ class CommentStats {
 }
 
 class CommentViewerState {
-  CommentViewerState({this.vote, this.voteUri, this.moderation = const {}});
+  CommentViewerState({
+    this.vote,
+    this.voteUri,
+    this.moderation = const {},
+    this.communityModeration = const {},
+  });
 
   factory CommentViewerState.fromJson(Map<String, dynamic> json) {
     return CommentViewerState(
       vote: json['vote'] as String?,
       voteUri: json['voteUri'] as String?,
       moderation: parseModerationCapabilities(json['moderation']),
+      communityModeration: parseCommunityModerationCapabilities(
+        json['communityModeration'],
+      ),
     );
   }
 
@@ -522,6 +531,9 @@ class CommentViewerState {
   final String? voteUri;
 
   final Set<ModerationCapability> moderation;
+
+  /// What the viewer may do to this comment as a moderator of its community.
+  final Set<CommunityModerationCapability> communityModeration;
 }
 
 /// Sentinel value for copyWith to distinguish "not provided" from "null"

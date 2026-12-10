@@ -19,7 +19,6 @@ import 'package:coves_flutter/services/api_exceptions.dart';
 import 'package:coves_flutter/services/coves_api_service.dart';
 import 'package:coves_flutter/services/post_change_broadcast.dart';
 import 'package:coves_flutter/services/streamable_service.dart';
-import 'package:coves_flutter/widgets/post_card.dart';
 import 'package:coves_flutter/widgets/sensitive_content.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -28,6 +27,7 @@ import 'package:mockito/mockito.dart';
 import 'package:provider/provider.dart';
 
 import '../test_helpers/fake_providers.dart';
+import '../test_helpers/post_surface.dart';
 import '../test_helpers/pump_helpers.dart';
 import '../test_helpers/test_mocks.dart';
 
@@ -128,68 +128,6 @@ void _expectUnconcealed({String? reason}) {
   expect(find.text(_postBody), findsOneWidget, reason: reason);
 }
 
-/// A surface showing one post card, as a feed does: it applies a published
-/// replacement of its post in place, drops the card when the post is
-/// published as removed, and keeps its own session stamp.
-///
-/// With [stampFollowsSession] the surface re-stamps its card with the
-/// current session key, as a surface reloaded under a new session would, so
-/// any post it is handed after a session change would show that post's
-/// admin items.
-class _PostSurface extends StatefulWidget {
-  const _PostSurface({
-    required this.initialPost,
-    required this.broadcast,
-    required this.sessionStamp,
-    this.stampFollowsSession = false,
-    super.key,
-  });
-
-  final PostView initialPost;
-  final PostChangeBroadcast broadcast;
-  final Object? sessionStamp;
-  final bool stampFollowsSession;
-
-  @override
-  State<_PostSurface> createState() => _PostSurfaceState();
-}
-
-class _PostSurfaceState extends State<_PostSurface> {
-  late FeedViewPost _post = FeedViewPost(post: widget.initialPost);
-  bool _removed = false;
-
-  @override
-  void initState() {
-    super.initState();
-    widget.broadcast.addPostChangeListener(_onPostChanged);
-  }
-
-  @override
-  void dispose() {
-    widget.broadcast.removePostChangeListener(_onPostChanged);
-    super.dispose();
-  }
-
-  void _onPostChanged(PostChange change) {
-    if (change is PostReplaced && change.post.uri == _post.post.uri) {
-      setState(() => _post = _post.copyWith(post: change.post));
-    } else if (change is PostRemoved && change.uri == _post.post.uri) {
-      setState(() => _removed = true);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    if (_removed) {
-      return const SizedBox.shrink();
-    }
-    final stamp = widget.stampFollowsSession
-        ? context.watch<ViewerAuthorityProvider>().sessionKey
-        : widget.sessionStamp;
-    return PostCard(post: _post, sessionStamp: stamp);
-  }
-}
-
 void main() {
   late FakeAuthProvider auth;
   late MockCovesApiService api;
@@ -263,7 +201,7 @@ void main() {
         child: MaterialApp(
           theme: AppTheme.dark,
           home: Scaffold(
-            body: _PostSurface(
+            body: PostSurface(
               key: key,
               initialPost: post,
               broadcast: broadcast,
@@ -303,9 +241,24 @@ void main() {
     expect(find.byType(BottomSheet), findsOneWidget);
   }
 
-  /// Opens [item]'s sheet and confirms it with the preselected "No reason".
-  Future<void> confirmWithoutReason(WidgetTester tester, String item) async {
+  /// Opens [item]'s sheet and confirms it with the preselected "No reason";
+  /// [title], when given, is the sheet title expected before confirming.
+  Future<void> confirmWithoutReason(
+    WidgetTester tester,
+    String item, {
+    String? title,
+  }) async {
     await openSheet(tester, item);
+    if (title != null) {
+      expect(
+        find.descendant(
+          of: find.byType(BottomSheet),
+          matching: find.text(title),
+        ),
+        findsOneWidget,
+        reason: 'the $item sheet title',
+      );
+    }
     await tester.tap(_confirmButton(item));
     await pumpFrames(tester);
   }
@@ -502,13 +455,17 @@ void main() {
         await pumpCard(tester, row.post);
         await openSheet(tester, row.item);
 
-        // Titled and confirmed with the same words.
+        // Titled with the admin wording, confirmed with the row's words.
         expect(
           find.descendant(
             of: find.byType(BottomSheet),
-            matching: find.text(row.item),
+            matching: find.text(
+              row.item == 'Mark NSFW'
+                  ? 'Mark post NSFW'
+                  : 'Remove post NSFW label',
+            ),
           ),
-          findsNWidgets(2),
+          findsOneWidget,
         );
         expect(_confirmButton(row.item), findsOneWidget);
         expect(
@@ -605,12 +562,12 @@ void main() {
       );
       _expectUnconcealed();
 
-      await confirmWithoutReason(tester, _markNsfw);
+      await confirmWithoutReason(tester, _markNsfw, title: 'Mark post NSFW');
 
       // Interim: blurred from the mutation's state, no capabilities until
       // the server's post.get answers.
       expect(find.byType(BottomSheet), findsNothing);
-      expect(find.text('Marked NSFW'), findsOneWidget);
+      expect(find.text('Post marked NSFW.'), findsOneWidget);
       _expectConcealed();
       await openMenu(tester);
       expectNoAdminItems();
@@ -684,10 +641,14 @@ void main() {
         );
         _expectConcealed();
 
-        await confirmWithoutReason(tester, _removeNsfwLabel);
+        await confirmWithoutReason(
+          tester,
+          _removeNsfwLabel,
+          title: 'Remove post NSFW label',
+        );
 
         expect(find.byType(BottomSheet), findsNothing);
-        expect(find.text('NSFW label removed'), findsOneWidget);
+        expect(find.text('Post NSFW label retracted.'), findsOneWidget);
         if (row.authorSelfLabel) {
           _expectConcealed();
         } else {
@@ -737,13 +698,25 @@ void main() {
       ),
     ),
   ]) {
-    testWidgets('${row.item} succeeding on a removed post takes the post off '
-        'every surface', (tester) async {
+    testWidgets('${row.item} succeeding on a removed post withholds it as '
+        'its tombstone on every surface', (tester) async {
       when(api.getModerationSubjectState(_postUri))
           .thenAnswer((_) async => row.state);
       row.stubMutation();
-      when(api.getPost(_postUri))
-          .thenAnswer((_) => Completer<PostGetResult>().future);
+      when(api.getPost(_postUri)).thenAnswer(
+        (_) async => const PostGetModerated(
+          uri: _postUri,
+          moderation: ModerationView(
+            state: ModerationState.removed,
+            sources: [
+              ModerationSource(
+                authorityDid: 'did:web:coves.social',
+                scope: ModerationScope(kind: ModerationScopeKind.instance),
+              ),
+            ],
+          ),
+        ),
+      );
       final changes = <PostChange>[];
       broadcast.addPostChangeListener(changes.add);
       addTearDown(() => broadcast.removePostChangeListener(changes.add));
@@ -757,16 +730,15 @@ void main() {
           (change) => switch (change) {
             PostRemoved(:final uri) => 'removed $uri',
             PostReplaced(:final post) => 'replaced ${post.uri}',
+            PostWithheld(:final uri) => 'withheld $uri',
           },
         ),
-        ['removed $_postUri'],
+        ['withheld $_postUri'],
       );
-      expect(find.byType(PostCard), findsNothing);
       expect(
         find.text('Someone else already removed this post.'),
         findsOneWidget,
       );
-      verifyNever(api.getPost(_postUri));
     });
   }
 

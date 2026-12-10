@@ -31,6 +31,7 @@ import '../../widgets/icons/lucide_paths.dart';
 import '../../widgets/loading_error_states.dart';
 import '../../widgets/paginated_sliver_list.dart';
 import '../../widgets/post_card.dart';
+import '../../widgets/post_tombstone_card.dart';
 import '../../widgets/primary_button.dart';
 import '../../widgets/profile_header.dart';
 import '../../widgets/share_button.dart';
@@ -754,10 +755,17 @@ class _ProfileViewState extends State<_ProfileView> {
         ),
       ),
       itemBuilder: (context, feedViewPost, index) {
-        final postCard = PostCard(
-          post: feedViewPost,
-          sessionStamp: profileProvider.postsSessionStamp,
-        );
+        final tombstone = feedViewPost.tombstone;
+        final postCard = tombstone != null
+            ? PostTombstoneCard(
+                tombstone: tombstone,
+                sessionStamp: profileProvider.postsSessionStamp,
+                communityDid: feedViewPost.post.community.did,
+              )
+            : PostCard(
+                post: feedViewPost,
+                sessionStamp: profileProvider.postsSessionStamp,
+              );
 
         // Constrain width on tablets for better readability
         if (ResponsiveUtils.isTablet(context)) {
@@ -920,10 +928,17 @@ class _ProfileViewState extends State<_ProfileView> {
       ),
       itemBuilder: (context, item, index) {
         final card = switch (item) {
-          LikedPost(:final feedViewPost) => PostCard(
-            post: feedViewPost,
-            sessionStamp: profileProvider.likesSessionStamp,
-          ),
+          LikedPost(:final feedViewPost) => switch (feedViewPost.tombstone) {
+            final tombstone? => PostTombstoneCard(
+              tombstone: tombstone,
+              sessionStamp: profileProvider.likesSessionStamp,
+              communityDid: feedViewPost.post.community.did,
+            ),
+            null => PostCard(
+              post: feedViewPost,
+              sessionStamp: profileProvider.likesSessionStamp,
+            ),
+          },
           LikedComment(:final comment, :final post) => _ProfileCommentCard(
             comment: comment,
             parentPost: post,

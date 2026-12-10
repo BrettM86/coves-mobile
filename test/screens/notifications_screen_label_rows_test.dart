@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../test_helpers/notifications_screen_harness.dart';
+import '../test_helpers/semantics_helpers.dart';
 import '../test_helpers/unblurred_thumbnail_count.dart';
 import '../test_helpers/upvote_notification_fixture.dart';
 
@@ -43,6 +44,32 @@ Future<void> _withRows(
     await harness.dispose(tester);
   }
 }
+
+/// U+2060 WORD JOINER, which a row's visible sentence puts between "!" and
+/// the community name so a line never breaks inside the mention.
+const _wordJoiner = '⁠';
+
+/// A community-scoped label row, with the moderator the backend may send.
+Map<String, dynamic> _communityLabelWire({
+  String reason = 'contentLabeled',
+  Map<String, dynamic> subject = postSubject,
+  Map<String, dynamic>? rootPost,
+  String? appealOutcome,
+}) => {
+  ...labelNotificationWire(
+    reason: reason,
+    subject: subject,
+    rootPost: rootPost,
+    appealOutcome: appealOutcome,
+  ),
+  'labelScope': 'community',
+  'community': {'did': 'did:plc:c', 'handle': 'c-c.coves.social', 'name': 'c'},
+  'moderator': {
+    'did': 'did:plc:mallory',
+    'handle': 'mallory.coves.social',
+    'displayName': 'Mod Mallory',
+  },
+};
 
 void main() {
   testWidgets('B12 each label row kind shows its copy', (tester) async {
@@ -210,5 +237,80 @@ void main() {
         expect(harness.router.canPop(), isFalse);
       },
     );
+  });
+
+  group('B3 B4 community label rows', () {
+    final rows = [
+      (
+        name: 'contentLabeled post',
+        wire: _communityLabelWire(),
+        title: 'Moderators of !c@coves.social marked your post NSFW',
+        detail: null,
+      ),
+      (
+        name: 'contentLabeled comment',
+        wire: _communityLabelWire(
+          subject: commentSubject,
+          rootPost: commentSubjectRootPost,
+        ),
+        title: 'Moderators of !c@coves.social marked your comment NSFW',
+        detail: null,
+      ),
+      (
+        name: 'appealResolved granted post',
+        wire: _communityLabelWire(
+          reason: 'appealResolved',
+          appealOutcome: 'granted',
+        ),
+        title: 'Moderators of !c@coves.social granted your appeal',
+        detail: 'The NSFW label was removed from your post.',
+      ),
+      (
+        name: 'appealResolved denied post',
+        wire: _communityLabelWire(
+          reason: 'appealResolved',
+          appealOutcome: 'denied',
+        ),
+        title: 'Moderators of !c@coves.social denied your appeal',
+        detail: 'The NSFW label stays on your post.',
+      ),
+    ];
+    for (final row in rows) {
+      testWidgets('a community ${row.name} row names the community '
+          'moderators, not the moderator', (tester) async {
+        final semantics = tester.ensureSemantics();
+        await _withRows(tester, [row.wire], (_) async {
+          expect(
+            find.textContaining(
+              row.title.replaceFirst('!', '!$_wordJoiner'),
+              findRichText: true,
+            ),
+            findsWidgets,
+            reason: row.name,
+          );
+          if (row.detail != null) {
+            expect(find.text(row.detail!), findsOneWidget, reason: row.name);
+          }
+          for (final hidden in ['Mod Mallory', 'mallory.coves.social']) {
+            expect(
+              find.textContaining(hidden, findRichText: true),
+              findsNothing,
+              reason: row.name,
+            );
+          }
+          final rowLabels = [
+            for (final node in allSemanticsNodes(tester, find.byType(Scaffold)))
+              if (node.label.contains(row.title)) node.label,
+          ];
+          expect(rowLabels, hasLength(1), reason: '${row.name}: one label');
+          expect(
+            rowLabels.single,
+            isNot(contains(_wordJoiner)),
+            reason: row.name,
+          );
+        });
+        semantics.dispose();
+      });
+    }
   });
 }

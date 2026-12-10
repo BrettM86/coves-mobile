@@ -6,6 +6,7 @@ import '../models/post.dart';
 import '../providers/multi_feed_provider.dart';
 import '../utils/responsive_utils.dart';
 import 'post_card.dart';
+import 'post_tombstone_card.dart';
 import 'seen_tracker.dart';
 
 /// Height of the home feed header that floats over the feed list. The list
@@ -224,29 +225,37 @@ class _FeedPageState extends State<FeedPage>
             final post = widget.posts[index];
             final authorName =
                 post.post.author.displayName ?? post.post.author.handle;
+            final tombstone = post.tombstone;
 
             // RepaintBoundary isolates each post card to prevent unnecessary
             // repaints of other items during scrolling.
             // ValueKey on RepaintBoundary ensures Flutter correctly identifies
             // and reuses the entire isolated subtree during list updates,
             // preserving both identity and paint optimization.
+            // A removed post is neither reported as seen nor opened.
             final postCard = RepaintBoundary(
               key: ValueKey(post.post.uri),
-              child: Semantics(
-                label:
-                    'Feed post in ${post.post.community.name} by '
-                    '$authorName. '
-                    '${post.post.title ?? ""}',
-                button: true,
-                child: SeenTracker(
-                  post: post,
-                  child: PostCard(
-                    post: post,
-                    currentTime: widget.currentTime,
-                    sessionStamp: widget.sessionStamp,
-                  ),
-                ),
-              ),
+              child: tombstone != null
+                  ? PostTombstoneCard(
+                      tombstone: tombstone,
+                      sessionStamp: widget.sessionStamp,
+                      communityDid: post.post.community.did,
+                    )
+                  : Semantics(
+                      label:
+                          'Feed post in ${post.post.community.name} by '
+                          '$authorName. '
+                          '${post.post.title ?? ""}',
+                      button: true,
+                      child: SeenTracker(
+                        post: post,
+                        child: PostCard(
+                          post: post,
+                          currentTime: widget.currentTime,
+                          sessionStamp: widget.sessionStamp,
+                        ),
+                      ),
+                    ),
             );
 
             // Constrain width on tablets for better readability

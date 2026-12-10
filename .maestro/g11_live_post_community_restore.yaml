@@ -1,0 +1,130 @@
+# Section G — Restore an author-served community removal (community
+# moderators PRD, chunk 05b): when the viewer both authored a post and
+# moderates its community, a community removal leaves the post served to
+# them live, with communityRemoval and viewer.communityModeration
+# ["restore"]. Its ⋮ menu then offers "Restore post"; after confirming, the
+# removal notice disappears in place and the post stays shown.
+#
+# Self-contained round trip: removes mari's "Moderator live check post" in
+# !lcmods56659 as Community, checks the notice on the profile card and on
+# detail, restores it from the ⋮ menu, and checks the notice is gone on
+# detail and on the card. The flow ends with the post live, so it can be
+# re-run.
+#
+# Precondition: signed in as mari.local.coves.dev (instance admin + owner
+# of c-lcmods56659.coves.social), and "Moderator live check post" live.
+# The `standalone` tag is excluded in config.yaml.
+appId: social.coves.dev
+tags:
+  - standalone
+---
+- retry:
+    maxRetries: 2
+    commands:
+      - launchApp:
+          stopApp: true
+      - extendedWaitUntil:
+          visible: "Discover feed.*"
+          timeout: 30000
+- waitForAnimationToEnd:
+    timeout: 5000
+- tapOn: "Me"
+- extendedWaitUntil:
+    visible: "[\\s\\S]*@mari.local.coves.dev[\\s\\S]*"
+    timeout: 15000
+- scrollUntilVisible:
+    element:
+      text: "Moderator live check post[\\s\\S]*"
+    direction: DOWN
+    timeout: 20000
+- assertNotVisible: "[\\s\\S]*Removed by the community's moderators[\\s\\S]*"
+
+# Check 1: remove the live post as Community
+- tapOn: "Moderator live check post[\\s\\S]*"
+- extendedWaitUntil:
+    visible: "More options"
+    timeout: 15000
+- tapOn: "More options"
+- extendedWaitUntil:
+    visible: "Remove post"
+    timeout: 10000
+- assertNotVisible: "Restore post"
+- tapOn: "Remove post"
+- extendedWaitUntil:
+    visible: "Remove from community"
+    timeout: 10000
+- tapOn: "Spam"
+- tapOn: "Message to the author.*"
+- inputText: "LC05b note"
+- hideKeyboard
+- tapOn: "Remove"
+
+# Check 2: detail keeps the post and shows the removal notice
+- extendedWaitUntil:
+    visible: "[\\s\\S]*Removed by the community's moderators[\\s\\S]*Spam[\\s\\S]*LC05b note[\\s\\S]*"
+    timeout: 20000
+- assertVisible: "[\\s\\S]*A post for the community moderator live check\\.[\\s\\S]*"
+- takeScreenshot: build/maestro/g11_detail_removed
+
+# Check 3: the profile card shows the notice. The profile list drops the
+# post after a removal from detail until it reloads (2026-12-05), so
+# relaunch the app to read the server's copy.
+- retry:
+    maxRetries: 2
+    commands:
+      - launchApp:
+          stopApp: true
+      - extendedWaitUntil:
+          visible: "Discover feed.*"
+          timeout: 30000
+- waitForAnimationToEnd:
+    timeout: 5000
+- tapOn: "Me"
+- extendedWaitUntil:
+    visible: "[\\s\\S]*@mari.local.coves.dev[\\s\\S]*"
+    timeout: 15000
+- scrollUntilVisible:
+    element:
+      text: "[\\s\\S]*Removed by the community's moderators[\\s\\S]*LC05b note[\\s\\S]*"
+    direction: DOWN
+    timeout: 20000
+- takeScreenshot: build/maestro/g11_card_removed
+
+# Check 4: the live post's ⋮ menu offers Restore post; the sheet restores
+# as Community ("Restore to community")
+- tapOn: "Moderator live check post[\\s\\S]*"
+- extendedWaitUntil:
+    visible: "More options"
+    timeout: 15000
+- tapOn: "More options"
+- extendedWaitUntil:
+    visible: "Restore post"
+    timeout: 10000
+- takeScreenshot: build/maestro/g11_menu_restore
+- tapOn: "Restore post"
+- extendedWaitUntil:
+    visible: "Restore to community"
+    timeout: 10000
+- takeScreenshot: build/maestro/g11_restore_sheet
+- tapOn: "Restore"
+
+# Check 5: the notice disappears in place and the post stays shown
+- extendedWaitUntil:
+    notVisible: "[\\s\\S]*Removed by the community's moderators[\\s\\S]*"
+    timeout: 20000
+- assertVisible: "[\\s\\S]*A post for the community moderator live check\\.[\\s\\S]*"
+- assertVisible: "More options"
+- takeScreenshot: build/maestro/g11_detail_restored
+
+# Check 6: the profile card no longer shows the notice
+- back
+- extendedWaitUntil:
+    visible: "[\\s\\S]*@mari.local.coves.dev[\\s\\S]*"
+    timeout: 15000
+- scrollUntilVisible:
+    element:
+      text: "Moderator live check post[\\s\\S]*"
+    direction: DOWN
+    timeout: 20000
+- assertNotVisible: "[\\s\\S]*Removed by the community's moderators[\\s\\S]*"
+- takeScreenshot: build/maestro/g11_card_restored

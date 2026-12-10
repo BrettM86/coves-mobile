@@ -13,6 +13,7 @@ import 'package:coves_flutter/providers/vote_provider.dart';
 import 'package:coves_flutter/screens/home/post_detail_loader.dart';
 import 'package:coves_flutter/services/api_exceptions.dart';
 import 'package:coves_flutter/services/comments_provider_cache.dart';
+import 'package:coves_flutter/services/post_change_broadcast.dart';
 import 'package:coves_flutter/widgets/moderation/moderation_action_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -444,6 +445,40 @@ void main() {
       expect(find.text('Restore post'), findsOneWidget);
       await _finish(tester);
     });
+  });
+
+  testWidgets('a newer withheld read during the community catch-up is not '
+      'overwritten by the superseded read', (tester) async {
+    final server = _PostServer(_tombstone);
+    await _pumpLoader(tester, api: _adminApi(), server: server);
+    final broadcast = tester
+        .element(find.byType(PostDetailLoader))
+        .read<PostChangeBroadcast>();
+
+    // The restore's first re-read still finds the community's removal, so
+    // the catch-up waits before reading again.
+    server.post = const PostGetCommunityRemoved(uri: _postUri, code: 'stale');
+    await _openRestoreSheet(tester);
+    await tester.tap(_confirmButton);
+    await pumpFrames(tester);
+
+    final withheld = <String?>[];
+    broadcast
+      ..withholdPost(
+        const PostGetCommunityRemoved(uri: _postUri, code: 'newer'),
+      )
+      ..addPostChangeListener((change) {
+        if (change case PostWithheld(
+          :final PostGetCommunityRemoved tombstone,
+        )) {
+          withheld.add(tombstone.code);
+        }
+      });
+    await tester.pump(const Duration(seconds: 3));
+    await pumpFrames(tester);
+
+    expect(withheld, isNot(contains('stale')));
+    await _finish(tester);
   });
 
   group('B8 a restore the reload still hides', () {

@@ -1,28 +1,29 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import '../../constants/app_colors.dart';
-import '../../constants/moderation_constants.dart';
+import '../../models/community_moderation.dart';
 import '../../models/moderation.dart';
 import '../../models/post.dart';
 import '../../models/post_get_result.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/viewer_authority_provider.dart';
 import '../../providers/vote_provider.dart';
-import '../../services/admin_moderation_flow.dart';
 import '../../services/admin_tools_gate.dart';
 import '../../services/api_exceptions.dart';
+import '../../services/community_record_catch_up.dart';
 import '../../services/coves_api_service.dart';
-import '../../services/moderation_errors.dart';
+import '../../services/post_change_broadcast.dart';
 import '../../services/viewer_state_hydrator.dart';
 import '../../utils/community_handle_utils.dart';
 import '../../utils/error_messages.dart';
 import '../../utils/post_detail_route.dart';
 import '../../utils/removal_copy.dart';
 import '../../widgets/loading_error_states.dart';
-import '../../widgets/moderation/moderation_action_sheet.dart';
-import '../../widgets/moderation/moderation_failure_decision.dart';
+import '../../widgets/moderation/post_restore.dart';
 import 'post_detail_screen.dart';
 
 /// Function that fetches a post by AT-URI.
@@ -45,15 +46,18 @@ typedef CommentLink = ({String commenter, String commentRkey});
 /// in route extras (e.g., OS state restoration or deep links). With
 /// [loadedPost] (in-app navigation) that post is shown without a fetch.
 ///
-/// When the shown post is removed, the loader fetches it again and shows
-/// whatever the server now returns, such as the tombstone.
+/// A post withheld through [PostChangeBroadcast] shows as its tombstone,
+/// and a replacement brings the live post back. When the shown post is
+/// otherwise removed, the loader fetches it again and shows whatever the
+/// server now returns.
 ///
 /// States:
 /// - Loading: full-screen spinner with a back button
 /// - Success: renders [PostDetailScreen]
 /// - Not found / blocked: user-friendly error with navigation back
-/// - Removed by moderation: a tombstone that offers an admin "Restore post"
-///   when the server grants it to the session that requested the post
+/// - Removed by moderation: a tombstone that offers "Restore post" when the
+///   server grants an admin or community restore to the session that
+///   requested the post; a viewer granted both picks who to act as
 /// - Fetch failure: error state with retry
 /// - Link author not found ([PostDetailLoader.byOwner] only)
 class PostDetailLoader extends StatefulWidget {
@@ -127,6 +131,10 @@ class _PostDetailLoaderState extends State<PostDetailLoader> {
   /// Monotonic id so a stale in-flight fetch can't overwrite a newer one
   int _requestId = 0;
 
+  /// Null in a tree without one (a standalone cold load), where no other
+  /// surface can change the post.
+  PostChangeBroadcast? _postChangeBroadcast;
+
   /// The at-URI a by-owner load found, null until then.
   String? _linkedPostUri;
 
@@ -142,7 +150,51 @@ class _PostDetailLoaderState extends State<PostDetailLoader> {
   @override
   void initState() {
     super.initState();
+    _postChangeBroadcast = context.read<PostChangeBroadcast?>()
+      ?..addPostChangeListener(_onPostChanged);
     _showLoadedPostOrLoad();
+  }
+
+  @override
+  void dispose() {
+    _postChangeBroadcast?.removePostChangeListener(_onPostChanged);
+    super.dispose();
+  }
+
+  /// A removal elsewhere shows this post's tombstone here without a
+  /// re-read; a replacement while the tombstone shows brings the live post
+  /// back.
+  void _onPostChanged(PostChange change) {
+    if (!mounted) {
+      return;
+    }
+    switch (change) {
+      case PostWithheld(:final uri, :final tombstone) when uri == _postUri:
+        setState(() {
+          // An in-flight fetch must not overwrite the broadcast read.
+          _requestId++;
+          _result = tombstone;
+          _error = null;
+          _handedOverPost = null;
+          // Senders publish only reads made under the current session.
+          _loadedUnderSessionKey = context
+              .read<ViewerAuthorityProvider>()
+              .sessionKey;
+        });
+      case PostReplaced(:final post)
+          when post.uri == _postUri &&
+              _handedOverPost == null &&
+              _result is PostTombstone:
+        setState(() {
+          _requestId++;
+          _result = PostGetSuccess(post);
+          _loadedUnderSessionKey = context
+              .read<ViewerAuthorityProvider>()
+              .sessionKey;
+        });
+      case PostRemoved() || PostReplaced() || PostWithheld():
+        break;
+    }
   }
 
   @override
@@ -175,41 +227,61 @@ class _PostDetailLoaderState extends State<PostDetailLoader> {
     _handedOverImageIndex = loadedPost.initialImageIndex;
   }
 
+  /// The load [_startLoad] last started; completes with false only when
+  /// the fetch failed.
+  Future<bool> _load = Future.value(true);
+
   /// The shown post was removed: fetch it again so the server's answer,
-  /// such as the tombstone, replaces it.
+  /// such as not found, replaces it.
   void _reloadAfterRemoval() {
     if (mounted) {
-      setState(_startLoad);
+      setState(() => _startLoad(rereadLinkedPost: true));
     }
   }
 
   /// Resets state, invalidates in-flight fetches, and starts a new load.
+  /// With [catchUpCommunityRecord] the load re-reads, on the
+  /// [communityRecordCatchUpDelays], a post its community still removes.
+  /// [onRead] gets the answer even when this State is gone by then. With
+  /// [rereadLinkedPost] a by-owner route reads the post its last load found
+  /// instead of resolving the link again.
   ///
   /// Callers must ensure a rebuild is already scheduled (initState,
   /// didUpdateWidget) or wrap the call in setState (retry).
-  void _startLoad() {
+  void _startLoad({
+    bool catchUpCommunityRecord = false,
+    ValueSetter<PostGetResult>? onRead,
+    bool rereadLinkedPost = false,
+  }) {
     _requestId++;
     _result = null;
     _error = null;
     _handedOverPost = null;
-    _linkedPostUri = null;
-    _linkedCommentUri = null;
     _authorNotFound = false;
 
     final postLink = widget.postLink;
-    if (postLink != null) {
-      _fetchByOwner(postLink, widget.commentLink);
+    final linkedPostUri = rereadLinkedPost ? _linkedPostUri : null;
+    if (linkedPostUri == null) {
+      _linkedPostUri = null;
+      _linkedCommentUri = null;
+    }
+    if (postLink != null && linkedPostUri == null) {
+      _load = _fetchByOwner(postLink, widget.commentLink);
       return;
     }
-    final postUri = widget.postUri!;
+    final postUri = _postUri!;
 
     // Invalid AT-URIs can never resolve - skip the network call entirely
     if (!postUri.startsWith('at://')) {
       _result = PostGetNotFound(postUri);
+      _load = Future.value(true);
       return;
     }
 
-    _fetch();
+    _load = _fetch(
+      catchUpCommunityRecord: catchUpCommunityRecord,
+      onRead: onRead,
+    );
   }
 
   /// Retry handler: clears the previous error and refetches
@@ -228,36 +300,62 @@ class _PostDetailLoaderState extends State<PostDetailLoader> {
     return context.read<CovesApiService>().getPost;
   }
 
-  Future<void> _fetch() async {
+  /// Completes with false only when the fetch failed. A fetch that was
+  /// superseded or outlived this State gives no verdict and completes with
+  /// true.
+  Future<bool> _fetch({
+    bool catchUpCommunityRecord = false,
+    ValueSetter<PostGetResult>? onRead,
+  }) async {
     // Capture the request id and URI: if the widget moves to a new URI
     // while this fetch is in flight, its result must be discarded
     final requestId = _requestId;
-    final postUri = widget.postUri!;
+    final postUri = _postUri!;
 
     try {
       // Stamped when the request starts: an answer landing after the session
       // changed belongs to the previous session.
-      final sessionKey = context.read<ViewerAuthorityProvider>().sessionKey;
-      final result = await _resolveFetcher()(postUri);
+      final authority = context.read<ViewerAuthorityProvider>();
+      final sessionKey = authority.sessionKey;
+      final fetcher = _resolveFetcher();
+      final result = catchUpCommunityRecord
+          ? await rereadWhileCommunityRecordLags(
+              read: () => fetcher(postUri),
+              stillRemovedByCommunity: (result) =>
+                  result is PostGetCommunityRemoved,
+              // A superseded load or a changed session ends the catch-up;
+              // an unmounted one reads on, since its answer still reaches
+              // other surfaces through [onRead].
+              shouldContinue: () =>
+                  requestId == _requestId && authority.sessionKey == sessionKey,
+            )
+          : await fetcher(postUri);
+      // A cancelled catch-up has no current read: publish nothing.
+      if (result == null) {
+        return true;
+      }
+      onRead?.call(result);
       if (!mounted || requestId != _requestId) {
-        return;
+        return true;
       }
       _applyViewerVoteState(result);
       setState(() {
         _result = result;
         _loadedUnderSessionKey = sessionKey;
       });
+      return true;
     } on ApiException catch (e) {
       if (!mounted || requestId != _requestId) {
-        return;
+        return true;
       }
       // A 400 means the URI itself is invalid (backend InvalidRequest) -
       // retrying can never succeed, so treat it as not found
       if (e.statusCode == 400) {
         setState(() => _result = PostGetNotFound(postUri));
-      } else {
-        setState(() => _error = e);
+        return true;
       }
+      setState(() => _error = e);
+      return false;
       // Deliberately broad: _fetch is fire-and-forget, so a thrown Error
       // (TypeError, ArgumentError, ...) would otherwise vanish into the
       // async zone and leave the spinner up forever. Every exit must set
@@ -265,9 +363,10 @@ class _PostDetailLoaderState extends State<PostDetailLoader> {
       // ignore: avoid_catches_without_on_clauses
     } catch (e) {
       if (!mounted || requestId != _requestId) {
-        return;
+        return true;
       }
       setState(() => _error = e);
+      return false;
     }
   }
 
@@ -275,8 +374,9 @@ class _PostDetailLoaderState extends State<PostDetailLoader> {
   /// post is found, [commentLink]'s author. A 400 or 404 for the owner is
   /// the author-not-found state, and a 400 from getPosts is not found. Any
   /// ApiException for the commenter opens the post without focus. Any other
-  /// failure is the retry state, and retry resolves again.
-  Future<void> _fetchByOwner(
+  /// failure is the retry state, and retry resolves again. Completes with
+  /// false only for that failure, like [_fetch].
+  Future<bool> _fetchByOwner(
     PostLink postLink,
     CommentLink? commentLink,
   ) async {
@@ -295,10 +395,10 @@ class _PostDetailLoaderState extends State<PostDetailLoader> {
         if (!isStale()) {
           setState(() => _authorNotFound = true);
         }
-        return;
+        return true;
       }
       if (isStale()) {
-        return;
+        return true;
       }
       final uris = [
         'at://$ownerDid/social.coves.community.postv2/${postLink.rkey}',
@@ -318,10 +418,10 @@ class _PostDetailLoaderState extends State<PostDetailLoader> {
             _linkedPostUri = uris.first;
           });
         }
-        return;
+        return true;
       }
       if (isStale()) {
-        return;
+        return true;
       }
       // Answers come in request order; the first that is not "not found"
       // is the post.
@@ -340,7 +440,7 @@ class _PostDetailLoaderState extends State<PostDetailLoader> {
           // Any failure to resolve the commenter opens the post unfocused.
         }
         if (isStale()) {
-          return;
+          return true;
         }
       }
 
@@ -351,12 +451,15 @@ class _PostDetailLoaderState extends State<PostDetailLoader> {
         _linkedCommentUri = commentUri;
         _loadedUnderSessionKey = sessionKey;
       });
+      return true;
       // Deliberately broad, as in _fetch: every exit must set a state.
       // ignore: avoid_catches_without_on_clauses
     } catch (e) {
-      if (!isStale()) {
-        setState(() => _error = e);
+      if (isStale()) {
+        return true;
       }
+      setState(() => _error = e);
+      return false;
     }
   }
 
@@ -423,7 +526,7 @@ class _PostDetailLoaderState extends State<PostDetailLoader> {
     String removalCopy,
     CommunityRef? community, {
     bool showModerationLog = false,
-    bool showRestore = false,
+    VoidCallback? onRestore,
   }) {
     String? communityLabel;
     if (community != null) {
@@ -452,89 +555,52 @@ class _PostDetailLoaderState extends State<PostDetailLoader> {
               ).toString(),
             ),
           ),
-        if (showRestore) (label: 'Restore post', onPressed: _restorePost),
+        if (onRestore != null) (label: 'Restore post', onPressed: onRestore),
       ],
     );
   }
 
-  /// Opens the restore sheet for the removed post. Any answer the server
-  /// gives reloads the post, which then shows whatever the server returns.
-  Future<void> _restorePost() async {
-    final apiService = context.read<CovesApiService>();
+  /// Opens the restore sheet for the removed post (see [runPostRestore]);
+  /// every re-read reloads this screen, which then shows whatever the server
+  /// returns.
+  Future<void> _restorePost({
+    required bool asAdmin,
+    required bool asCommunity,
+    String? communityDid,
+  }) {
     final authority = context.read<ViewerAuthorityProvider>();
     final sessionKey = authority.sessionKey;
-    final messenger = ScaffoldMessenger.of(context);
     final subjectUri = _postUri!;
-    final flow = AdminModerationFlow(apiService, authority: authority);
-    // Anything that lands after the session changed belongs to the
-    // previous account and is neither shown nor applied.
-    bool sessionChanged() => authority.sessionKey != sessionKey;
-    void showMessage(String message) {
-      if (messenger.mounted && !sessionChanged()) {
-        messenger.showSnackBar(
-          SnackBar(content: Text(message), behavior: SnackBarBehavior.floating),
-        );
+    bool stillShowing() =>
+        mounted && _postUri == subjectUri && authority.sessionKey == sessionKey;
+
+    Future<PostGetResult?> reload({bool catchUpCommunityRecord = false}) async {
+      if (!stillShowing()) {
+        return null;
       }
+      PostGetResult? read;
+      setState(
+        () => _startLoad(
+          catchUpCommunityRecord: catchUpCommunityRecord,
+          onRead: (result) => read = result,
+          rereadLinkedPost: true,
+        ),
+      );
+      if (!await _load) {
+        return null;
+      }
+      // A 400 answer is shown as not found without a read.
+      return read ?? (mounted ? _result : null);
     }
 
-    void reload() {
-      if (mounted && _postUri == subjectUri && !sessionChanged()) {
-        setState(_startLoad);
-      }
-    }
-
-    await ModerationActionSheet.show<ModerationFlowResult>(
+    return runPostRestore(
       context,
-      title: 'Restore post',
-      confirmLabel: 'Restore',
-      reasons: restoreReasons,
-      failureMessage: "Couldn't restore this post. Try again.",
-      authority: authority,
-      onSubmit: (reason, privateNote) async {
-        if (flow.retainedSubmission != null) {
-          return (await flow.retry())!;
-        }
-        return flow.submitRestore(
-          subjectUri: subjectUri,
-          reason: reason,
-          privateNote: privateNote,
-        );
-      },
-      onResult: (outcome) async {
-        final restoreOutcome = restoreOutcomeOf(outcome);
-        if (restoreOutcome != null) {
-          reload();
-          showMessage(switch (restoreOutcome) {
-            RestoreOutcome.restored => 'Post restored',
-            RestoreOutcome.restoredButDeleted =>
-              'Restored, but the author deleted it, so it stays hidden.',
-            RestoreOutcome.restoredButUnavailable =>
-              "Restored, but it can't be shown right now.",
-            RestoreOutcome.notRemoved => 'This is no longer removed.',
-          });
-          return const ModerationSheetDecision();
-        }
-        return moderationFailureDecision(
-          outcome,
-          authority: authority,
-          showMessage: showMessage,
-          // A conflicting decision changed the removal: show the post as it
-          // is now rather than asking to confirm a restore of a stale view.
-          resolveStateConflict: (_) {
-            reload();
-            showMessage('This item changed. Showing the latest version.');
-            return true;
-          },
-          reloadSubject: (error) async {
-            reload();
-            showMessage(
-              error.code == ModerationErrorCode.contentChanged
-                  ? 'The author edited this post. Try restoring again.'
-                  : error.message,
-            );
-          },
-        );
-      },
+      postUri: subjectUri,
+      asAdmin: asAdmin,
+      asCommunity: asCommunity,
+      communityDid: communityDid,
+      reread: reload,
+      stillShowing: stillShowing,
     );
   }
 
@@ -621,20 +687,51 @@ class _PostDetailLoaderState extends State<PostDetailLoader> {
         :final moderation,
         :final community,
         :final viewerModeration,
+        :final viewerCommunityModeration,
       ):
+        final authority = context.watch<ViewerAuthorityProvider>();
+        final asAdmin = adminToolAllowed(
+          capability: ModerationCapability.restore,
+          capabilities: viewerModeration,
+          loadedUnderSessionKey: _loadedUnderSessionKey,
+          authority: authority,
+        );
+        final asCommunity = communityToolAllowed(
+          capability: CommunityModerationCapability.restore,
+          capabilities: viewerCommunityModeration,
+          loadedUnderSessionKey: _loadedUnderSessionKey,
+          authority: authority,
+        );
         return _buildRemoved(
           RemovalCopy.forModeration(moderation),
           community,
           showModerationLog: true,
-          showRestore: adminToolAllowed(
-            capability: ModerationCapability.restore,
-            capabilities: viewerModeration,
-            loadedUnderSessionKey: _loadedUnderSessionKey,
-            authority: context.watch<ViewerAuthorityProvider>(),
-          ),
+          onRestore: asAdmin || asCommunity
+              ? () => _restorePost(
+                  asAdmin: asAdmin,
+                  asCommunity: asCommunity,
+                  communityDid: community?.did,
+                )
+              : null,
         );
-      case PostGetCommunityRemoved():
-        return _buildRemoved(RemovalCopy.removedByCommunityModerator, null);
+      case PostGetCommunityRemoved(:final viewerCommunityModeration):
+        // Authority is looked up only for a tombstone that grants a
+        // community restore: most trees showing one have nothing to gate.
+        final asCommunity =
+            viewerCommunityModeration.isNotEmpty &&
+            communityToolAllowed(
+              capability: CommunityModerationCapability.restore,
+              capabilities: viewerCommunityModeration,
+              loadedUnderSessionKey: _loadedUnderSessionKey,
+              authority: context.watch<ViewerAuthorityProvider>(),
+            );
+        return _buildRemoved(
+          RemovalCopy.removedByCommunityModerator,
+          null,
+          onRestore: asCommunity
+              ? () => _restorePost(asAdmin: false, asCommunity: true)
+              : null,
+        );
       case PostGetNotFound():
         return NotFoundError(
           title: 'Post Not Found',

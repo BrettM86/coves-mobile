@@ -11,8 +11,10 @@ import 'package:flutter/foundation.dart';
 import '../constants/embed_types.dart';
 import '../utils/url_policy.dart';
 import 'bluesky_post.dart';
+import 'community_moderation.dart';
 import 'facet.dart';
 import 'moderation.dart';
+import 'post_get_result.dart';
 
 export 'facet.dart' show RichTextFacet, parseFacetsFromRecord;
 
@@ -73,6 +75,7 @@ class FeedViewPost {
     this.feedContext,
     this.reqId,
     this.seenRecordKey,
+    this.tombstone,
   });
 
   factory FeedViewPost.fromJson(Map<String, dynamic> json) {
@@ -94,9 +97,14 @@ class FeedViewPost {
   /// stamped by the client; null means the item is never reported as seen.
   final String? seenRecordKey;
 
+  /// Set when the post was removed while shown: the row shows this
+  /// tombstone in place of [post].
+  final PostTombstone? tombstone;
+
   /// Returns a copy with the given fields replaced.
   ///
   /// Omitted fields are carried over; passing null does not clear a field.
+  /// Use [withTombstone] to set or clear [tombstone].
   FeedViewPost copyWith({
     PostView? post,
     FeedReason? reason,
@@ -110,6 +118,20 @@ class FeedViewPost {
       feedContext: feedContext ?? this.feedContext,
       reqId: reqId ?? this.reqId,
       seenRecordKey: seenRecordKey ?? this.seenRecordKey,
+      tombstone: tombstone,
+    );
+  }
+
+  /// Returns a copy showing [tombstone] in place of [post]; null shows the
+  /// live post again.
+  FeedViewPost withTombstone(PostTombstone? tombstone) {
+    return FeedViewPost(
+      post: post,
+      reason: reason,
+      feedContext: feedContext,
+      reqId: reqId,
+      seenRecordKey: seenRecordKey,
+      tombstone: tombstone,
     );
   }
 }
@@ -122,6 +144,7 @@ class ViewerState {
     this.savedUri,
     this.tags,
     this.moderation = const {},
+    this.communityModeration = const {},
   });
 
   factory ViewerState.fromJson(Map<String, dynamic> json) {
@@ -132,6 +155,9 @@ class ViewerState {
       savedUri: json['savedUri'] as String?,
       tags: (json['tags'] as List<dynamic>?)?.cast<String>(),
       moderation: parseModerationCapabilities(json['moderation']),
+      communityModeration: parseCommunityModerationCapabilities(
+        json['communityModeration'],
+      ),
     );
   }
 
@@ -151,6 +177,8 @@ class ViewerState {
   final List<String>? tags;
 
   final Set<ModerationCapability> moderation;
+
+  final Set<CommunityModerationCapability> communityModeration;
 }
 
 /// Reads the active self-label values out of a record's `labels` field.
@@ -220,6 +248,34 @@ class PostRecord {
   final List<String> labels;
 }
 
+/// A community moderator's removal of a post, shown only to its author.
+class CommunityRemoval {
+  const CommunityRemoval({required this.code, this.reason});
+
+  /// The removal code; an open set, so unknown codes are kept.
+  final String code;
+
+  /// The moderator's message to the author, if any.
+  final String? reason;
+
+  /// Null when [json] is not a map or has no non-empty string code; a
+  /// reason is kept only when it is a non-empty string.
+  static CommunityRemoval? tryParse(Object? json) {
+    if (json is! Map) {
+      return null;
+    }
+    final code = json['code'];
+    if (code is! String || code.isEmpty) {
+      return null;
+    }
+    final reason = json['reason'];
+    return CommunityRemoval(
+      code: code,
+      reason: reason is String && reason.isNotEmpty ? reason : null,
+    );
+  }
+}
+
 class PostView {
   PostView({
     required this.uri,
@@ -236,6 +292,7 @@ class PostView {
     this.embed,
     this.viewer,
     this.moderation,
+    this.communityRemoval,
   }) : assert(
          !isDeleted || record == null,
          'Deleted posts must have null record',
@@ -273,6 +330,7 @@ class PostView {
           : null,
       // Tolerant: a throw here would drop the post from its feed.
       moderation: ModerationView.tryParse(json['moderation']),
+      communityRemoval: CommunityRemoval.tryParse(json['communityRemoval']),
     );
   }
   final String uri;
@@ -295,6 +353,9 @@ class PostView {
 
   /// Effective server moderation state; null when the server sent none.
   final ModerationView? moderation;
+
+  /// The community moderators' removal, present only on the author's view.
+  final CommunityRemoval? communityRemoval;
 
   /// Convenience getter for the post title from [record].
   ///
@@ -393,6 +454,7 @@ class PostView {
     PostEmbed? embed,
     ViewerState? viewer,
     ModerationView? moderation,
+    CommunityRemoval? communityRemoval,
   }) {
     return PostView(
       uri: uri ?? this.uri,
@@ -409,8 +471,28 @@ class PostView {
       embed: embed ?? this.embed,
       viewer: viewer ?? this.viewer,
       moderation: moderation ?? this.moderation,
+      communityRemoval: communityRemoval ?? this.communityRemoval,
     );
   }
+
+  /// A copy without [communityRemoval], which only the post's author may
+  /// see.
+  PostView withoutCommunityRemoval() => PostView(
+    uri: uri,
+    cid: cid,
+    rkey: rkey,
+    author: author,
+    community: community,
+    createdAt: createdAt,
+    indexedAt: indexedAt,
+    record: record,
+    isDeleted: isDeleted,
+    deletionReason: deletionReason,
+    stats: stats,
+    embed: embed,
+    viewer: viewer,
+    moderation: moderation,
+  );
 }
 
 class AuthorView {

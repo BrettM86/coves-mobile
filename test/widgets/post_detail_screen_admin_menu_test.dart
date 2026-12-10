@@ -816,8 +816,8 @@ void main() {
     });
   });
 
-  testWidgets('B4 Remove post from detail opened on a home card removes the '
-      'shown post and shows its tombstone in place', (tester) async {
+  testWidgets('B4 Remove post from detail opened on a home card shows its '
+      'tombstone in place on the detail and the home feed', (tester) async {
     final api = _adminApi();
     final removal = Completer<ModerationMutationResult>();
     _answerRemoval(api, () => removal.future);
@@ -863,7 +863,23 @@ void main() {
       expect(find.textContaining('[Removed by server admin]'), findsWidgets);
       expect(find.text('View moderation log'), findsOneWidget);
       expect(find.text('Restore post'), findsOneWidget);
-      expect(_homeCard(_postUri), findsNothing);
+      // The home feed under the detail shows the tombstone in P's place.
+      expect(
+        find.descendant(
+          of: _home(FeedType.discover),
+          matching: find.text('[Removed by server admin]', skipOffstage: false),
+          skipOffstage: false,
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: _home(FeedType.discover),
+          matching: find.text(_postTitle, skipOffstage: false),
+          skipOffstage: false,
+        ),
+        findsNothing,
+      );
       expect(_homeCard(_survivorUri), findsOneWidget);
     } finally {
       if (!removal.isCompleted) {

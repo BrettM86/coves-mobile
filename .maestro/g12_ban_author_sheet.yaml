@@ -1,0 +1,128 @@
+# Section G — ban an author from a community (community moderators PRD,
+# chunk 06): the post and comment options menus offer "Ban from community"
+# when the viewer's communityModeration lists ban-author, and hide it on the
+# viewer's own content. The sheet names the account, offers 3/7/30/90/365
+# days and Permanent with 7 days preselected, and an optional reason
+# labelled "Shown to the banned account.". Banning shows
+# "Banned @<handle> from the community.".
+#
+# Target: lcm22662's post "LC02 page 1795927025436" in !lcmods56659
+# (c-lcmods56659.coves.social, did:plc:4d5ueql43pzgcx4dc6y5f5sk);
+# lcm22662 (did:plc:cyje4owumvhxawbdpgfpd36g) holds no role there. mari's
+# own post "Moderator live check post" checks that the item is hidden there,
+# and lcm22662's comment on it that the comment menu offers it.
+#
+# NOT re-runnable as is: the flow confirms a 3-day ban of lcm22662. Mobile
+# has no unban yet, so lift the ban afterwards as mari through the local web
+# client (http://127.0.0.1:8080, community mod tools > bans), or with
+# social.coves.community.unbanAccount. While the ban stands, g7/g9 still
+# work (moderation of a banned author's content is unaffected) but lcm22662
+# cannot post or comment in the community.
+#
+# Not in config.yaml's flowsOrder: the community is reachable only by adb
+# deep link, so fire it BEFORE running this flow. Signed in as
+# mari.local.coves.dev (instance admin + community owner):
+#   adb shell am force-stop social.coves.dev
+#   adb shell am start -n social.coves.dev/social.coves.MainActivity \
+#     -a android.intent.action.VIEW \
+#     -d 'social.coves:///community/did%3Aplc%3A4d5ueql43pzgcx4dc6y5f5sk'
+# The `standalone` tag is excluded in config.yaml.
+appId: social.coves.dev
+tags:
+  - standalone
+---
+- extendedWaitUntil:
+    visible: "LC02 feed 1795927025436"
+    timeout: 30000
+
+# Check 1: another account's post offers it; the sheet's defaults
+- scrollUntilVisible:
+    element: "LC02 page 1795927025436"
+    direction: DOWN
+    timeout: 20000
+- tapOn: "LC02 page 1795927025436"
+- extendedWaitUntil:
+    visible: "More options"
+    timeout: 15000
+- tapOn: "More options"
+- extendedWaitUntil:
+    visible: "Ban from community"
+    timeout: 10000
+- tapOn: "Ban from community"
+- extendedWaitUntil:
+    visible: ".*will be banned from this community\\."
+    timeout: 10000
+- assertVisible: "@lcm22662.local.coves.dev will be banned from this community."
+- assertVisible: "3 days"
+- assertVisible:
+    text: "7 days"
+    selected: true
+- assertVisible:
+    text: "3 days"
+    selected: false
+- assertVisible: "30 days"
+- assertVisible: "90 days"
+- assertVisible: "365 days"
+- assertVisible: "Permanent"
+- assertVisible: "Shown to the banned account."
+- takeScreenshot: build/maestro/g12_ban_sheet_default
+
+# Check 2: ban for 3 days with a reason; the snackbar confirms
+- tapOn: "3 days"
+- assertVisible:
+    text: "3 days"
+    selected: true
+- tapOn: "Reason (optional)"
+- inputText: "Maestro g12 ban check"
+- hideKeyboard
+- tapOn: "Ban"
+- extendedWaitUntil:
+    visible: "Banned @lcm22662.local.coves.dev from the community."
+    timeout: 20000
+- takeScreenshot: build/maestro/g12_banned_snackbar
+- back
+- extendedWaitUntil:
+    visible: "LC02 feed 1795927025436"
+    timeout: 15000
+# The snackbar sits over the bottom of the feed; wait it out before tapping.
+- extendedWaitUntil:
+    notVisible: "Banned @lcm22662.local.coves.dev from the community."
+    timeout: 15000
+
+# Check 3: lcm22662's comment on mari's own post offers it
+- scrollUntilVisible:
+    element: "Moderator live check post"
+    direction: DOWN
+    timeout: 20000
+- waitForAnimationToEnd
+- tapOn:
+    text: "Moderator live check post"
+    retryTapIfNoChange: true
+- extendedWaitUntil:
+    visible: "[\\s\\S]*A member comment that a moderator will remove and restore\\.[\\s\\S]*"
+    timeout: 15000
+- tapOn: "Comment options"
+- extendedWaitUntil:
+    visible: "Ban from community"
+    timeout: 10000
+- takeScreenshot: build/maestro/g12_comment_menu
+# Back from the menu can also leave the post; reopen it if so.
+- back
+- runFlow:
+    when:
+      visible: "LC02 feed 1795927025436"
+    commands:
+      - tapOn:
+          text: "Moderator live check post"
+          retryTapIfNoChange: true
+
+# Check 4: own post's menu has no "Ban from community"
+- extendedWaitUntil:
+    visible: "More options"
+    timeout: 15000
+- tapOn: "More options"
+- extendedWaitUntil:
+    visible: "Remove post"
+    timeout: 10000
+- assertNotVisible: "Ban from community"
+- takeScreenshot: build/maestro/g12_own_post_menu

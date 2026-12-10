@@ -1,0 +1,133 @@
+# Section G — comment removal and restore with Act as (community
+# moderators PRD, chunk 04): for a viewer holding both authorities, a
+# comment's options menu offers one "Remove comment" whose sheet offers Act
+# as Community / Coves admin. A community removal leaves the
+# "[Removed by community moderator]" placeholder in place, whose menu offers
+# "Restore comment"; restoring brings the text back with "Comment restored
+# to the community.". The same round-trip runs as Coves admin.
+#
+# Self-contained round-trip: the flow ends with the comment restored, so it
+# can be re-run.
+#
+# Target: lcm22662's comment "A member comment that a moderator will remove
+# and restore." on mari's post "Moderator live check post" in !lcmods56659
+# (c-lcmods56659.coves.social, did:plc:4d5ueql43pzgcx4dc6y5f5sk), whose
+# owners are mari and livecheck.local.coves.dev.
+#
+# NOT in config.yaml's flowsOrder: the community is reachable only by adb
+# deep link, so fire it BEFORE running this flow. Signed in as
+# mari.local.coves.dev (instance admin + community owner):
+#   adb shell am force-stop social.coves.dev
+#   adb shell am start -n social.coves.dev/social.coves.MainActivity \
+#     -a android.intent.action.VIEW \
+#     -d 'social.coves:///community/did%3Aplc%3A4d5ueql43pzgcx4dc6y5f5sk'
+# The `standalone` tag is excluded in config.yaml.
+appId: social.coves.dev
+tags:
+  - standalone
+---
+- extendedWaitUntil:
+    visible: "LC02 feed 1795927025436"
+    timeout: 30000
+- scrollUntilVisible:
+    element: "Moderator live check post"
+    direction: DOWN
+    timeout: 20000
+- tapOn: "Moderator live check post"
+- extendedWaitUntil:
+    visible: "[\\s\\S]*A member comment that a moderator will remove and restore\\.[\\s\\S]*"
+    timeout: 15000
+- takeScreenshot: build/maestro/g9_before
+
+# Check 1: one "Remove comment" whose sheet offers Act as; remove as Community
+- tapOn: "Comment options"
+- extendedWaitUntil:
+    visible: "Remove comment"
+    timeout: 10000
+- assertNotVisible: "Remove"
+- tapOn: "Remove comment"
+- extendedWaitUntil:
+    visible: "Remove from community"
+    timeout: 10000
+- assertVisible: "Act as"
+- assertVisible: ".*Community.*"
+- assertVisible: ".*Coves admin.*"
+- takeScreenshot: build/maestro/g9_act_as_sheet
+- tapOn: "Moderator discretion"
+- tapOn: "Remove"
+- extendedWaitUntil:
+    visible: "[\\s\\S]*\\[Removed by community moderator\\][\\s\\S]*"
+    timeout: 20000
+- assertNotVisible: "[\\s\\S]*A member comment that a moderator will remove and restore\\.[\\s\\S]*"
+- takeScreenshot: build/maestro/g9_placeholder_community
+
+# Check 2: the community placeholder offers Restore; restoring brings it back
+- extendedWaitUntil:
+    visible: "Comment options"
+    timeout: 15000
+- tapOn: "Comment options"
+- extendedWaitUntil:
+    visible: "Restore comment"
+    timeout: 10000
+- tapOn: "Restore comment"
+- extendedWaitUntil:
+    visible: "Restore to community"
+    timeout: 10000
+- tapOn: "Restore"
+- extendedWaitUntil:
+    visible: "Comment restored to the community."
+    timeout: 20000
+- extendedWaitUntil:
+    visible: "[\\s\\S]*A member comment that a moderator will remove and restore\\.[\\s\\S]*"
+    timeout: 20000
+- assertNotVisible: "[\\s\\S]*\\[Removed by community moderator\\][\\s\\S]*"
+- takeScreenshot: build/maestro/g9_restored_community
+
+# Check 3: remove as Coves admin leaves the admin placeholder
+- tapOn: "Comment options"
+- extendedWaitUntil:
+    visible: "Remove comment"
+    timeout: 10000
+- tapOn: "Remove comment"
+- extendedWaitUntil:
+    visible: "Remove from community"
+    timeout: 10000
+- tapOn: ".*Coves admin.*"
+- extendedWaitUntil:
+    visible: "Private note.*"
+    timeout: 10000
+- tapOn: "Moderator discretion"
+- tapOn: "Remove"
+- extendedWaitUntil:
+    visible: "[\\s\\S]*\\[Removed by server admin\\][\\s\\S]*"
+    timeout: 20000
+- assertNotVisible: "[\\s\\S]*A member comment that a moderator will remove and restore\\.[\\s\\S]*"
+- takeScreenshot: build/maestro/g9_placeholder_admin
+
+# Check 4: restore as Coves admin brings the text back
+- extendedWaitUntil:
+    visible: "Comment options"
+    timeout: 15000
+- tapOn: "Comment options"
+- extendedWaitUntil:
+    visible: "Restore comment"
+    timeout: 10000
+- tapOn: "Restore comment"
+- extendedWaitUntil:
+    visible: "Restore to community|Restore comment"
+    timeout: 10000
+- runFlow:
+    when:
+      visible: "Act as"
+    commands:
+      - tapOn: ".*Coves admin.*"
+- extendedWaitUntil:
+    visible: "Moderator discretion"
+    timeout: 10000
+- tapOn: "Moderator discretion"
+- tapOn: "Restore"
+- extendedWaitUntil:
+    visible: "[\\s\\S]*A member comment that a moderator will remove and restore\\.[\\s\\S]*"
+    timeout: 20000
+- assertNotVisible: "[\\s\\S]*\\[Removed by server admin\\][\\s\\S]*"
+- takeScreenshot: build/maestro/g9_restored_admin

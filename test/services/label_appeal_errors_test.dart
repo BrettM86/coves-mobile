@@ -59,4 +59,54 @@ void main() {
       expect(isFinalLabelAppealError(error), isFinal, reason: name);
     }
   });
+
+  test('B3 community label appeal errors: message and whether the error '
+      'ends the appeal', () {
+    final rows = <(String, Object, String, bool)>[
+      (
+        'NoActiveLabel',
+        _xrpc(400, 'NoActiveLabel'),
+        'This no longer has a community NSFW label, so there is nothing to '
+            'appeal.',
+        true,
+      ),
+      (
+        'NotSubjectAuthor',
+        _xrpc(403, 'NotSubjectAuthor'),
+        'Only the author can appeal this label.',
+        true,
+      ),
+      (
+        'NotAppealable',
+        _xrpc(400, 'NotAppealable'),
+        'Appeals of this label are not available here.',
+        true,
+      ),
+      (
+        'AppealAlreadyOpen',
+        _xrpc(400, 'AppealAlreadyOpen'),
+        'You already have an open appeal for this.',
+        true,
+      ),
+      (
+        'AlreadyAppealed',
+        _xrpc(400, 'AlreadyAppealed'),
+        'You already appealed this version.',
+        true,
+      ),
+      (
+        'SubjectChanged',
+        _xrpc(400, 'SubjectChanged'),
+        'This changed after it was labeled. Reload and try again.',
+        false,
+      ),
+      ('InvalidRequest', _xrpc(400, 'InvalidRequest'), _generic, false),
+      ('network', NetworkException('offline'), _generic, false),
+      ('not an ApiException', StateError('bug'), _generic, false),
+    ];
+    for (final (name, error, message, isFinal) in rows) {
+      expect(communityLabelAppealErrorMessage(error), message, reason: name);
+      expect(isFinalCommunityLabelAppealError(error), isFinal, reason: name);
+    }
+  });
 }

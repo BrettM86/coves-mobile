@@ -199,8 +199,13 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  /// Opens C's menu, picks [item] and confirms its sheet.
-  Future<void> confirmTargetItem(WidgetTester tester, String item) async {
+  /// Opens C's menu, picks [item] and confirms its sheet; [title], when
+  /// given, is the sheet title expected before confirming.
+  Future<void> confirmTargetItem(
+    WidgetTester tester,
+    String item, {
+    String? title,
+  }) async {
     await tester.tap(_onTarget(find.byTooltip('Comment options')));
     await tester.pumpAndSettle();
     expect(find.text('Report comment'), findsOneWidget, reason: 'menu open');
@@ -208,6 +213,13 @@ void main() {
     await tester.tap(find.text(item));
     await tester.pumpAndSettle();
     expect(_sheet, findsOneWidget);
+    if (title != null) {
+      expect(
+        find.descendant(of: _sheet, matching: find.text(title)),
+        findsOneWidget,
+        reason: 'the $item sheet title',
+      );
+    }
     await tester.tap(
       find.descendant(of: _sheet, matching: find.bySubtype<FilledButton>()),
     );
@@ -269,7 +281,7 @@ void main() {
   });
 
   labelTest('B5 Mark NSFW from post detail labels the comment strongRef, '
-      'conceals the comment and says Marked NSFW', (tester) async {
+      'conceals the comment and says Comment marked NSFW.', (tester) async {
     var labelled = false;
     answerThreadRequests(
       (_) async => CommentsResponse(
@@ -294,7 +306,7 @@ void main() {
     );
     expect(_onTarget(find.text(targetText)), findsOneWidget);
 
-    await confirmTargetItem(tester, 'Mark NSFW');
+    await confirmTargetItem(tester, 'Mark NSFW', title: 'Mark comment NSFW');
 
     final subject =
         verify(
@@ -314,11 +326,13 @@ void main() {
     expect(_sheet, findsNothing);
     expect(_onTarget(find.byKey(_bannerKey)), findsOneWidget);
     expect(_onTarget(find.text(targetText)), findsNothing);
-    expect(find.text('Marked NSFW'), findsOneWidget);
+    expect(find.text('Comment marked NSFW.'), findsOneWidget);
   });
 
   labelTest('B5 Remove NSFW label from post detail retracts the label, '
-      'unconceals the comment and says NSFW label removed', (tester) async {
+      'unconceals the comment and says Comment NSFW label retracted.', (
+    tester,
+  ) async {
     var retracted = false;
     answerThreadRequests(
       (_) async => CommentsResponse(
@@ -355,12 +369,16 @@ void main() {
       PostDetailScreen(sessionStamp: null, post: removalPost()),
     );
 
-    await confirmTargetItem(tester, 'Remove NSFW label');
+    await confirmTargetItem(
+      tester,
+      'Remove NSFW label',
+      title: 'Remove comment NSFW label',
+    );
 
     expect(_sheet, findsNothing);
     expect(_onTarget(find.byKey(_bannerKey)), findsNothing);
     expect(_onTarget(find.text(targetText)), findsOneWidget);
-    expect(find.text('NSFW label removed'), findsOneWidget);
+    expect(find.text('Comment NSFW label retracted.'), findsOneWidget);
   });
 
   labelTest('B5 Mark NSFW on a focused-thread anchor outside the loaded tree '
@@ -407,8 +425,8 @@ void main() {
     expect(_onTarget(find.byKey(_bannerKey)), findsOneWidget);
     expect(_onTarget(find.text(targetText)), findsNothing);
     // F6: the failed reload is reported, and the applied state stays. The
-    // report may queue behind the 'Marked NSFW' snackbar, so frames are
-    // pumped until it shows or the queue would have drained.
+    // report may queue behind the 'Comment marked NSFW.' snackbar, so frames
+    // are pumped until it shows or the queue would have drained.
     final refreshFailed = find.text("Couldn't refresh this comment.");
     for (var second = 0; second < 10; second++) {
       if (refreshFailed.evaluate().isNotEmpty) {

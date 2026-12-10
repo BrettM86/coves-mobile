@@ -82,7 +82,9 @@ class NotificationReplyCard extends StatelessWidget {
             NotificationReason.communityBanned ||
             NotificationReason.communityUnbanned ||
             NotificationReason.contentRemoved ||
-            NotificationReason.contentRestored => null,
+            NotificationReason.contentRestored ||
+            NotificationReason.communityInvitation ||
+            NotificationReason.communityReport => null,
           }
         : null;
     final community = rootIsLive ? rootPost.community : null;

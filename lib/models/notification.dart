@@ -9,6 +9,8 @@ enum NotificationReason {
   commentReply,
   mention,
   upvote,
+  communityInvitation,
+  communityReport,
 
   /// Coves moderation labelled the viewer's post or comment NSFW.
   contentLabeled,
@@ -36,6 +38,9 @@ enum NotificationRemovalScope { community, instance }
 
 /// How a moderator resolved the viewer's appeal of an NSFW label.
 enum NotificationAppealOutcome { granted, denied }
+
+/// Who applied the NSFW label of a label row.
+enum NotificationLabelScope { instance, community }
 
 enum NotificationReferenceStatus {
   deleted,
@@ -98,10 +103,6 @@ class NotificationReference {
 
   factory NotificationReference.fromJson(Map<String, dynamic> json) {
     final status = json['status'];
-    final community = json['community'];
-    final viewer = community is Map<String, dynamic>
-        ? community['viewer']
-        : null;
     return NotificationReference(
       uri: json['uri'] as String,
       cid: json['cid'] as String,
@@ -129,31 +130,7 @@ class NotificationReference {
       thumbnailAlt: json['thumbnailAlt'] is String
           ? json['thumbnailAlt'] as String
           : null,
-      community:
-          community is Map<String, dynamic> &&
-              community['did'] is String &&
-              community['name'] is String
-          ? CommunityRef(
-              did: community['did'] as String,
-              name: community['name'] as String,
-              origin: community['origin'] is String
-                  ? community['origin'] as String
-                  : null,
-              handle: community['handle'] is String
-                  ? community['handle'] as String
-                  : null,
-              avatar: community['avatar'] is String
-                  ? community['avatar'] as String
-                  : null,
-              viewer: viewer is Map<String, dynamic>
-                  ? CommunityRefViewerState(
-                      subscribed: viewer['subscribed'] is bool
-                          ? viewer['subscribed'] as bool
-                          : null,
-                    )
-                  : null,
-            )
-          : null,
+      community: _communityRef(json['community']),
       author: _author(json['author']),
       stats: _stats(json['stats']),
     );
@@ -265,8 +242,10 @@ class NotificationView {
     this.author,
     this.upvoteCount,
     this.recentUpvoters = const [],
-    this.appealOutcome,
     this.community,
+    this.reportCount,
+    this.appealOutcome,
+    this.labelScope,
     this.banReason,
     this.banExpiresAt,
     this.removalScope,
@@ -299,6 +278,10 @@ class NotificationView {
     NotificationReason.commentReply => 'commentReply|${record!.uri}',
     NotificationReason.mention => 'mention|${record!.uri}',
     NotificationReason.upvote => 'upvote|${subject!.uri}',
+    NotificationReason.communityInvitation =>
+      'communityInvitation|${community!.did}|$sortAt',
+    NotificationReason.communityReport =>
+      'communityReport|${community!.did}|$sortAt',
     // One subject can be labelled, appealed and labelled again over time,
     // so the time keeps each of those rows distinct.
     NotificationReason.contentLabeled || NotificationReason.appealResolved =>
@@ -321,8 +304,10 @@ class NotificationView {
     author: author,
     upvoteCount: upvoteCount,
     recentUpvoters: recentUpvoters,
-    appealOutcome: appealOutcome,
     community: community,
+    reportCount: reportCount,
+    appealOutcome: appealOutcome,
+    labelScope: labelScope,
     banReason: banReason,
     banExpiresAt: banExpiresAt,
     removalScope: removalScope,
@@ -336,6 +321,8 @@ class NotificationView {
       'commentReply' => NotificationReason.commentReply,
       'mention' => NotificationReason.mention,
       'upvote' => NotificationReason.upvote,
+      'communityInvitation' => NotificationReason.communityInvitation,
+      'communityReport' => NotificationReason.communityReport,
       'contentLabeled' => NotificationReason.contentLabeled,
       'appealResolved' => NotificationReason.appealResolved,
       'communityBanned' => NotificationReason.communityBanned,
@@ -348,6 +335,46 @@ class NotificationView {
         json['sortAt'] is! String ||
         json['isRead'] is! bool) {
       return null;
+    }
+
+    NotificationActor? actor(value) {
+      if (value is! Map<String, dynamic> || value['did'] is! String) {
+        return null;
+      }
+      return NotificationActor.fromJson(value);
+    }
+
+    if (reason == NotificationReason.communityInvitation) {
+      // An invitation names the community and its inviter, never a post.
+      final community = _communityRef(json['community']);
+      final inviter = actor(json['author']);
+      if (community == null || inviter == null) {
+        return null;
+      }
+      return NotificationView(
+        reason: reason,
+        sortAt: json['sortAt'] as String,
+        isRead: json['isRead'] as bool,
+        author: inviter,
+        community: community,
+      );
+    }
+
+    if (reason == NotificationReason.communityReport) {
+      // A report count names the community and how many reports are open,
+      // never an author or a post.
+      final community = _communityRef(json['community']);
+      final reportCount = json['reportCount'];
+      if (community == null || reportCount is! int || reportCount < 1) {
+        return null;
+      }
+      return NotificationView(
+        reason: reason,
+        sortAt: json['sortAt'] as String,
+        isRead: json['isRead'] as bool,
+        community: community,
+        reportCount: reportCount,
+      );
     }
 
     NotificationReference? reference(value) {
@@ -385,13 +412,6 @@ class NotificationView {
       return null;
     }
 
-    NotificationActor? actor(value) {
-      if (value is! Map<String, dynamic> || value['did'] is! String) {
-        return null;
-      }
-      return NotificationActor.fromJson(value);
-    }
-
     final upvoters = json['recentUpvoters'];
     return NotificationView(
       reason: reason,
@@ -411,9 +431,12 @@ class NotificationView {
   }
 
   /// A contentLabeled or appealResolved row: a [subject] post or comment and,
-  /// for a comment, its root post. A post subject is its own root post. Null
-  /// when the subject is neither, a comment arrives without its root post, or
-  /// an appealResolved row lacks a known outcome.
+  /// for a comment, its root post. A post subject is its own root post. An
+  /// absent labelScope means the instance labeled it; a community scope
+  /// carries the community. Null when the subject is neither, a comment
+  /// arrives without its root post, an appealResolved row lacks a known
+  /// outcome, the labelScope is unknown, or a community scope lacks a valid
+  /// community.
   static NotificationView? _labelNotification(
     Map<String, dynamic> json,
     NotificationReason reason,
@@ -433,9 +456,19 @@ class NotificationView {
       'denied' => NotificationAppealOutcome.denied,
       _ => null,
     };
+    final labelScope = switch (json['labelScope']) {
+      null || 'instance' => NotificationLabelScope.instance,
+      'community' => NotificationLabelScope.community,
+      _ => null,
+    };
+    final community = labelScope == NotificationLabelScope.community
+        ? _community(json['community'])
+        : null;
     if (rootPost == null ||
         (reason == NotificationReason.appealResolved &&
-            appealOutcome == null)) {
+            appealOutcome == null) ||
+        labelScope == null ||
+        (labelScope == NotificationLabelScope.community && community == null)) {
       return null;
     }
     return NotificationView(
@@ -447,6 +480,8 @@ class NotificationView {
       appealOutcome: reason == NotificationReason.appealResolved
           ? appealOutcome
           : null,
+      labelScope: labelScope,
+      community: community,
     );
   }
 
@@ -517,8 +552,8 @@ class NotificationView {
     );
   }
 
-  /// A ban or removal row's community; null without a valid DID and a
-  /// non-blank name.
+  /// A ban, removal or community-scoped label row's community; null without
+  /// a valid DID and a non-blank name.
   static CommunityRef? _community(Object? value) {
     if (value is! Map<String, dynamic>) {
       return null;
@@ -546,7 +581,8 @@ class NotificationView {
   final bool isRead;
 
   /// The post the notification's thread hangs from. For a label, removal or
-  /// restore row on a post this is the post itself; null on a ban row.
+  /// restore row on a post this is the post itself; null on a ban,
+  /// communityInvitation or communityReport row.
   final NotificationReference? rootPost;
   final NotificationReference? subject;
   final NotificationReference? record;
@@ -557,7 +593,13 @@ class NotificationView {
   /// The outcome of an appealResolved notification; null for other reasons.
   final NotificationAppealOutcome? appealOutcome;
 
-  /// The community a ban or removal row is about.
+  /// Who applied the label of a contentLabeled or appealResolved row; null
+  /// for other reasons.
+  final NotificationLabelScope? labelScope;
+
+  /// The community a ban or removal row is about, whose moderators labeled a
+  /// community-scoped label row, that a communityInvitation invites the
+  /// viewer to, or whose open reports a communityReport counts.
   final CommunityRef? community;
 
   /// The moderator's free-text ban reason.
@@ -574,6 +616,39 @@ class NotificationView {
 
   /// The removal's free-text reason, or a lexicon token at instance scope.
   final String? removalReason;
+
+  /// The number of open reports a communityReport notification counts.
+  final int? reportCount;
+}
+
+/// A community reference needs a DID and a name to be shown.
+CommunityRef? _communityRef(Object? community) {
+  if (community is! Map<String, dynamic> ||
+      community['did'] is! String ||
+      community['name'] is! String) {
+    return null;
+  }
+  final viewer = community['viewer'];
+  return CommunityRef(
+    did: community['did'] as String,
+    name: community['name'] as String,
+    origin: community['origin'] is String
+        ? community['origin'] as String
+        : null,
+    handle: community['handle'] is String
+        ? community['handle'] as String
+        : null,
+    avatar: community['avatar'] is String
+        ? community['avatar'] as String
+        : null,
+    viewer: viewer is Map<String, dynamic>
+        ? CommunityRefViewerState(
+            subscribed: viewer['subscribed'] is bool
+                ? viewer['subscribed'] as bool
+                : null,
+          )
+        : null,
+  );
 }
 
 class NotificationPage {

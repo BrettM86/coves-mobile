@@ -14,14 +14,7 @@ import 'package:coves_flutter/models/comment.dart';
 import 'package:coves_flutter/models/moderation.dart';
 import 'package:coves_flutter/models/moderation_subject_state.dart';
 import 'package:coves_flutter/models/post.dart';
-import 'package:coves_flutter/providers/auth_provider.dart';
-import 'package:coves_flutter/providers/block_provider.dart';
-import 'package:coves_flutter/providers/vote_provider.dart';
 import 'package:coves_flutter/services/api_exceptions.dart';
-import 'package:coves_flutter/services/coves_api_service.dart';
-import 'package:coves_flutter/services/streamable_service.dart';
-import 'package:coves_flutter/widgets/comment_card.dart';
-import 'package:coves_flutter/widgets/detailed_post_view.dart';
 import 'package:coves_flutter/widgets/post_card.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -30,6 +23,7 @@ import 'package:mockito/mockito.dart';
 import 'package:provider/provider.dart';
 
 import '../test_helpers/fake_providers.dart';
+import '../test_helpers/label_sheet_surfaces.dart';
 import '../test_helpers/test_mocks.dart';
 
 const _authorDid = 'did:plc:author';
@@ -109,13 +103,6 @@ final Finder _openSheet = find.byType(BottomSheet);
 Finder _appealButtonInSheet() =>
     find.descendant(of: _openSheet, matching: find.text(_appeal));
 
-void _usePhoneSurface(WidgetTester tester) {
-  tester.view.physicalSize = const Size(400, 1200);
-  tester.view.devicePixelRatio = 1;
-  addTearDown(tester.view.resetPhysicalSize);
-  addTearDown(tester.view.resetDevicePixelRatio);
-}
-
 /// Expects [lines] under the banner, each with an 'About this label' icon
 /// and no 'Learn more' text, then taps the last icon and expects the
 /// explanation sheet to open.
@@ -147,7 +134,7 @@ void main() {
     WidgetTester tester, {
     required String viewer,
   }) async {
-    _usePhoneSurface(tester);
+    useLabelSheetPhoneSurface(tester);
     final auth = FakeAuthProvider(signedInDid: viewer);
     final router = GoRouter(
       routes: [
@@ -222,27 +209,12 @@ void main() {
 
     testWidgets('DetailedPostView: the author sees Appeal in the label '
         'sheet', (tester) async {
-      _usePhoneSurface(tester);
-      await tester.pumpWidget(
-        MultiProvider(
-          providers: [
-            Provider<StreamableService>.value(value: StreamableService()),
-            Provider<CovesApiService>.value(value: api),
-            ChangeNotifierProvider<AuthProvider>.value(
-              value: FakeAuthProvider(signedInDid: _authorDid),
-            ),
-          ],
-          child: MaterialApp(
-            theme: AppTheme.dark,
-            home: Scaffold(
-              body: SingleChildScrollView(
-                child: DetailedPostView(post: _post()),
-              ),
-            ),
-          ),
-        ),
+      await pumpLabelSheetDetailedPostView(
+        tester,
+        api: api,
+        viewer: _authorDid,
+        post: _post(),
       );
-      await tester.pump();
 
       await _openLabelSheet(tester, [_instanceLine]);
 
@@ -251,36 +223,12 @@ void main() {
 
     testWidgets('CommentCard: author and instance lines show, and the author '
         'sees Appeal in the label sheet', (tester) async {
-      _usePhoneSurface(tester);
-      final auth = FakeAuthProvider(signedInDid: _authorDid);
-      final votes = MockVoteProvider();
-      when(votes.isLiked(any)).thenReturn(false);
-      when(votes.getVoteState(any)).thenReturn(null);
-      when(votes.isPending(any)).thenReturn(false);
-      when(votes.getAdjustedScore(any, any))
-          .thenAnswer((invocation) => invocation.positionalArguments[1] as int);
-      final blocks = BlockProvider(apiService: api, authProvider: auth);
-      addTearDown(blocks.dispose);
-
-      await tester.pumpWidget(
-        MultiProvider(
-          providers: [
-            Provider<CovesApiService>.value(value: api),
-            ChangeNotifierProvider<AuthProvider>.value(value: auth),
-            ChangeNotifierProvider<VoteProvider>.value(value: votes),
-            ChangeNotifierProvider<BlockProvider>.value(value: blocks),
-          ],
-          child: MaterialApp(
-            theme: AppTheme.dark,
-            home: Scaffold(
-              body: SingleChildScrollView(
-                child: CommentCard(comment: _comment(), sessionStamp: null),
-              ),
-            ),
-          ),
-        ),
+      await pumpLabelSheetCommentCard(
+        tester,
+        api: api,
+        viewer: _authorDid,
+        comment: _comment(),
       );
-      await tester.pump();
 
       await _openLabelSheet(tester, [_authorLine, _instanceLine]);
 
@@ -346,8 +294,8 @@ void main() {
       expect(find.text('Appeal sent'), findsOneWidget);
     });
 
-    testWidgets('F3 while a send is in flight the sheet survives a barrier '
-        "tap and a drag down, then closes on success with 'Appeal sent' "
+    testWidgets('F3 while a send is in flight the sheet keeps its Close '
+        "button disabled, then closes on success with 'Appeal sent' "
         'and leaves the post underneath', (tester) async {
       final pending = Completer<void>();
       answerAppeal(() => pending.future);
@@ -359,16 +307,26 @@ void main() {
       await tester.tap(find.text(_sendAppeal));
       await tester.pump();
 
-      // The barrier, above the sheet.
-      await tester.tapAt(const Offset(200, 20));
-      await tester.pump(const Duration(seconds: 1));
-      await tester.drag(_openSheet, const Offset(0, 800));
+      await tester.tap(
+        find.descendant(of: _openSheet, matching: find.byTooltip('Close')),
+        warnIfMissed: false,
+      );
       await tester.pump(const Duration(seconds: 1));
 
       expect(
         find.byKey(_reasonFieldKey),
         findsOneWidget,
         reason: 'the sheet stays while the send is in flight',
+      );
+
+      await tester.binding.handlePopRoute();
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+
+      expect(
+        find.byKey(_reasonFieldKey),
+        findsOneWidget,
+        reason: 'back does not close the sheet while the send is in flight',
       );
 
       pending.complete();
@@ -379,9 +337,8 @@ void main() {
       expect(find.byType(PostCard), findsOneWidget);
     });
 
-    testWidgets('T6 the reason field keeps at most 2000 characters', (
-      tester,
-    ) async {
+    testWidgets('T6 the reason field keeps at most 2000 characters, and Close '
+        'dismisses the idle sheet without sending', (tester) async {
       await pumpPostCard(tester, viewer: _authorDid);
       await _openLabelSheet(tester, [_instanceLine]);
       await tester.tap(_appealButtonInSheet());
@@ -391,6 +348,23 @@ void main() {
       await tester.pump();
 
       expect(fieldText(tester).length, 2000);
+
+      await tester.tap(
+        find.descendant(of: _openSheet, matching: find.byTooltip('Close')),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byKey(_reasonFieldKey),
+        findsNothing,
+        reason: 'Close dismisses an idle appeal sheet',
+      );
+      verifyNever(
+        api.createLabelAppeal(
+          subject: anyNamed('subject'),
+          reason: anyNamed('reason'),
+        ),
+      );
     });
 
     testWidgets('SubjectChanged keeps the sheet open with the typed reason '

@@ -1,5 +1,7 @@
 // An open post detail follows published replacements of its own post (so a
-// server NSFW label blurs it in place) and stops listening once popped.
+// server NSFW label blurs it in place) and stops listening once popped. A
+// detail mounted without a loader shows its post's tombstone when the post
+// is withheld, and the live post again on its replacement.
 import 'dart:async';
 
 import 'package:coves_flutter/constants/app_theme.dart';
@@ -251,5 +253,93 @@ void main() {
       find.descendant(of: detail, matching: find.text(_postBody)),
       findsNothing,
     );
+  });
+
+  testWidgets('B8 a detail mounted without a loader shows its post\'s '
+      'tombstone when the post is withheld, and the live post again on its '
+      'replacement', (tester) async {
+    final broadcast = PostChangeBroadcast();
+    final commentService = MockCommentService();
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ...profileScreenProviders(
+            auth: auth,
+            apiService: api,
+            commentService: commentService,
+            postChangeBroadcast: broadcast,
+          ),
+          Provider<CommentsProviderCache>(
+            create: (context) => CommentsProviderCache(
+              authProvider: auth,
+              voteProvider: context.read<VoteProvider>(),
+              commentService: commentService,
+              apiService: api,
+            ),
+            dispose: (_, cache) => cache.dispose(),
+          ),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.dark,
+          home: PostDetailScreen(
+            sessionStamp: null,
+            post: FeedViewPost(post: _post()),
+          ),
+        ),
+      ),
+    );
+    await pumpFrames(tester);
+    final detail = find.byType(PostDetailScreen);
+    Finder inDetail(String text) =>
+        find.descendant(of: detail, matching: find.text(text));
+    expect(inDetail('Post in detail'), findsOneWidget);
+    expect(inDetail(_postBody), findsOneWidget);
+
+    // Another post's tombstone leaves this post as it was.
+    broadcast.withholdPost(
+      const PostGetModerated(
+        uri: _otherUri,
+        moderation: ModerationView(
+          state: ModerationState.removed,
+          sources: [
+            ModerationSource(
+              authorityDid: 'did:web:coves.test',
+              scope: ModerationScope(kind: ModerationScopeKind.instance),
+            ),
+          ],
+        ),
+      ),
+    );
+    await pumpFrames(tester);
+    expect(inDetail('Post in detail'), findsOneWidget);
+    expect(inDetail(_postBody), findsOneWidget);
+    expect(inDetail('[Removed by server admin]'), findsNothing);
+
+    broadcast.withholdPost(
+      const PostGetModerated(
+        uri: _postUri,
+        moderation: ModerationView(
+          state: ModerationState.removed,
+          sources: [
+            ModerationSource(
+              authorityDid: 'did:web:coves.test',
+              scope: ModerationScope(kind: ModerationScopeKind.instance),
+            ),
+          ],
+        ),
+      ),
+    );
+    await pumpFrames(tester);
+    expect(inDetail('Post in detail'), findsNothing);
+    expect(inDetail(_postBody), findsNothing);
+    expect(inDetail('[Removed by server admin]'), findsOneWidget);
+
+    broadcast.replacePost(
+      _postView(_postUri, title: 'Restored live title', body: _postBody),
+    );
+    await pumpFrames(tester);
+    expect(inDetail('[Removed by server admin]'), findsNothing);
+    expect(inDetail('Restored live title'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 }

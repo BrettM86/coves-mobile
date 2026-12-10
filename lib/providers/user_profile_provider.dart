@@ -814,13 +814,27 @@ class UserProfileProvider with ChangeNotifier {
       case PostReplaced(:final post):
         _postsController.replaceItemById(
           post.uri,
-          (feedPost) => feedPost.copyWith(post: post),
+          (feedPost) => feedPost.copyWith(post: post).withTombstone(null),
         );
         _likesController.replaceItemById(
           post.uri,
           (item) => switch (item) {
             LikedPost(:final feedViewPost) => LikedPost(
-              feedViewPost.copyWith(post: post),
+              feedViewPost.copyWith(post: post).withTombstone(null),
+            ),
+            LikedComment() => item,
+          },
+        );
+      case PostWithheld(:final uri, :final tombstone):
+        _postsController.replaceItemById(
+          uri,
+          (feedPost) => feedPost.withTombstone(tombstone),
+        );
+        _likesController.replaceItemById(
+          uri,
+          (item) => switch (item) {
+            LikedPost(:final feedViewPost) => LikedPost(
+              feedViewPost.withTombstone(tombstone),
             ),
             LikedComment() => item,
           },

@@ -16,7 +16,11 @@ import '../../providers/community_subscription_provider.dart';
 import '../../providers/viewer_authority_provider.dart';
 import '../../providers/vote_provider.dart';
 import '../../services/api_exceptions.dart';
+import '../../services/community_gate.dart';
+import '../../services/community_moderation_flow.dart';
+import '../../services/community_roster.dart';
 import '../../services/coves_api_service.dart';
+import '../../services/moderation_errors.dart';
 import '../../services/post_change_broadcast.dart';
 import '../../services/seen_reporter.dart';
 import '../../services/viewer_state_hydrator.dart';
@@ -27,14 +31,18 @@ import '../../utils/error_messages.dart';
 import '../../utils/pagination_scroll_listener.dart';
 import '../../utils/responsive_utils.dart';
 import '../../utils/web_link_builder.dart';
+import '../../widgets/community/community_invitation_banner.dart';
 import '../../widgets/community_avatar.dart';
+import '../../widgets/community_ban_notice.dart';
 import '../../widgets/community_header.dart';
+import '../../widgets/community_moderators_section.dart';
 import '../../widgets/community_software_logo.dart';
 import '../../widgets/icons/app_icons.dart';
 import '../../widgets/icons/back_icon.dart';
 import '../../widgets/loading_error_states.dart';
 import '../../widgets/paginated_sliver_list.dart';
 import '../../widgets/post_card.dart';
+import '../../widgets/post_tombstone_card.dart';
 import '../../widgets/seen_tracker.dart';
 import '../../widgets/separated_selection_area.dart';
 import '../../widgets/share_button.dart';
@@ -51,6 +59,7 @@ class CommunityFeedScreen extends StatefulWidget {
   const CommunityFeedScreen({
     required this.identifier,
     this.community,
+    this.invitationMarker = false,
     @visibleForTesting this.paginationClock,
     super.key,
   });
@@ -61,12 +70,85 @@ class CommunityFeedScreen extends StatefulWidget {
   /// Pre-fetched community data (optional, for faster initial display)
   final CommunityView? community;
 
+  /// Whether the screen was opened from an invitation notification
+  /// (`?invitation=1`).
+  final bool invitationMarker;
+
   /// The clock the pagination throttle reads; tests drive it so the
   /// throttle follows pumped time. Null means [DateTime.now].
   final DateTime Function()? paginationClock;
 
   @override
   State<CommunityFeedScreen> createState() => _CommunityFeedScreenState();
+}
+
+/// Shown when the viewer's invitation can no longer be answered.
+const String _invitationNoLongerOpen = 'This invitation is no longer open.';
+
+/// What answering one invitation under one session has come to. It applies
+/// only while the screen shows that same invitation for that same session,
+/// so nothing carries over to another account.
+class _InvitationAnswerState {
+  const _InvitationAnswerState({
+    required this.communityDid,
+    required this.invitationId,
+    required this.role,
+    required this.answer,
+    required this.sessionKey,
+    this.busy = false,
+    this.answered = false,
+    this.closedMessage,
+    this.failureMessage,
+    this.retryable = false,
+  });
+
+  final String communityDid;
+  final String invitationId;
+  final CommunityRole role;
+  final CommunityInvitationAnswer answer;
+  final Object? sessionKey;
+  final bool busy;
+
+  /// The answer landed; the banner is gone and the community is re-read.
+  final bool answered;
+
+  /// The invitation can no longer be answered; replaces the banner.
+  final String? closedMessage;
+
+  /// An answer failed with the invitation still open.
+  final String? failureMessage;
+
+  /// Whether the failure's outcome is unknown, so the same answer can be
+  /// re-sent with Retry.
+  final bool retryable;
+
+  bool appliesTo(
+    String communityDid,
+    String invitationId,
+    Object? sessionKey,
+  ) =>
+      this.communityDid == communityDid &&
+      this.invitationId == invitationId &&
+      this.sessionKey == sessionKey;
+
+  _InvitationAnswerState copyWith({
+    bool busy = false,
+    bool answered = false,
+    String? closedMessage,
+    String? failureMessage,
+    bool retryable = false,
+  }) => _InvitationAnswerState(
+    communityDid: communityDid,
+    invitationId: invitationId,
+    role: role,
+    answer: answer,
+    sessionKey: sessionKey,
+    busy: busy,
+    answered: answered,
+    closedMessage: closedMessage,
+    failureMessage: failureMessage,
+    retryable: retryable,
+  );
 }
 
 /// The backend caps `q` at 500 bytes of UTF-8, so a query is measured after
@@ -100,9 +182,41 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen> {
   // without submitting cannot change what the next page asks for.
   String? _submittedQuery;
 
+  late final ViewerAuthorityProvider _authority;
+
+  /// Answers the viewer's invitation to a role in this community.
+  late final CommunityModerationFlow _invitationFlow;
+  _InvitationAnswerState? _invitationAnswer;
+
+  /// The session under which an invitation was answered on this screen, so
+  /// the notification marker does not then call it no longer open.
+  Object? _invitationAnsweredUnder;
+
   // Community state
   CommunityView? _community;
+
+  /// The session whose own read loaded [_community]; null until the screen's
+  /// first read lands (a preloaded community has no stamp). Viewer state is
+  /// shown only through [communityViewerStateAllowed] against this stamp.
+  Object? _communitySessionStamp;
+
+  /// The session key last heard from [_authority], to tell an account change
+  /// from its other notifications.
+  Object? _observedSessionKey;
+
+  /// The owner and moderators of a hosted community; null until loaded or
+  /// when the roster is unavailable. Public, so read once, not per session.
+  List<CommunityModeratorRow>? _moderators;
+  bool _moderatorsRequested = false;
+
+  /// Counts roster reads; only the latest one may set [_moderators].
+  int _moderatorsGeneration = 0;
+
   bool _isLoadingCommunity = false;
+
+  /// Set when a read was asked for while another was in flight and must
+  /// not be skipped: the in-flight read may predate what it needs to see.
+  bool _communityRereadRequested = false;
   String? _communityError;
   bool _communityIsAuthError = false;
 
@@ -129,7 +243,13 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen> {
     _community = widget.community;
     // The feed keeps its cards across an account change, so each page is
     // tied to the session that loaded it; admin tools follow that stamp.
-    final authority = context.read<ViewerAuthorityProvider>();
+    final authority = _authority = context.read<ViewerAuthorityProvider>();
+    _observedSessionKey = authority.sessionKey;
+    authority.addListener(_onAuthorityChanged);
+    _invitationFlow = CommunityModerationFlow(
+      _apiService,
+      authority: authority,
+    );
 
     _feedController = CursorPaginationController<FeedViewPost>(
       fetchPage: _fetchFeedPage,
@@ -163,6 +283,7 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen> {
 
   @override
   void dispose() {
+    _authority.removeListener(_onAuthorityChanged);
     _postChangeBroadcast.removePostChangeListener(_onPostChanged);
     _paginationListener.dispose();
     _feedController.dispose();
@@ -170,6 +291,19 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen> {
     _searchController.dispose();
     _searchFocusNode.dispose();
     super.dispose();
+  }
+
+  /// On an account change the old session's viewer state is hidden at once
+  /// (the gate refuses its stamp on rebuild) and the community is read again
+  /// for the new session.
+  void _onAuthorityChanged() {
+    final sessionKey = _authority.sessionKey;
+    if (!mounted || sessionKey == _observedSessionKey) {
+      return;
+    }
+    _observedSessionKey = sessionKey;
+    setState(() {});
+    unawaited(_loadCommunity());
   }
 
   void _onPostChanged(PostChange change) {
@@ -182,7 +316,12 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen> {
       case PostReplaced(:final post):
         _feedController.replaceItemById(
           post.uri,
-          (feedPost) => feedPost.copyWith(post: post),
+          (feedPost) => feedPost.copyWith(post: post).withTombstone(null),
+        );
+      case PostWithheld(:final uri, :final tombstone):
+        _feedController.replaceItemById(
+          uri,
+          (feedPost) => feedPost.withTombstone(tombstone),
         );
     }
   }
@@ -252,16 +391,25 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen> {
   }
 
   // The feed is fetched by identifier, not from the loaded community, so
-  // the two requests run side by side instead of back to back.
+  // the two requests run side by side instead of back to back. The community
+  // is read even when one was passed in: only the screen's own read carries
+  // a session stamp for its viewer state.
   Future<void> _initializeAndLoad() async {
-    await Future.wait([if (_community == null) _loadCommunity(), _loadFeed()]);
+    await Future.wait([_loadCommunity(), _loadFeed()]);
   }
 
   Future<void> _loadCommunity() async {
     if (_isLoadingCommunity) {
       return;
     }
+    await _readCommunity();
+    if (mounted && _communityRereadRequested) {
+      _communityRereadRequested = false;
+      await _loadCommunity();
+    }
+  }
 
+  Future<void> _readCommunity() async {
     setState(() {
       _isLoadingCommunity = true;
       _communityError = null;
@@ -269,16 +417,30 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen> {
       _communityIsNotFound = false;
     });
 
+    final requestedUnder = _authority.sessionKey;
     try {
       final community = await _apiService.getCommunity(
         community: widget.identifier,
       );
 
+      if (!mounted) {
+        return;
+      }
+      // Sent under another session: its viewer state is not this one's, so
+      // drop it and read again.
+      if (_authority.sessionKey != requestedUnder) {
+        _isLoadingCommunity = false;
+        await _loadCommunity();
+        return;
+      }
+
       if (mounted) {
         setState(() {
           _community = community;
+          _communitySessionStamp = requestedUnder;
           _isLoadingCommunity = false;
         });
+        unawaited(_loadModeratorsOnce(community));
 
         // A feed page that landed behind the full-screen loader or error
         // had no scroll view to measure; the feed appears only now.
@@ -303,6 +465,10 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen> {
       if (kDebugMode) {
         debugPrint('Error loading community: $e');
       }
+      if (mounted && _authority.sessionKey != requestedUnder) {
+        _isLoadingCommunity = false;
+        return _loadCommunity();
+      }
       if (mounted) {
         setState(() {
           _communityError = ErrorMessage.community(e);
@@ -311,6 +477,210 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen> {
           _isLoadingCommunity = false;
         });
       }
+    }
+  }
+
+  /// Whether the gated [viewer] holds a role or any community action, which
+  /// opens the Mod tools screen.
+  static bool _opensModTools(CommunityViewerState? viewer) =>
+      viewer != null &&
+      (viewer.role != null || viewer.communityModeration.isNotEmpty);
+
+  /// The invitation banner, its closed notice, or the marker's "no longer
+  /// open", for the gated [viewer]; null when there is nothing to say.
+  Widget? _buildInvitation(
+    CommunityView? community,
+    CommunityViewerState? viewer,
+  ) {
+    if (community == null || viewer == null) {
+      // Still loading, or loaded under another session: say nothing.
+      return null;
+    }
+    final sessionKey = _authority.sessionKey;
+    final invitation = viewer.invitation;
+    if (invitation == null) {
+      return widget.invitationMarker && _invitationAnsweredUnder != sessionKey
+          ? const CommunityInvitationNotice(message: _invitationNoLongerOpen)
+          : null;
+    }
+    final answer = _invitationAnswer;
+    final state =
+        answer != null &&
+            answer.appliesTo(community.did, invitation.id, sessionKey)
+        ? answer
+        : null;
+    if (state?.answered ?? false) {
+      return null;
+    }
+    if (state?.closedMessage case final message?) {
+      return CommunityInvitationNotice(message: message);
+    }
+    return CommunityInvitationBanner(
+      role: invitation.role,
+      busy: state?.busy ?? false,
+      failureMessage: state?.failureMessage,
+      onRetry: (state?.retryable ?? false) ? _retryInvitationAnswer : null,
+      onAccept: () => _answerInvitation(
+        community.did,
+        invitation,
+        CommunityInvitationAnswer.accept,
+      ),
+      onDecline: () => _answerInvitation(
+        community.did,
+        invitation,
+        CommunityInvitationAnswer.decline,
+      ),
+    );
+  }
+
+  Future<void> _answerInvitation(
+    String communityDid,
+    CommunityViewerInvitation invitation,
+    CommunityInvitationAnswer answer,
+  ) async {
+    final pending = _InvitationAnswerState(
+      communityDid: communityDid,
+      invitationId: invitation.id,
+      role: invitation.role,
+      answer: answer,
+      sessionKey: _authority.sessionKey,
+      busy: true,
+    );
+    setState(() => _invitationAnswer = pending);
+    final result = await _invitationFlow.submitInvitationAnswer(
+      invitationId: invitation.id,
+      answer: answer,
+    );
+    await _applyInvitationResult(pending, result);
+  }
+
+  /// Re-sends the failed answer with its body and idempotency key.
+  Future<void> _retryInvitationAnswer() async {
+    final failed = _invitationAnswer;
+    if (failed == null) {
+      return;
+    }
+    final pending = failed.copyWith(busy: true);
+    setState(() => _invitationAnswer = pending);
+    final result = await _invitationFlow.retry();
+    if (result == null) {
+      // Nothing is retained any more: offer the answer afresh.
+      if (mounted && identical(_invitationAnswer, pending)) {
+        setState(() => _invitationAnswer = null);
+      }
+      return;
+    }
+    await _applyInvitationResult(pending, result);
+  }
+
+  Future<void> _applyInvitationResult(
+    _InvitationAnswerState pending,
+    CommunityFlowResult result,
+  ) async {
+    if (!mounted || !identical(_invitationAnswer, pending)) {
+      return;
+    }
+    if (result is CommunityFlowInvitationAnswered) {
+      setState(() {
+        _invitationAnswer = pending.copyWith(answered: true);
+        _invitationAnsweredUnder = pending.sessionKey;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(switch (pending.answer) {
+            CommunityInvitationAnswer.decline => 'Invitation declined.',
+            CommunityInvitationAnswer.accept
+                when pending.role == CommunityRole.owner =>
+              "You're now the owner of this community.",
+            CommunityInvitationAnswer.accept =>
+              "You're now a moderator of this community.",
+          }),
+        ),
+      );
+      // The re-read brings the new role badge and drops the invitation. A
+      // read already in flight may predate the answer, so one follows it.
+      if (_isLoadingCommunity) {
+        _communityRereadRequested = true;
+      } else {
+        await _loadCommunity();
+      }
+      return;
+    }
+    final error = switch (result) {
+      CommunityFlowPreflightFailed(:final error) => error,
+      CommunityFlowMutationFailed(:final error) => error,
+      _ => null,
+    };
+    setState(() {
+      if (result is CommunityFlowInvitationClosed) {
+        _invitationAnswer = pending.copyWith(
+          closedMessage: _invitationNoLongerOpen,
+        );
+      } else if (error == null) {
+        // A stale session: the answer belonged to another account, whose
+        // own read follows.
+        _invitationAnswer = null;
+      } else if (_closesInvitation(error.code)) {
+        // Forbidden on an answer means the invitation is no longer open,
+        // not the community's own Forbidden copy.
+        _invitationAnswer = pending.copyWith(
+          closedMessage: error.code == ModerationErrorCode.forbidden
+              ? _invitationNoLongerOpen
+              : error.message,
+        );
+      } else {
+        _invitationAnswer = pending.copyWith(
+          failureMessage: error.message,
+          retryable:
+              result is CommunityFlowMutationFailed &&
+              error.recovery == ModerationRecovery.ambiguousRetry,
+        );
+      }
+    });
+  }
+
+  /// Whether [code] means the invitation can no longer be answered.
+  static bool _closesInvitation(ModerationErrorCode code) => switch (code) {
+    ModerationErrorCode.invitationLapsed ||
+    ModerationErrorCode.invitationNotOpen ||
+    ModerationErrorCode.invitationNotFound ||
+    ModerationErrorCode.invitationStale ||
+    ModerationErrorCode.forbidden => true,
+    _ => false,
+  };
+
+  /// Opens Mod tools and reads the community again on return: what the
+  /// viewer did there (resigning, losing a role) can change its viewer
+  /// state and the roster. A read already in flight may predate the change,
+  /// so one follows it.
+  Future<void> _openModTools(String communityDid) async {
+    await context.push('/community/$communityDid/mod-tools');
+    if (!mounted) {
+      return;
+    }
+    _moderatorsRequested = false;
+    if (_isLoadingCommunity) {
+      _communityRereadRequested = true;
+    } else {
+      await _loadCommunity();
+    }
+  }
+
+  /// Reads the roster of a hosted community once. A bridged community is
+  /// moderated on its origin, so it has no roster here. A read overtaken by
+  /// a later one (sent on return from Mod tools) is dropped.
+  Future<void> _loadModeratorsOnce(CommunityView community) async {
+    if (_moderatorsRequested || community.originUrl != null) {
+      return;
+    }
+    _moderatorsRequested = true;
+    final generation = ++_moderatorsGeneration;
+    final moderators = await loadCommunityModerators(
+      _apiService,
+      community.did,
+    );
+    if (mounted && generation == _moderatorsGeneration) {
+      setState(() => _moderators = moderators);
     }
   }
 
@@ -468,6 +838,13 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen> {
     // Null for the one frame that precedes the load: the header renders
     // without a community, and there is nothing to share yet.
     final community = _community;
+    final viewer =
+        communityViewerStateAllowed(
+          loadedUnderSessionKey: _communitySessionStamp,
+          authority: _authority,
+        )
+        ? community?.viewer
+        : null;
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -533,7 +910,10 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen> {
                         left: 0,
                         right: 0,
                         bottom: 0,
-                        child: CommunityHeader(community: _community),
+                        child: CommunityHeader(
+                          community: _community,
+                          viewerRole: viewer?.role,
+                        ),
                       ),
                       // Frosted glass overlay when collapsed
                       if (collapseProgress > 0)
@@ -646,6 +1026,31 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen> {
                 },
               ),
             ),
+            // Visible on both tabs.
+            if (viewer?.banned == true)
+              SliverToBoxAdapter(
+                child: CommunityBanNotice(
+                  reason: viewer!.banReason,
+                  expiresAt: viewer.banExpiresAt,
+                ),
+              ),
+            if (_buildInvitation(community, viewer) case final invitation?)
+              SliverToBoxAdapter(child: invitation),
+            if (community != null && _opensModTools(viewer))
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: _CommunityActionPill(
+                      label: 'Mod tools',
+                      icon: Icons.shield_outlined,
+                      accented: true,
+                      onTap: () => _openModTools(community.did),
+                    ),
+                  ),
+                ),
+              ),
             // Tab bar header (scrolls away)
             SliverPersistentHeader(
               delegate: _CommunityTabBarDelegate(
@@ -950,82 +1355,41 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen> {
                     ),
                   ),
                 )
-              : Material(
+              : _CommunityActionPill(
                   key: ValueKey('button_$isSubscribed'),
-                  color: Colors.transparent,
-                  borderRadius: BorderRadius.circular(14),
-                  child: InkWell(
-                    onTap: () async {
-                      if (!context.read<AuthProvider>().isAuthenticated) {
-                        await promptSignIn(
-                          context,
-                          message:
-                              'You need to sign in to subscribe to '
-                              'communities.',
-                        );
-                        return;
+                  label: isSubscribed ? 'Joined' : 'Join',
+                  icon: isSubscribed ? Icons.check : Icons.add_circle_outline,
+                  accented: isSubscribed,
+                  onTap: () async {
+                    if (!context.read<AuthProvider>().isAuthenticated) {
+                      await promptSignIn(
+                        context,
+                        message:
+                            'You need to sign in to subscribe to '
+                            'communities.',
+                      );
+                      return;
+                    }
+                    try {
+                      await provider.toggleSubscription(
+                        communityDid: _community!.did,
+                      );
+                      await _loadCommunity();
+                    } on Exception catch (e) {
+                      if (kDebugMode) {
+                        debugPrint('Error toggling subscription: $e');
                       }
-                      try {
-                        await provider.toggleSubscription(
-                          communityDid: _community!.did,
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(ErrorMessage.subscription(e)),
+                            behavior: SnackBarBehavior.floating,
+                            backgroundColor: AppColors.primary,
+                          ),
                         );
-                        await _loadCommunity();
-                      } on Exception catch (e) {
-                        if (kDebugMode) {
-                          debugPrint('Error toggling subscription: $e');
-                        }
-                        if (context.mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(ErrorMessage.subscription(e)),
-                              behavior: SnackBarBehavior.floating,
-                              backgroundColor: AppColors.primary,
-                            ),
-                          );
-                        }
                       }
-                    },
-                    borderRadius: BorderRadius.circular(14),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(
-                          color: isSubscribed
-                              ? AppColors.teal
-                              : AppColors.textSecondary.withValues(alpha: 0.5),
-                        ),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            isSubscribed
-                                ? Icons.check
-                                : Icons.add_circle_outline,
-                            size: 12,
-                            color: isSubscribed
-                                ? AppColors.teal
-                                : AppColors.textSecondary,
-                          ),
-                          const SizedBox(width: 3),
-                          Text(
-                            isSubscribed ? 'Joined' : 'Join',
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w600,
-                              color: isSubscribed
-                                  ? AppColors.teal
-                                  : AppColors.textSecondary,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
+                    }
+                  },
                 ),
         );
       },
@@ -1070,14 +1434,22 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen> {
       endOfFeedWidget: _buildEndOfFeed(),
       emptyWidget: _buildEmptyPostsState(),
       itemBuilder: (context, post, index) {
-        final postCard = SeenTracker(
-          post: post,
-          child: PostCard(
-            post: post,
-            currentTime: _currentTime,
-            sessionStamp: _feedController.sessionStamp,
-          ),
-        );
+        final tombstone = post.tombstone;
+        // A removed post is neither reported as seen nor opened.
+        final postCard = tombstone != null
+            ? PostTombstoneCard(
+                tombstone: tombstone,
+                sessionStamp: _feedController.sessionStamp,
+                communityDid: post.post.community.did,
+              )
+            : SeenTracker(
+                post: post,
+                child: PostCard(
+                  post: post,
+                  currentTime: _currentTime,
+                  sessionStamp: _feedController.sessionStamp,
+                ),
+              );
 
         // Constrain width on tablets for better readability
         if (ResponsiveUtils.isTablet(context)) {
@@ -1221,6 +1593,10 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen> {
               ),
               const SizedBox(height: 24),
             ],
+            CommunityModeratorsSection(
+              community: _community!,
+              moderators: _moderators,
+            ),
             // Stats section
             const _SectionHeader(title: 'Community Stats'),
             const SizedBox(height: 12),
@@ -1391,6 +1767,73 @@ class _TabItem extends StatelessWidget {
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _CommunityActionPill extends StatelessWidget {
+  const _CommunityActionPill({
+    super.key,
+    required this.label,
+    required this.icon,
+    required this.accented,
+    required this.onTap,
+  });
+
+  final String label;
+  final IconData icon;
+  final bool accented;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = accented ? AppColors.teal : AppColors.textSecondary;
+    final radius = BorderRadius.circular(14);
+    return Semantics(
+      button: true,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: radius,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 48),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    borderRadius: radius,
+                    border: Border.all(
+                      color: accented ? color : color.withValues(alpha: 0.5),
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(icon, size: 12, color: color),
+                      const SizedBox(width: 3),
+                      Text(
+                        label,
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color: color,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
       ),
     );

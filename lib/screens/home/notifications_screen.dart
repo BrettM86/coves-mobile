@@ -18,6 +18,8 @@ import '../../widgets/icons/app_icons.dart';
 import '../../widgets/icons/lucide_icon_painter.dart';
 import '../../widgets/icons/lucide_paths.dart';
 import '../../widgets/loading_error_states.dart';
+import '../../widgets/notifications/notification_community_invitation_row.dart';
+import '../../widgets/notifications/notification_community_report_row.dart';
 import '../../widgets/notifications/notification_moderation_row.dart';
 import '../../widgets/notifications/notification_reply_card.dart';
 import '../../widgets/notifications/notification_upvote_row.dart';
@@ -330,7 +332,17 @@ class _NotificationsScreenState extends State<NotificationsScreen>
                     ),
                   ),
             itemBuilder: (context, notification, index) =>
-                notification.isModerationNotification
+                notification.reason == NotificationReason.communityInvitation
+                ? NotificationCommunityInvitationRow(
+                    notification: notification,
+                    onTap: () => context.push(notificationRoute(notification)),
+                  )
+                : notification.reason == NotificationReason.communityReport
+                ? NotificationCommunityReportRow(
+                    notification: notification,
+                    onTap: () => context.push(notificationRoute(notification)),
+                  )
+                : notification.isModerationNotification
                 ? NotificationModerationRow(
                     notification: notification,
                     // A deleted or removed subject has nothing to open.

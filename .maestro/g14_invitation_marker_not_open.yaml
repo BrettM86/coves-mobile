@@ -1,0 +1,27 @@
+# Section G — a community opened with the invitation marker
+# (`?invitation=1`, the route a communityInvitation notification pushes)
+# while the viewer has no open invitation says the invitation is no longer
+# open, with no Accept or Decline.
+# NOT in config.yaml's flowsOrder: MainActivity has no VIEW intent filter,
+# so the marker route must be fired via adb BEFORE running this flow, with
+# the app cold (this flow intentionally has no launchApp):
+#   adb shell am force-stop social.coves.dev
+#   adb shell am start -W -n social.coves.dev/social.coves.MainActivity \
+#     -a android.intent.action.VIEW \
+#     -d 'social.coves:///community/did:plc:4euiozirvhlrpoieujiwlyei?invitation=1'
+# (did:plc:4euiozirvhlrpoieujiwlyei is !science on the local AppView; the
+# signed-in account must have no invitation there.)
+# Assumes a signed-in session.
+appId: social.coves.dev
+tags:
+  - standalone
+---
+- extendedWaitUntil:
+    visible: "Search posts"
+    timeout: 30000
+- extendedWaitUntil:
+    visible: ".*This invitation is no longer open.*"
+    timeout: 15000
+- assertNotVisible: "Accept"
+- assertNotVisible: "Decline"
+- takeScreenshot: build/maestro/g14_invitation_marker_not_open

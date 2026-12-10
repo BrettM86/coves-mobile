@@ -34,6 +34,7 @@ import 'screens/auth/login_screen.dart';
 import 'screens/auth/signup_screen.dart';
 import 'screens/community/community_feed_screen.dart';
 import 'screens/community/create_community_screen.dart';
+import 'screens/community/mod_tools_screen.dart';
 import 'screens/community_guidelines_screen.dart';
 import 'screens/eula_screen.dart';
 import 'screens/home/communities_admin_panel.dart';
@@ -564,8 +565,12 @@ GoRouter createRouter(
         path: '/modlog',
         builder: (context, state) {
           final subject = state.uri.queryParameters['subject'];
+          final community = state.uri.queryParameters['community'];
           return ModlogScreen(
             subject: subject == null || subject.isEmpty ? null : subject,
+            community: community == null || community.isEmpty
+                ? null
+                : community,
           );
         },
       ),
@@ -593,6 +598,20 @@ GoRouter createRouter(
           return CommunityFeedScreen(
             identifier: identifier,
             community: community,
+            invitationMarker: state.uri.queryParameters['invitation'] == '1',
+          );
+        },
+      ),
+      GoRoute(
+        path: '/community/:identifier/mod-tools',
+        builder: (context, state) {
+          final identifier = state.pathParameters['identifier']!;
+          return ModToolsScreen(
+            key: ValueKey(identifier),
+            identifier: identifier,
+            initialSection: state.uri.queryParameters['section'] == 'reports'
+                ? ModToolsSection.reports
+                : null,
           );
         },
       ),

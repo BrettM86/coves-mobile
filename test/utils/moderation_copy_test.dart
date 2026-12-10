@@ -188,4 +188,108 @@ void main() {
       expect(moderationDayLabel(createdAt, now: now), expected, reason: name);
     }
   });
+
+  test(
+    'Community labels C2 an actorless NSFW label row moved between '
+    'communities reads as the community label applying again or stopping',
+    () {
+      expect(
+        moderationSubjectMovedHeadline(
+          kind: ModerationActionKind.label,
+          subjectKind: ModerationSubjectKind.post,
+          actorDid: null,
+          reason: ModerationReason.subjectMoved,
+        ),
+        "A community's NSFW label on a post took effect again",
+      );
+      expect(
+        moderationSubjectMovedHeadline(
+          kind: ModerationActionKind.retractLabel,
+          subjectKind: ModerationSubjectKind.comment,
+          actorDid: null,
+          reason: ModerationReason.subjectMoved,
+        ),
+        "A community's NSFW label on a comment stopped applying",
+      );
+      expect(
+        moderationSubjectMovedHeadline(
+          kind: ModerationActionKind.label,
+          subjectKind: ModerationSubjectKind.item,
+          actorDid: null,
+          reason: ModerationReason.subjectMoved,
+        ),
+        "A community's NSFW label on content took effect again",
+      );
+    },
+  );
+
+  test('Community labels C4 an actorless removal row moved between communities '
+      'reads as the community removal applying again or stopping', () {
+    final cases = [
+      (
+        ModerationActionKind.remove,
+        ModerationSubjectKind.post,
+        "A community's removal of a post took effect again",
+      ),
+      (
+        ModerationActionKind.restore,
+        ModerationSubjectKind.comment,
+        "A community's removal of a comment stopped applying",
+      ),
+      (
+        ModerationActionKind.remove,
+        ModerationSubjectKind.item,
+        "A community's removal of content took effect again",
+      ),
+    ];
+    for (final (kind, subjectKind, expected) in cases) {
+      expect(
+        moderationSubjectMovedHeadline(
+          kind: kind,
+          subjectKind: subjectKind,
+          actorDid: null,
+          reason: ModerationReason.subjectMoved,
+        ),
+        expected,
+        reason: '$kind $subjectKind',
+      );
+    }
+  });
+
+  test('Community labels C3 rows with an actor, without the moved reason, or '
+      'of another kind have no moved headline', () {
+    final cases = [
+      (
+        'label with actor, no reason',
+        ModerationActionKind.label,
+        'did:plc:mod',
+        null,
+      ),
+      (
+        'label with actor and moved reason',
+        ModerationActionKind.label,
+        'did:plc:mod',
+        ModerationReason.subjectMoved,
+      ),
+      ('actorless label, no reason', ModerationActionKind.label, null, null),
+      (
+        'removal with actor and moved reason',
+        ModerationActionKind.remove,
+        'did:plc:mod',
+        ModerationReason.subjectMoved,
+      ),
+    ];
+    for (final (name, kind, actorDid, reason) in cases) {
+      expect(
+        moderationSubjectMovedHeadline(
+          kind: kind,
+          subjectKind: ModerationSubjectKind.post,
+          actorDid: actorDid,
+          reason: reason,
+        ),
+        isNull,
+        reason: name,
+      );
+    }
+  });
 }
