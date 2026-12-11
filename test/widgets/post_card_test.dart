@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:coves_flutter/config/environment_config.dart';
 import 'package:coves_flutter/constants/app_colors.dart';
+import 'package:coves_flutter/constants/app_theme.dart';
 import 'package:coves_flutter/models/post.dart';
 import 'package:coves_flutter/providers/auth_provider.dart';
 import 'package:coves_flutter/providers/display_preferences_provider.dart';
@@ -57,7 +58,10 @@ void main() {
     );
     addTearDown(router.dispose);
 
-    Widget child = MaterialApp.router(routerConfig: router);
+    Widget child = MaterialApp.router(
+      theme: AppTheme.dark,
+      routerConfig: router,
+    );
     if (authProvider != null || voteProvider != null) {
       child = MultiProvider(
         providers: [

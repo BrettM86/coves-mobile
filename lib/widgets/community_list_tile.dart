@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
-import '../constants/app_colors.dart';
 import '../models/community.dart';
+import '../theme/coves_palette.dart';
 import '../utils/display_utils.dart';
 import 'community_avatar.dart';
 import 'community_join_button.dart';
@@ -45,6 +45,7 @@ class CommunityListTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     final statsLine = _buildStatsLine();
     final hasDescription =
         community.description != null && community.description!.isNotEmpty;
@@ -56,13 +57,13 @@ class CommunityListTile extends StatelessWidget {
         color: Colors.transparent,
         child: InkWell(
           onTap: onTap,
-          splashColor: AppColors.textMuted.withValues(alpha: 0.1),
-          highlightColor: AppColors.textMuted.withValues(alpha: 0.05),
+          splashColor: palette.textMuted.withValues(alpha: 0.1),
+          highlightColor: palette.textMuted.withValues(alpha: 0.05),
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            decoration: const BoxDecoration(
+            decoration: BoxDecoration(
               border: Border(
-                bottom: BorderSide(color: AppColors.border, width: 0.5),
+                bottom: BorderSide(color: palette.hairline, width: 0.5),
               ),
             ),
             child: Row(
@@ -81,8 +82,8 @@ class CommunityListTile extends StatelessWidget {
                     children: [
                       Text(
                         community.displayName ?? community.name,
-                        style: const TextStyle(
-                          color: AppColors.textPrimary,
+                        style: TextStyle(
+                          color: palette.textPrimary,
                           fontSize: 16,
                           fontWeight: FontWeight.bold,
                         ),
@@ -93,8 +94,8 @@ class CommunityListTile extends StatelessWidget {
                         const SizedBox(height: 3),
                         Text(
                           statsLine,
-                          style: const TextStyle(
-                            color: AppColors.textMuted,
+                          style: TextStyle(
+                            color: palette.textMuted,
                             fontSize: 12,
                           ),
                           maxLines: 1,
@@ -105,8 +106,8 @@ class CommunityListTile extends StatelessWidget {
                         const SizedBox(height: 3),
                         Text(
                           community.description!,
-                          style: const TextStyle(
-                            color: AppColors.textSecondary,
+                          style: TextStyle(
+                            color: palette.textSecondary,
                             fontSize: 13,
                           ),
                           maxLines: 1,

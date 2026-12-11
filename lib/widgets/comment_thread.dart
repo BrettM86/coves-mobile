@@ -1,10 +1,9 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
-import '../constants/app_colors.dart';
-import '../constants/threading_colors.dart';
 import '../models/comment.dart';
 import '../models/post.dart';
+import '../theme/coves_palette.dart';
 import 'comment_card.dart';
 import 'separated_selection_area.dart';
 
@@ -313,7 +312,10 @@ class CommentThread extends StatelessWidget {
           // Threading lines (one deeper than parent comment)
           Positioned.fill(
             child: CustomPaint(
-              painter: _ContinueThreadPainter(depth: threadingLineCount),
+              painter: _ContinueThreadPainter(
+                depth: threadingLineCount,
+                colors: context.palette.threadingColors,
+              ),
             ),
           ),
           // Content
@@ -325,7 +327,7 @@ class CommentThread extends StatelessWidget {
                 Text(
                   'Read $replyCount more $replyText',
                   style: TextStyle(
-                    color: AppColors.primary.withValues(alpha: 0.9),
+                    color: context.palette.accent.withValues(alpha: 0.9),
                     fontSize: 13,
                     fontWeight: FontWeight.w500,
                   ),
@@ -334,7 +336,7 @@ class CommentThread extends StatelessWidget {
                 Icon(
                   Icons.arrow_forward_ios,
                   size: 11,
-                  color: AppColors.primary.withValues(alpha: 0.7),
+                  color: context.palette.accent.withValues(alpha: 0.75),
                 ),
               ],
             ),
@@ -368,13 +370,14 @@ class LoadMoreRepliesButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     // Calculate left padding based on depth (align with replies)
     final leftPadding = 16.0 + ((depth + 1) * 12.0);
 
     return Container(
       padding: EdgeInsets.fromLTRB(leftPadding, 8, 16, 8),
-      decoration: const BoxDecoration(
-        border: Border(bottom: BorderSide(color: AppColors.border)),
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: palette.hairline)),
       ),
       child: InkWell(
         onTap: isLoading ? null : onTap,
@@ -388,20 +391,20 @@ class LoadMoreRepliesButton extends StatelessWidget {
                   height: 16,
                   child: CircularProgressIndicator(
                     strokeWidth: 2,
-                    color: AppColors.primary.withValues(alpha: 0.8),
+                    color: palette.accent.withValues(alpha: 0.85),
                   ),
                 )
               else
                 Icon(
                   Icons.add_circle_outline,
                   size: 16,
-                  color: AppColors.primary.withValues(alpha: 0.8),
+                  color: palette.accent.withValues(alpha: 0.85),
                 ),
               const SizedBox(width: 6),
               Text(
                 isLoading ? 'Loading replies…' : 'Load more replies',
                 style: TextStyle(
-                  color: AppColors.primary.withValues(alpha: 0.8),
+                  color: palette.accent.withValues(alpha: 0.85),
                   fontSize: 13,
                   fontWeight: FontWeight.w500,
                 ),
@@ -416,8 +419,9 @@ class LoadMoreRepliesButton extends StatelessWidget {
 
 /// Custom painter for drawing threading lines on continue thread link
 class _ContinueThreadPainter extends CustomPainter {
-  _ContinueThreadPainter({required this.depth});
+  _ContinueThreadPainter({required this.depth, required this.colors});
   final int depth;
+  final List<Color> colors;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -428,9 +432,7 @@ class _ContinueThreadPainter extends CustomPainter {
     // Draw vertical line for each depth level with different colors
     for (var i = 0; i < depth; i++) {
       // Cycle through colors based on depth level
-      paint.color = kThreadingColors[i % kThreadingColors.length].withValues(
-        alpha: 0.5,
-      );
+      paint.color = colors[i % colors.length].withValues(alpha: 0.75);
 
       final xPosition = (i + 1) * 6.0;
       canvas.drawLine(
@@ -443,6 +445,6 @@ class _ContinueThreadPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_ContinueThreadPainter oldDelegate) {
-    return oldDelegate.depth != depth;
+    return oldDelegate.depth != depth || oldDelegate.colors != colors;
   }
 }

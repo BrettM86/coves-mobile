@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
-import '../constants/app_colors.dart';
 import '../models/post.dart';
+import '../theme/coves_palette.dart';
 import '../utils/display_utils.dart';
 import 'animated_vote_count.dart';
 import 'icons/animated_heart_icon.dart';
@@ -56,15 +56,16 @@ class PostActionBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     final commentCount = post.post.stats.commentCount;
     final score = post.post.stats.score;
-    final neutralColor = AppColors.textPrimary.withValues(alpha: 0.7);
+    final neutralColor = palette.textPrimary.withValues(alpha: 0.7);
     final canVote = votingEnabled && !isVotePending;
 
     return Container(
-      decoration: const BoxDecoration(
-        color: AppColors.background,
-        border: Border(top: BorderSide(color: AppColors.backgroundSecondary)),
+      decoration: BoxDecoration(
+        color: palette.canvas,
+        border: Border(top: BorderSide(color: palette.hairline)),
       ),
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       child: SafeArea(
@@ -86,18 +87,19 @@ class PostActionBar extends StatelessWidget {
                       child: Container(
                         height: 40,
                         padding: const EdgeInsets.symmetric(horizontal: 12),
-                        decoration: const BoxDecoration(
-                          color: AppColors.backgroundSecondary,
-                          borderRadius: BorderRadius.all(Radius.circular(20)),
+                        decoration: BoxDecoration(
+                          color: palette.recessed,
+                          border: Border.all(color: palette.hairline),
+                          borderRadius: const BorderRadius.all(
+                            Radius.circular(20),
+                          ),
                         ),
                         child: Row(
                           children: [
                             LucideGlyph(
                               LucidePaths.pencilSparkles,
                               size: 16,
-                              color: AppColors.textPrimary.withValues(
-                                alpha: 0.5,
-                              ),
+                              color: palette.textMeta,
                             ),
                             const SizedBox(width: 8),
                             // This pill is the only child the outer Row can
@@ -113,9 +115,7 @@ class PostActionBar extends StatelessWidget {
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
-                                    color: AppColors.textPrimary.withValues(
-                                      alpha: 0.5,
-                                    ),
+                                    color: palette.textMeta,
                                     fontSize: 14,
                                   ),
                                 ),
@@ -153,7 +153,7 @@ class PostActionBar extends StatelessWidget {
                         AnimatedHeartIcon(
                           isLiked: isVoted,
                           color: neutralColor,
-                          likedColor: AppColors.voteLiked,
+                          likedColor: palette.voteLiked,
                           size: 24,
                         ),
                         const SizedBox(width: 4),
@@ -162,9 +162,7 @@ class PostActionBar extends StatelessWidget {
                             count: score,
                             key: ValueKey('vote-count:${post.post.uri}'),
                             style: TextStyle(
-                              color: isVoted
-                                  ? AppColors.voteLiked
-                                  : neutralColor,
+                              color: isVoted ? palette.voteLiked : neutralColor,
                               fontSize: 13,
                               fontWeight: FontWeight.w500,
                             ),
@@ -182,7 +180,7 @@ class PostActionBar extends StatelessWidget {
                 size: 24,
               ),
               count: 0,
-              color: isSaved ? AppColors.primary : null,
+              color: isSaved ? palette.accent : null,
               semanticLabel: isSaved ? 'Unsave post' : 'Save post',
               onTap: onSaveTap,
             ),
@@ -227,7 +225,7 @@ class _ActionButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final effectiveColor =
-        color ?? AppColors.textPrimary.withValues(alpha: 0.7);
+        color ?? context.palette.textPrimary.withValues(alpha: 0.7);
 
     return Semantics(
       button: true,

@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
-import '../constants/app_colors.dart';
 import '../services/link_sharer.dart';
+import '../theme/coves_palette.dart';
 import '../utils/share_link.dart';
 import 'icons/share_icon.dart';
 
@@ -51,7 +51,7 @@ class ShareButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final effectiveColor =
-        color ?? AppColors.textPrimary.withValues(alpha: 0.6);
+        color ?? context.palette.textPrimary.withValues(alpha: 0.65);
 
     if (useIconButton) {
       return IconButton(

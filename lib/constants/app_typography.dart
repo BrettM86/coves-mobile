@@ -83,30 +83,28 @@ class AppTypography {
     });
   }
 
-  /// The app's [TextTheme]: Material's 2021 type scale, in [fontFamily], in
-  /// the palette's text color.
+  /// Builds the Material 2021 [TextTheme] for [brightness] in [fontFamily]
+  /// with [ink] applied across all 15 roles.
   ///
-  /// Built over a **dark** base, and both that choice and the explicit color
-  /// application are load-bearing, for two different reasons:
-  ///
-  /// * `.apply(bodyColor:, displayColor:)` sets `color` on all 15 roles.
-  ///   Without it the roles keep the base's own color, and [ThemeData] merges
-  ///   a supplied `textTheme` *over* its typography defaults, so an explicit
-  ///   color in the base wins over anything the theme would otherwise pick.
-  ///   Under Material 3 that color is `colorScheme.onSurface` - for a light
-  ///   base an opaque `0xFF1D1B20`, with no alpha to soften it - which would
-  ///   render every unstyled `Text` near-black on the near-black page.
-  /// * The dark base covers what `.apply` does *not* reach:
-  ///   `decorationColor`, which `Typography.material2021` sets alongside the
-  ///   text color and which `.apply` leaves untouched when passed null. Over
-  ///   a light base, underlines and strikethrough would still come out
-  ///   near-black even with the colors above corrected.
-  static TextTheme get textTheme => ThemeData.dark().textTheme.apply(
-    // Redundant while [fontFamily] is null, and deliberately kept: this
-    // is the wiring that makes the token load-bearing. See [fontFamily].
-    // ignore: avoid_redundant_argument_values
-    fontFamily: fontFamily,
-    bodyColor: AppColors.textPrimary,
-    displayColor: AppColors.textPrimary,
-  );
+  /// Matching [brightness] to the base [ThemeData] matters for roles `.apply`
+  /// does not touch — notably `decorationColor` on underlines and
+  /// strikethroughs.
+  static TextTheme textThemeFor(Brightness brightness, Color ink) {
+    final base = brightness == Brightness.dark
+        ? ThemeData.dark().textTheme
+        : ThemeData.light().textTheme;
+    return base.apply(
+      // Redundant while [fontFamily] is null, and deliberately kept: this
+      // is the wiring that makes the token load-bearing. See [fontFamily].
+      // ignore: avoid_redundant_argument_values
+      fontFamily: fontFamily,
+      bodyColor: ink,
+      displayColor: ink,
+    );
+  }
+
+  /// The app's dark [TextTheme]: Material's 2021 type scale, in [fontFamily],
+  /// in the dark palette's primary ink.
+  static TextTheme get textTheme =>
+      textThemeFor(Brightness.dark, AppColors.textPrimary);
 }

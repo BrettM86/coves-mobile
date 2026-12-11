@@ -1,8 +1,8 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
-import '../../constants/app_colors.dart';
 import '../../models/notification.dart';
+import '../../theme/coves_palette.dart';
 import '../../utils/date_time_utils.dart';
 import '../../utils/image_decode_size.dart';
 import '../../utils/moderation_copy.dart';
@@ -29,20 +29,6 @@ const _quotePadding = EdgeInsets.symmetric(horizontal: 12, vertical: 10);
 const _thumbnailGap = 12.0;
 const _thumbnailSize = 64.0;
 const _thumbnailRadius = 8.0;
-
-const _titleStyle = TextStyle(
-  color: AppColors.textPrimary,
-  fontSize: 14,
-  fontWeight: FontWeight.w500,
-);
-const _namesStyle = TextStyle(color: AppColors.textSecondary, fontSize: 12);
-const _timeStyle = TextStyle(color: AppColors.textSecondary, fontSize: 12);
-const _previewStyle = TextStyle(color: AppColors.textSecondary, fontSize: 14);
-const _placeholderStyle = TextStyle(
-  color: AppColors.textSecondary,
-  fontSize: 14,
-  fontStyle: FontStyle.italic,
-);
 
 class NotificationUpvoteRow extends StatelessWidget {
   const NotificationUpvoteRow({
@@ -121,6 +107,15 @@ class NotificationUpvoteRow extends StatelessWidget {
     final upvoters = notification.recentUpvoters.take(_maxAvatars).toList();
     final quotePreview = isCommentUpvote ? preview : null;
 
+    final palette = context.palette;
+    final titleStyle = TextStyle(
+      color: palette.textPrimary,
+      fontSize: 14,
+      fontWeight: FontWeight.w500,
+    );
+    final namesStyle = TextStyle(color: palette.textSecondary, fontSize: 12);
+    final timeStyle = TextStyle(color: palette.textSecondary, fontSize: 12);
+
     // A row with a banner keeps the banner as its own activatable node inside
     // the row's button, so revealing never opens the row and opening never
     // reveals. Every other part is excluded: the row's label speaks for it.
@@ -131,8 +126,8 @@ class NotificationUpvoteRow extends StatelessWidget {
       label: label,
       onTap: onTap,
       child: Material(
-        color: AppColors.background,
-        shape: notificationRowShape,
+        color: palette.canvas,
+        shape: notificationRowShape(palette),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onTap,
@@ -164,21 +159,19 @@ class NotificationUpvoteRow extends StatelessWidget {
                                   size: const Size.square(_heartSize),
                                   painter: LucideIconPainter(
                                     paths: LucidePaths.heart,
-                                    color: AppColors.voteLiked,
+                                    color: palette.voteLiked,
                                     filled: true,
                                   ),
                                 ),
                                 const SizedBox(width: _heartGap),
-                                Flexible(
-                                  child: Text(title, style: _titleStyle),
-                                ),
+                                Flexible(child: Text(title, style: titleStyle)),
                               ],
                             ),
                             Text(
                               names,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: _namesStyle,
+                              style: namesStyle,
                             ),
                           ],
                         ),
@@ -188,7 +181,7 @@ class NotificationUpvoteRow extends StatelessWidget {
                         NotificationTimeLabel(
                           time: time,
                           unread: !notification.isRead,
-                          style: _timeStyle,
+                          style: timeStyle,
                         ),
                       ],
                     ],
@@ -250,6 +243,7 @@ class _AvatarStack extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     const step = _avatarSize - _avatarOverlap;
     return SizedBox(
       width: _avatarSize + step * (upvoters.length - 1),
@@ -262,9 +256,9 @@ class _AvatarStack extends StatelessWidget {
               left: step * index,
               top: 0,
               child: Container(
-                decoration: const BoxDecoration(
+                decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: AppColors.background,
+                  color: palette.canvas,
                 ),
                 padding: const EdgeInsets.all(_avatarRing),
                 child: UserAvatar(
@@ -289,19 +283,24 @@ class _Quote extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     return Container(
       width: double.infinity,
       padding: _quotePadding,
       decoration: BoxDecoration(
-        color: AppColors.background,
+        color: palette.canvas,
         borderRadius: BorderRadius.circular(_quoteRadius),
-        border: Border.all(color: AppColors.border),
+        border: Border.all(color: palette.border),
       ),
       child: Text(
         text,
         maxLines: 3,
         overflow: TextOverflow.ellipsis,
-        style: placeholder ? _placeholderStyle : _previewStyle,
+        style: TextStyle(
+          color: palette.textSecondary,
+          fontSize: 14,
+          fontStyle: placeholder ? FontStyle.italic : null,
+        ),
       ),
     );
   }

@@ -75,7 +75,7 @@ class CommunityInvitationBanner extends StatelessWidget {
             FilledButton(
               style: FilledButton.styleFrom(
                 backgroundColor: accent,
-                foregroundColor: Colors.black,
+                foregroundColor: Theme.of(context).colorScheme.onPrimary,
                 padding: const EdgeInsets.symmetric(
                   horizontal: 18,
                   vertical: 9,

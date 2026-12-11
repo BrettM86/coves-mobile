@@ -2,10 +2,10 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../constants/app_colors.dart';
 import '../models/moderation_subject_state.dart';
 import '../models/post.dart';
 import '../services/streamable_service.dart';
+import '../theme/coves_palette.dart';
 import '../utils/date_time_utils.dart';
 import '../utils/image_decode_size.dart';
 import '../utils/image_layout.dart';
@@ -319,17 +319,17 @@ class _DetailedPostViewState extends State<DetailedPostView> {
             _buildAvatar(author),
             const SizedBox(width: 8),
 
-            // Handle with @ prefix - always shown in muted grey; a long
+            // Handle with @ prefix - always shown in muted ink; a long
             // handle is cut short rather than pushing the time off the row
             Flexible(
               child: Text(
                 '@${author.handle}',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w500,
-                  color: AppColors.textSecondary,
+                  color: context.palette.textSecondary,
                 ),
               ),
             ),
@@ -343,7 +343,7 @@ class _DetailedPostViewState extends State<DetailedPostView> {
                   '•',
                   style: TextStyle(
                     fontSize: 12,
-                    color: AppColors.textSecondary.withValues(alpha: 0.6),
+                    color: context.palette.textMeta,
                   ),
                 ),
               ),
@@ -355,10 +355,7 @@ class _DetailedPostViewState extends State<DetailedPostView> {
                 widget.post.post.createdAt,
                 currentTime: widget.currentTime,
               ),
-              style: const TextStyle(
-                fontSize: 13,
-                color: AppColors.textSecondary,
-              ),
+              style: TextStyle(fontSize: 13, color: context.palette.textMeta),
             ),
           ],
         ),
@@ -382,10 +379,10 @@ class _DetailedPostViewState extends State<DetailedPostView> {
       padding: const EdgeInsets.symmetric(horizontal: 16),
       child: Text(
         widget.post.post.title!,
-        style: const TextStyle(
+        style: TextStyle(
           fontSize: 15,
           fontWeight: FontWeight.w600,
-          color: AppColors.textPrimary,
+          color: context.palette.textPrimary,
           height: 1.35,
         ),
       ),
@@ -543,7 +540,7 @@ class _DetailedPostViewState extends State<DetailedPostView> {
       child: Container(
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: AppColors.border.withValues(alpha: 0.5)),
+          border: Border.all(color: context.palette.border),
         ),
         child: Column(
           children: [
@@ -607,9 +604,9 @@ class _DetailedPostViewState extends State<DetailedPostView> {
                   : null,
               child: Container(
                 padding: const EdgeInsets.all(10),
-                decoration: const BoxDecoration(
-                  color: AppColors.backgroundSecondary,
-                  borderRadius: BorderRadius.only(
+                decoration: BoxDecoration(
+                  color: context.palette.surface,
+                  borderRadius: const BorderRadius.only(
                     bottomLeft: Radius.circular(7),
                     bottomRight: Radius.circular(7),
                   ),
@@ -623,7 +620,7 @@ class _DetailedPostViewState extends State<DetailedPostView> {
                         hostAndPath(embed.uri),
                         style: TextStyle(
                           fontSize: 13,
-                          color: AppColors.textPrimary.withValues(alpha: 0.7),
+                          color: context.palette.textSecondary,
                         ),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -639,15 +636,15 @@ class _DetailedPostViewState extends State<DetailedPostView> {
                           vertical: 2,
                         ),
                         decoration: BoxDecoration(
-                          color: AppColors.background.withValues(alpha: 0.5),
+                          color: context.palette.recessed,
                           borderRadius: BorderRadius.circular(10),
                         ),
                         child: Text(
                           '${_currentImageIndex + 1}/${images.length}',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 11,
                             fontWeight: FontWeight.w500,
-                            color: AppColors.textSecondary,
+                            color: context.palette.textSecondary,
                           ),
                         ),
                       ),
@@ -658,7 +655,7 @@ class _DetailedPostViewState extends State<DetailedPostView> {
                       Icon(
                         Icons.open_in_new,
                         size: 14,
-                        color: AppColors.textPrimary.withValues(alpha: 0.7),
+                        color: context.palette.textMeta,
                       ),
                     ],
                   ],
@@ -692,7 +689,7 @@ class _DetailedPostViewState extends State<DetailedPostView> {
         child: Container(
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(8),
-            border: Border.all(color: AppColors.border.withValues(alpha: 0.5)),
+            border: Border.all(color: context.palette.border),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -711,17 +708,15 @@ class _DetailedPostViewState extends State<DetailedPostView> {
                   fit: BoxFit.cover,
                   fadeInDuration: Duration.zero,
                   fadeOutDuration: Duration.zero,
-                  placeholder: (context, url) => Container(
-                    height: 220,
-                    color: AppColors.backgroundSecondary,
-                  ),
+                  placeholder: (context, url) =>
+                      Container(height: 220, color: context.palette.surface),
                   errorWidget: (context, url, error) => Container(
                     height: 220,
-                    color: AppColors.backgroundSecondary,
-                    child: const Center(
+                    color: context.palette.surface,
+                    child: Center(
                       child: Icon(
                         Icons.image_outlined,
-                        color: AppColors.textMuted,
+                        color: context.palette.textMeta,
                         size: 40,
                       ),
                     ),
@@ -732,9 +727,9 @@ class _DetailedPostViewState extends State<DetailedPostView> {
               // Link bar (bottom of card)
               Container(
                 padding: const EdgeInsets.all(10),
-                decoration: const BoxDecoration(
-                  color: AppColors.backgroundSecondary,
-                  borderRadius: BorderRadius.only(
+                decoration: BoxDecoration(
+                  color: context.palette.surface,
+                  borderRadius: const BorderRadius.only(
                     bottomLeft: Radius.circular(7),
                     bottomRight: Radius.circular(7),
                   ),
@@ -748,7 +743,7 @@ class _DetailedPostViewState extends State<DetailedPostView> {
                         hostAndPath(embed.uri),
                         style: TextStyle(
                           fontSize: 13,
-                          color: AppColors.textPrimary.withValues(alpha: 0.7),
+                          color: context.palette.textSecondary,
                         ),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -759,7 +754,7 @@ class _DetailedPostViewState extends State<DetailedPostView> {
                       Icon(
                         Icons.open_in_new,
                         size: 14,
-                        color: AppColors.textPrimary.withValues(alpha: 0.7),
+                        color: context.palette.textMeta,
                       ),
                     ],
                   ],
@@ -784,7 +779,7 @@ class _DetailedPostViewState extends State<DetailedPostView> {
         style: TextStyle(
           fontSize: 13.5,
           fontWeight: FontWeight.w400,
-          color: AppColors.textPrimary.withValues(alpha: 0.95),
+          color: context.palette.textPrimary.withValues(alpha: 0.95),
           height: 1.5,
         ),
       ),
@@ -795,17 +790,7 @@ class _DetailedPostViewState extends State<DetailedPostView> {
   Widget _buildExternalLink() {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: Container(
-        decoration: BoxDecoration(
-          color: AppColors.backgroundSecondary.withValues(alpha: 0.5),
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: AppColors.border.withValues(alpha: 0.5)),
-        ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(8),
-          child: ExternalLinkBar(embed: widget.post.post.embed!.external!),
-        ),
-      ),
+      child: ExternalLinkBar(embed: widget.post.post.embed!.external!),
     );
   }
 
@@ -822,12 +807,12 @@ class _DetailedPostViewState extends State<DetailedPostView> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           // Header
-          const Text(
+          Text(
             'Sources',
             style: TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.w600,
-              color: AppColors.textSecondary,
+              color: context.palette.textSecondary,
               letterSpacing: 0.5,
             ),
           ),
@@ -849,9 +834,13 @@ class _DetailedPostViewState extends State<DetailedPostView> {
   Widget _buildImagePlaceholder() {
     return Container(
       height: 280,
-      color: AppColors.backgroundSecondary,
-      child: const Center(
-        child: Icon(Icons.image_outlined, color: AppColors.textMuted, size: 40),
+      color: context.palette.surface,
+      child: Center(
+        child: Icon(
+          Icons.image_outlined,
+          color: context.palette.textMeta,
+          size: 40,
+        ),
       ),
     );
   }

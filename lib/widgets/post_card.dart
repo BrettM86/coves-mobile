@@ -3,10 +3,10 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../constants/app_colors.dart';
 import '../models/moderation_subject_state.dart';
 import '../models/post.dart';
 import '../services/streamable_service.dart';
+import '../theme/coves_palette.dart';
 import '../utils/community_handle_utils.dart';
 import '../utils/date_time_utils.dart';
 import '../utils/image_decode_size.dart';
@@ -35,9 +35,9 @@ import 'tappable_community.dart';
 import 'user_avatar.dart';
 
 /// The feed's bordered frame around an external embed's thumbnail.
-const BoxDecoration _embedFrame = BoxDecoration(
-  borderRadius: BorderRadius.all(Radius.circular(8)),
-  border: Border.fromBorderSide(BorderSide(color: AppColors.border)),
+BoxDecoration _embedFrame(CovesPalette palette) => BoxDecoration(
+  borderRadius: const BorderRadius.all(Radius.circular(8)),
+  border: Border.fromBorderSide(BorderSide(color: palette.border)),
 );
 
 /// Post card widget for displaying feed posts
@@ -268,14 +268,14 @@ class _PostCardContent extends StatelessWidget {
         showsBlueskyEmbed ||
         showsText;
 
+    final palette = context.palette;
+
     return Container(
       margin: EdgeInsets.only(bottom: showHeader ? 8 : 0),
       decoration: BoxDecoration(
-        color: AppColors.background,
+        color: palette.canvas,
         border: showBorder
-            ? const Border(
-                bottom: BorderSide(color: AppColors.borderWarm, width: 0.5),
-              )
+            ? Border(bottom: BorderSide(color: palette.hairline, width: 0.75))
             : null,
       ),
       child: Padding(
@@ -315,6 +315,7 @@ class _PostCardContent extends StatelessWidget {
                               children: [
                                 Flexible(
                                   child: _buildCommunityHandle(
+                                    palette,
                                     post.post.community,
                                   ),
                                 ),
@@ -337,8 +338,8 @@ class _PostCardContent extends StatelessWidget {
                                     '@${post.post.author.handle}',
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      color: AppColors.textSecondary,
+                                    style: TextStyle(
+                                      color: palette.textSecondary,
                                       fontSize: 12,
                                     ),
                                   ),
@@ -357,10 +358,7 @@ class _PostCardContent extends StatelessWidget {
                         post.post.createdAt,
                         currentTime: currentTime,
                       ),
-                      style: TextStyle(
-                        color: AppColors.textPrimary.withValues(alpha: 0.5),
-                        fontSize: 14,
-                      ),
+                      style: TextStyle(color: palette.textMeta, fontSize: 13),
                     ),
                   ],
                 ),
@@ -376,7 +374,7 @@ class _PostCardContent extends StatelessWidget {
                 // Author info (shown in detail view, above title)
                 if (showAuthorFooter)
                   ContentOnlySelectionExclusion(
-                    child: _buildAuthorFooter(context),
+                    child: _buildAuthorFooter(context, palette),
                   ),
 
                 // The author's notice that community moderators removed it.
@@ -399,7 +397,7 @@ class _PostCardContent extends StatelessWidget {
                           Text(
                             post.post.title!,
                             style: TextStyle(
-                              color: AppColors.textPrimary,
+                              color: palette.textPrimary,
                               fontSize: titleFontSize,
                               fontWeight: FontWeight.w500,
                               height: 1.25,
@@ -420,7 +418,7 @@ class _PostCardContent extends StatelessWidget {
                   Text(
                     post.post.title!,
                     style: TextStyle(
-                      color: AppColors.textPrimary,
+                      color: palette.textPrimary,
                       fontSize: titleFontSize,
                       fontWeight: FontWeight.w500,
                       height: 1.25,
@@ -488,10 +486,10 @@ class _PostCardContent extends StatelessWidget {
                   if (!disableNavigation)
                     InkWell(
                       onTap: () => _navigateToDetail(context),
-                      child: _buildTextContent(images),
+                      child: _buildTextContent(palette, images),
                     )
                   else
-                    _buildTextContent(images),
+                    _buildTextContent(palette, images),
                 ],
               ],
             ),
@@ -510,10 +508,10 @@ class _PostCardContent extends StatelessWidget {
                 post.post.embed?.external?.sources != null &&
                 post.post.embed!.external!.sources!.isNotEmpty) ...[
               const SizedBox(height: 16),
-              const Text(
+              Text(
                 'Sources',
                 style: TextStyle(
-                  color: AppColors.textSecondary,
+                  color: palette.textSecondary,
                   fontSize: 12,
                   fontWeight: FontWeight.w500,
                 ),
@@ -545,7 +543,7 @@ class _PostCardContent extends StatelessWidget {
   }
 
   /// Builds the text content with appropriate styling
-  Widget _buildTextContent(ImageLayout images) {
+  Widget _buildTextContent(CovesPalette palette, ImageLayout images) {
     if (showFullText) {
       // Detail view: no container, better readability
       return Padding(
@@ -555,7 +553,7 @@ class _PostCardContent extends StatelessWidget {
           facets: post.post.facets,
           images: images,
           style: TextStyle(
-            color: AppColors.textPrimary,
+            color: palette.textPrimary,
             fontSize: textFontSize,
             height: textLineHeight,
           ),
@@ -567,19 +565,16 @@ class _PostCardContent extends StatelessWidget {
         width: double.infinity,
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
-          color: AppColors.backgroundSecondary.withValues(alpha: 0.7),
+          color: palette.surface,
           borderRadius: BorderRadius.circular(10),
-          border: Border.all(
-            color: AppColors.border.withValues(alpha: 0.3),
-            width: 0.5,
-          ),
+          border: Border.all(color: palette.hairline, width: 0.75),
         ),
         child: RichTextRenderer(
           text: post.post.text,
           facets: post.post.facets,
           images: images,
           style: TextStyle(
-            color: AppColors.textPrimary.withValues(alpha: 0.85),
+            color: palette.textPrimary.withValues(alpha: 0.9),
             fontSize: textFontSize,
             height: textLineHeight,
           ),
@@ -685,7 +680,7 @@ class _PostCardContent extends StatelessWidget {
         embed: embed,
         streamableService: context.read<StreamableService>(),
         height: embedHeight,
-        frameDecoration: _embedFrame,
+        frameDecoration: _embedFrame(context.palette),
       );
     }
 
@@ -697,7 +692,7 @@ class _PostCardContent extends StatelessWidget {
   }
 
   /// Builds the community handle with styled parts (name + instance)
-  Widget _buildCommunityHandle(CommunityRef community) {
+  Widget _buildCommunityHandle(CovesPalette palette, CommunityRef community) {
     final displayHandle = CommunityHandleUtils.resolveDisplayHandle(
       name: community.name,
       origin: community.origin,
@@ -708,7 +703,11 @@ class _PostCardContent extends StatelessWidget {
     if (displayHandle == null) {
       return Text(
         community.handle ?? community.name,
-        style: const TextStyle(color: AppColors.communityName, fontSize: 14),
+        style: TextStyle(
+          color: palette.community,
+          fontSize: 14,
+          fontWeight: FontWeight.w600,
+        ),
       );
     }
 
@@ -717,17 +716,15 @@ class _PostCardContent extends StatelessWidget {
         children: [
           TextSpan(
             text: displayHandle.namePart,
-            style: const TextStyle(
-              color: AppColors.communityName,
+            style: TextStyle(
+              color: palette.community,
               fontSize: 14,
+              fontWeight: FontWeight.w600,
             ),
           ),
           TextSpan(
             text: displayHandle.instancePart,
-            style: TextStyle(
-              color: AppColors.textSecondary.withValues(alpha: 0.6),
-              fontSize: 14,
-            ),
+            style: TextStyle(color: palette.textMeta, fontSize: 13),
           ),
         ],
       ),
@@ -735,7 +732,7 @@ class _PostCardContent extends StatelessWidget {
   }
 
   /// Builds author footer with avatar, handle, and timestamp
-  Widget _buildAuthorFooter(BuildContext context) {
+  Widget _buildAuthorFooter(BuildContext context, CovesPalette palette) {
     final author = post.post.author;
 
     return Padding(
@@ -762,8 +759,8 @@ class _PostCardContent extends StatelessWidget {
                   Flexible(
                     child: Text(
                       '@${author.handle}',
-                      style: const TextStyle(
-                        color: AppColors.textPrimary,
+                      style: TextStyle(
+                        color: palette.textPrimary,
                         fontSize: 13,
                       ),
                       maxLines: 1,
@@ -784,10 +781,7 @@ class _PostCardContent extends StatelessWidget {
               post.post.createdAt,
               currentTime: currentTime,
             ),
-            style: TextStyle(
-              color: AppColors.textSecondary.withValues(alpha: 0.7),
-              fontSize: 13,
-            ),
+            style: TextStyle(color: palette.textMeta, fontSize: 13),
           ),
         ],
       ),
@@ -815,8 +809,10 @@ class _LinkThumbnail extends StatelessWidget {
       return const SizedBox.shrink();
     }
 
+    final palette = context.palette;
+
     final thumbnail = Container(
-      decoration: _embedFrame,
+      decoration: _embedFrame(palette),
       clipBehavior: Clip.antiAlias,
       child: CachedNetworkImage(
         imageUrl: thumb,
@@ -841,12 +837,8 @@ class _LinkThumbnail extends StatelessWidget {
           return Container(
             width: double.infinity,
             height: height,
-            color: AppColors.background,
-            child: const Icon(
-              Icons.broken_image,
-              color: AppColors.loadingIndicator,
-              size: 48,
-            ),
+            color: palette.canvas,
+            child: Icon(Icons.broken_image, color: palette.border, size: 48),
           );
         },
       ),

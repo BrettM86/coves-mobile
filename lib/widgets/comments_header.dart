@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../constants/app_colors.dart';
+import '../theme/coves_palette.dart';
 import '../utils/display_utils.dart';
 
 /// Comments section header with sort dropdown
@@ -50,32 +50,31 @@ class CommentsHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
+
     // Show empty state if no comments
     if (commentCount == 0) {
       return Container(
         padding: const EdgeInsets.symmetric(vertical: 32),
         child: Column(
           children: [
-            const Icon(
+            Icon(
               Icons.chat_bubble_outline,
               size: 48,
-              color: AppColors.textSecondary,
+              color: palette.textSecondary,
             ),
             const SizedBox(height: 16),
             Text(
               'No comments yet',
               style: TextStyle(
                 fontSize: 16,
-                color: AppColors.textPrimary.withValues(alpha: 0.7),
+                color: palette.textPrimary.withValues(alpha: 0.75),
               ),
             ),
             const SizedBox(height: 4),
             Text(
               'Be the first to comment',
-              style: TextStyle(
-                fontSize: 14,
-                color: AppColors.textSecondary.withValues(alpha: 0.7),
-              ),
+              style: TextStyle(fontSize: 14, color: palette.textMeta),
             ),
           ],
         ),
@@ -103,9 +102,10 @@ class CommentsHeader extends StatelessWidget {
               // Opens where it did when the control was the padded row.
               offset: const Offset(0, 52),
               tooltip: 'Sort comments',
-              color: AppColors.backgroundSecondary,
+              color: palette.surface,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(12),
+                side: BorderSide(color: palette.hairline),
               ),
               // One button announcing the count and the current sort.
               child: Semantics(
@@ -118,22 +118,22 @@ class CommentsHeader extends StatelessWidget {
                     children: [
                       Icon(
                         _getSortIcon(currentSort),
-                        color: AppColors.textSecondary,
+                        color: palette.textSecondary,
                         size: 16,
                       ),
                       const SizedBox(width: 6),
                       Text(
                         countText,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 15,
-                          color: AppColors.textSecondary,
+                          color: palette.textSecondary,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
                       const SizedBox(width: 6),
-                      const Icon(
+                      Icon(
                         Icons.arrow_drop_down,
-                        color: AppColors.textSecondary,
+                        color: palette.textSecondary,
                         size: 20,
                       ),
                     ],
@@ -148,25 +148,21 @@ class CommentsHeader extends StatelessWidget {
                       children: [
                         Icon(
                           _getSortIcon(_sortOptions[i]),
-                          color: AppColors.textPrimary,
+                          color: palette.textPrimary,
                           size: 18,
                         ),
                         const SizedBox(width: 12),
                         Expanded(
                           child: Text(
                             _sortLabels[i],
-                            style: const TextStyle(
-                              color: AppColors.textPrimary,
+                            style: TextStyle(
+                              color: palette.textPrimary,
                               fontWeight: FontWeight.normal,
                             ),
                           ),
                         ),
                         if (currentSort == _sortOptions[i])
-                          const Icon(
-                            Icons.check,
-                            color: AppColors.primary,
-                            size: 20,
-                          ),
+                          Icon(Icons.check, color: palette.accent, size: 20),
                       ],
                     ),
                   ),

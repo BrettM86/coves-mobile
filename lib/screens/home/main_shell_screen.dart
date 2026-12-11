@@ -3,13 +3,13 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../../constants/app_colors.dart';
 import '../../constants/app_typography.dart';
 import '../../models/bluesky_profile_import.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/bluesky_profile_import_offer_provider.dart';
 import '../../providers/first_sign_in_provider.dart';
 import '../../providers/unread_notification_count_provider.dart';
+import '../../theme/coves_palette.dart';
 import '../../utils/responsive_utils.dart';
 import '../../widgets/bluesky_profile_import_dialog.dart';
 import '../../widgets/icons/app_icons.dart';
@@ -236,6 +236,7 @@ class _MainShellScreenState extends State<MainShellScreen> {
   @override
   Widget build(BuildContext context) {
     final isTablet = ResponsiveUtils.isTablet(context);
+    final palette = context.palette;
     final unreadCount = context.watch<UnreadNotificationCountProvider>().count;
 
     final body = IndexedStack(
@@ -278,47 +279,43 @@ class _MainShellScreenState extends State<MainShellScreen> {
               // Wrap NavigationRail in a colored container that extends to
               // status bar, preventing content from bleeding behind it
               Container(
-                color: AppColors.background,
+                color: palette.canvas,
                 child: SafeArea(
                   right: false,
                   bottom: false,
                   child: NavigationRail(
                     selectedIndex: _selectedIndex,
                     onDestinationSelected: _onItemTapped,
-                    backgroundColor: AppColors.background,
-                    indicatorColor: AppColors.primary.withValues(alpha: 0.2),
+                    backgroundColor: palette.canvas,
+                    indicatorColor: palette.accent.withValues(alpha: 0.18),
                     labelType: NavigationRailLabelType.all,
                     destinations: [
                       NavigationRailDestination(
-                        icon: AppIcon.homeSimple(
-                          color: AppColors.textSecondary,
-                        ),
-                        selectedIcon: AppIcon.homeSimple(
-                          color: AppColors.primary,
-                        ),
+                        icon: AppIcon.homeSimple(color: palette.textMeta),
+                        selectedIcon: AppIcon.homeSimple(color: palette.accent),
                         label: const Text('Home'),
                       ),
                       NavigationRailDestination(
-                        icon: AppIcon.communities(
-                          color: AppColors.textSecondary,
-                        ),
+                        icon: AppIcon.communities(color: palette.textMeta),
                         selectedIcon: AppIcon.communities(
-                          color: AppColors.primary,
+                          color: palette.accent,
                         ),
                         label: const Text('Communities'),
                       ),
                       NavigationRailDestination(
-                        icon: AppIcon.create(color: AppColors.textSecondary),
-                        selectedIcon: AppIcon.create(color: AppColors.primary),
+                        icon: AppIcon.create(color: palette.textMeta),
+                        selectedIcon: AppIcon.create(color: palette.accent),
                         label: const Text('Create'),
                       ),
                       NavigationRailDestination(
                         icon: _notificationIcon(
-                          color: AppColors.textSecondary,
+                          palette: palette,
+                          color: palette.textMeta,
                           unreadCount: unreadCount,
                         ),
                         selectedIcon: _notificationIcon(
-                          color: AppColors.primary,
+                          palette: palette,
+                          color: palette.accent,
                           unreadCount: unreadCount,
                         ),
                         label: Semantics(
@@ -328,11 +325,9 @@ class _MainShellScreenState extends State<MainShellScreen> {
                         ),
                       ),
                       NavigationRailDestination(
-                        icon: AppIcon.personSimple(
-                          color: AppColors.textSecondary,
-                        ),
+                        icon: AppIcon.personSimple(color: palette.textMeta),
                         selectedIcon: AppIcon.personSimple(
-                          color: AppColors.primary,
+                          color: palette.accent,
                         ),
                         label: const Text('Me'),
                       ),
@@ -340,11 +335,7 @@ class _MainShellScreenState extends State<MainShellScreen> {
                   ),
                 ),
               ),
-              const VerticalDivider(
-                width: 1,
-                thickness: 1,
-                color: AppColors.navDivider,
-              ),
+              VerticalDivider(width: 1, thickness: 1, color: palette.hairline),
               Expanded(child: bodyWithBanner),
             ],
           ),
@@ -357,10 +348,10 @@ class _MainShellScreenState extends State<MainShellScreen> {
       Scaffold(
         body: bodyWithBanner,
         bottomNavigationBar: Container(
-          decoration: const BoxDecoration(
-            color: AppColors.background,
+          decoration: BoxDecoration(
+            color: palette.canvas,
             border: Border(
-              top: BorderSide(color: AppColors.background, width: 0.5),
+              top: BorderSide(color: palette.hairline, width: 0.5),
             ),
           ),
           child: SafeArea(
@@ -369,11 +360,17 @@ class _MainShellScreenState extends State<MainShellScreen> {
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceAround,
                 children: [
-                  _buildNavItem(0, 'home', 'Home'),
-                  _buildNavItem(1, 'communities', 'Communities'),
-                  _buildNavItem(2, 'plus', 'Create'),
-                  _buildNavItem(3, 'bell', 'Notifications', unreadCount),
-                  _buildNavItem(4, 'person', 'Me'),
+                  _buildNavItem(palette, 0, 'home', 'Home'),
+                  _buildNavItem(palette, 1, 'communities', 'Communities'),
+                  _buildNavItem(palette, 2, 'plus', 'Create'),
+                  _buildNavItem(
+                    palette,
+                    3,
+                    'bell',
+                    'Notifications',
+                    unreadCount,
+                  ),
+                  _buildNavItem(palette, 4, 'person', 'Me'),
                 ],
               ),
             ),
@@ -406,13 +403,14 @@ class _MainShellScreenState extends State<MainShellScreen> {
   }
 
   Widget _buildNavItem(
+    CovesPalette palette,
     int index,
     String iconName,
     String label, [
     int unreadCount = 0,
   ]) {
     final isSelected = _selectedIndex == index;
-    final color = isSelected ? AppColors.primary : AppColors.textSecondary;
+    final color = isSelected ? palette.accent : palette.textMeta;
 
     // Use filled variant when selected, outline when not
     Widget icon;
@@ -427,7 +425,11 @@ class _MainShellScreenState extends State<MainShellScreen> {
         icon = AppIcon.create(color: color);
         break;
       case 'bell':
-        icon = _notificationIcon(color: color, unreadCount: unreadCount);
+        icon = _notificationIcon(
+          palette: palette,
+          color: color,
+          unreadCount: unreadCount,
+        );
         break;
       case 'person':
         icon = AppIcon.personSimple(color: color);
@@ -457,7 +459,11 @@ class _MainShellScreenState extends State<MainShellScreen> {
       ? 'Notifications, ${count > 99 ? '99+' : count} unread'
       : 'Notifications';
 
-  Widget _notificationIcon({required Color color, required int unreadCount}) {
+  Widget _notificationIcon({
+    required CovesPalette palette,
+    required Color color,
+    required int unreadCount,
+  }) {
     final badgeText = unreadCount > 99 ? '99+' : '$unreadCount';
     return SizedBox(
       width: 24,
@@ -480,13 +486,13 @@ class _MainShellScreenState extends State<MainShellScreen> {
                   alignment: Alignment.center,
                   padding: const EdgeInsets.symmetric(horizontal: 4),
                   decoration: BoxDecoration(
-                    color: AppColors.primary,
+                    color: palette.accent,
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: Text(
                     badgeText,
                     style: AppTypography.textTheme.labelSmall?.copyWith(
-                      color: AppColors.background,
+                      color: palette.canvas,
                       fontSize: 11,
                       height: 1,
                       fontWeight: FontWeight.w700,

@@ -402,15 +402,19 @@ class CovesApp extends StatelessWidget {
       listen: false,
     );
 
+    final themeMode =
+        context.watch<DisplayPreferencesProvider?>()?.themeMode ??
+        ThemeMode.system;
+
     return MaterialApp.router(
       title: 'Coves',
-      theme: AppTheme.dark,
-      // The app is dark-only by design. `darkTheme` being null would already
-      // make the `theme` slot win in every case, so setting both plus an
-      // explicit `themeMode` is behavior-preserving - it just stops a later
-      // light theme from landing the app in a half-migrated state.
+      theme: AppTheme.light,
       darkTheme: AppTheme.dark,
-      themeMode: ThemeMode.dark,
+      themeMode: themeMode,
+      builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
+        value: AppTheme.systemUiOverlayStyleFor(Theme.of(context).brightness),
+        child: child ?? const SizedBox.shrink(),
+      ),
       routerConfig: platformLinkRouterConfig(
         createRouter(
           authProvider,

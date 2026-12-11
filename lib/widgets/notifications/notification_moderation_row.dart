@@ -2,10 +2,10 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
 import '../../config/environment_config.dart';
-import '../../constants/app_colors.dart';
 import '../../models/label_attribution.dart';
 import '../../models/moderation_subject_state.dart';
 import '../../models/notification.dart';
+import '../../theme/coves_palette.dart';
 import '../../utils/date_time_utils.dart';
 import '../../utils/image_decode_size.dart';
 import '../../utils/moderation_copy.dart';
@@ -28,21 +28,7 @@ const _quotePadding = EdgeInsets.symmetric(horizontal: 12, vertical: 10);
 const _thumbnailGap = 12.0;
 const _thumbnailSize = 64.0;
 const _thumbnailRadius = 8.0;
-
-const _titleStyle = TextStyle(
-  color: AppColors.textPrimary,
-  fontSize: 14,
-  fontWeight: FontWeight.w500,
-);
-const _detailStyle = TextStyle(color: AppColors.textSecondary, fontSize: 12);
 const _reasonLineGap = 4.0;
-const _timeStyle = TextStyle(color: AppColors.textSecondary, fontSize: 12);
-const _previewStyle = TextStyle(color: AppColors.textSecondary, fontSize: 14);
-const _placeholderStyle = TextStyle(
-  color: AppColors.textSecondary,
-  fontSize: 14,
-  fontStyle: FontStyle.italic,
-);
 
 /// A moderation outcome on the viewer's account or content: an NSFW label
 /// or appeal, a community ban or unban, or a removal or restore of the
@@ -108,6 +94,16 @@ class NotificationModerationRow extends StatelessWidget {
       if (thumbnail != null) notification.subject?.thumbnailAlt,
     ].whereType<String>().join(', ');
 
+    final palette = context.palette;
+    final titleStyle = TextStyle(
+      color: palette.textPrimary,
+      fontSize: 14,
+      fontWeight: FontWeight.w500,
+    );
+    final detailStyle = TextStyle(color: palette.textSecondary, fontSize: 12);
+    final timeStyle = TextStyle(color: palette.textSecondary, fontSize: 12);
+    final previewStyle = TextStyle(color: palette.textSecondary, fontSize: 14);
+
     final appealSubject = _appealSubject();
 
     // A row with a banner keeps the banner as its own activatable node inside
@@ -149,7 +145,7 @@ class NotificationModerationRow extends StatelessWidget {
                                   size: const Size.square(_iconSize),
                                   painter: LucideIconPainter(
                                     paths: LucidePaths.gavel,
-                                    color: AppColors.textSecondary,
+                                    color: palette.textSecondary,
                                   ),
                                 ),
                               ),
@@ -157,7 +153,7 @@ class NotificationModerationRow extends StatelessWidget {
                               Flexible(
                                 child: Text(
                                   content.shownTitle,
-                                  style: _titleStyle,
+                                  style: titleStyle,
                                 ),
                               ),
                             ],
@@ -170,19 +166,19 @@ class NotificationModerationRow extends StatelessWidget {
                               child: Row(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  const Padding(
-                                    padding: EdgeInsets.only(top: 2),
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 2),
                                     child: LucideGlyph(
                                       LucidePaths.messageSquare,
                                       size: _iconSize,
-                                      color: AppColors.textSecondary,
+                                      color: palette.textSecondary,
                                     ),
                                   ),
                                   const SizedBox(width: _iconGap),
                                   Flexible(
                                     child: Text(
                                       reasonLine,
-                                      style: _previewStyle,
+                                      style: previewStyle,
                                       maxLines: 3,
                                       overflow: TextOverflow.ellipsis,
                                     ),
@@ -191,7 +187,7 @@ class NotificationModerationRow extends StatelessWidget {
                               ),
                             ),
                           if (content.detail case final detail?)
-                            Text(detail, style: _detailStyle),
+                            Text(detail, style: detailStyle),
                         ],
                       ),
                     ),
@@ -200,7 +196,7 @@ class NotificationModerationRow extends StatelessWidget {
                       NotificationTimeLabel(
                         time: time,
                         unread: !notification.isRead,
-                        style: _timeStyle,
+                        style: timeStyle,
                       ),
                     ],
                   ],
@@ -242,8 +238,8 @@ class NotificationModerationRow extends StatelessWidget {
     );
 
     return Material(
-      color: AppColors.background,
-      shape: notificationRowShape,
+      color: palette.canvas,
+      shape: notificationRowShape(palette),
       clipBehavior: Clip.antiAlias,
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -270,9 +266,9 @@ class NotificationModerationRow extends StatelessWidget {
                         )
                       : showLabelAppealSheet(context, subject: appealSubject),
                   style: modToolsActionButtonStyle(
-                    foreground: AppColors.textPrimary,
-                    background: AppColors.insetSurface,
-                    borderColor: AppColors.border,
+                    foreground: palette.textPrimary,
+                    background: palette.recessed,
+                    borderColor: palette.border,
                   ),
                   child: const Text('Appeal'),
                 ),
@@ -457,20 +453,25 @@ class _Quote extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     return Container(
       key: const Key('moderation-preview-box'),
       width: double.infinity,
       padding: _quotePadding,
       decoration: BoxDecoration(
-        color: AppColors.background,
+        color: palette.canvas,
         borderRadius: BorderRadius.circular(_quoteRadius),
-        border: Border.all(color: AppColors.border),
+        border: Border.all(color: palette.border),
       ),
       child: Text(
         text,
         maxLines: 3,
         overflow: TextOverflow.ellipsis,
-        style: placeholder ? _placeholderStyle : _previewStyle,
+        style: TextStyle(
+          color: palette.textSecondary,
+          fontSize: 14,
+          fontStyle: placeholder ? FontStyle.italic : null,
+        ),
       ),
     );
   }

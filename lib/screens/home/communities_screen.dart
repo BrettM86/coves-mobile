@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
-import '../../constants/app_colors.dart';
 import '../../providers/viewer_authority_provider.dart';
+import '../../theme/coves_palette.dart';
 import '../../widgets/icons/app_icons.dart';
 import 'communities_discovery_screen.dart';
 
@@ -19,17 +19,18 @@ class CommunitiesScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final authority = context.watch<ViewerAuthorityProvider>();
+    final palette = context.palette;
 
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: palette.canvas,
       appBar: AppBar(
-        backgroundColor: AppColors.background,
+        backgroundColor: palette.canvas,
         surfaceTintColor: Colors.transparent,
-        foregroundColor: Colors.white,
+        foregroundColor: palette.textPrimary,
         automaticallyImplyLeading: false,
         title: Row(
           children: [
-            AppIcon.communities(size: 22, color: AppColors.coral),
+            AppIcon.communities(size: 22, color: palette.accent),
             const SizedBox(width: 10),
             const Text(
               'Communities',

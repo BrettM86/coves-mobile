@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:coves_flutter/constants/app_colors.dart';
+import 'package:coves_flutter/constants/app_theme.dart';
 import 'package:coves_flutter/models/comment.dart';
 import 'package:coves_flutter/models/post.dart';
 import 'package:coves_flutter/providers/auth_provider.dart';
@@ -137,6 +138,7 @@ void main() {
         ChangeNotifierProvider<BlockProvider>.value(value: blockProvider),
       ],
       child: MaterialApp(
+        theme: AppTheme.dark,
         home: Scaffold(
           body: SingleChildScrollView(
             child: CommentThread(

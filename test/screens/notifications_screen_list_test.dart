@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:coves_flutter/constants/app_colors.dart';
 import 'package:coves_flutter/constants/app_theme.dart';
 import 'package:coves_flutter/main.dart';
 import 'package:coves_flutter/models/community.dart';
@@ -711,7 +712,7 @@ void main() {
         tester,
         within: find.byType(NotificationsScreen),
         paths: LucidePaths.bell,
-        color: const Color(0xFFFF8040),
+        color: AppColors.coral,
         size: 64,
       );
       expect(find.byIcon(Icons.notifications_outlined), findsNothing);

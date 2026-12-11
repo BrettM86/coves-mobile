@@ -99,13 +99,13 @@ void main() {
     // AppColors.primary, brightness: Brightness.dark)` yields a desaturated
     // tonal derivative for `primary`, and a warm near-black for the derived
     // scaffold background - neither matches the token it was seeded from.
-    expect(theme!.colorScheme.primary, AppColors.coral);
-    expect(theme.scaffoldBackgroundColor, AppColors.background);
+    expect(theme!.colorScheme.brightness, Brightness.light);
+    expect(theme.colorScheme.primary, AppColors.coastalPoppyLight);
+    expect(theme.scaffoldBackgroundColor, AppColors.entryPaper);
 
-    // The app is dark-only by design. `theme` alone would already win with
-    // `darkTheme` null, so these two lines are what stop a future light
-    // theme from silently taking over on a device set to light mode.
+    expect(app.darkTheme?.colorScheme.brightness, Brightness.dark);
     expect(app.darkTheme?.colorScheme.primary, AppColors.coral);
-    expect(app.themeMode, ThemeMode.dark);
+    expect(app.darkTheme?.scaffoldBackgroundColor, AppColors.background);
+    expect(app.themeMode, ThemeMode.system);
   });
 }

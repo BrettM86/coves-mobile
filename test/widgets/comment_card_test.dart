@@ -5,6 +5,7 @@ import 'package:coves_flutter/models/post.dart';
 import 'package:coves_flutter/providers/auth_provider.dart';
 import 'package:coves_flutter/providers/block_provider.dart';
 import 'package:coves_flutter/providers/vote_provider.dart';
+import 'package:coves_flutter/theme/coves_palette.dart';
 import 'package:coves_flutter/widgets/comment_card.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -140,7 +141,9 @@ void main() {
         tester.renderObject(find.byType(CommentCard)),
         paints..line(
           p1: const Offset(6, 0),
-          color: const Color(0xFFFF6B6B).withValues(alpha: 0.5),
+          color: CovesPalette.dark.threadingColors.first.withValues(
+            alpha: 0.75,
+          ),
         ),
       );
     });

@@ -6,13 +6,13 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 
-import '../../constants/app_colors.dart';
 import '../../models/community.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/community_subscription_provider.dart';
 import '../../services/api_exceptions.dart';
 import '../../services/coves_api_service.dart';
 import '../../services/viewer_state_hydrator.dart';
+import '../../theme/coves_palette.dart';
 import '../../utils/community_search_utils.dart';
 import '../../utils/error_messages.dart';
 import '../../utils/responsive_utils.dart';
@@ -389,28 +389,27 @@ class _CommunitiesDiscoveryScreenState
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     final isAllLoading = _isLoadingPopular && _isLoadingNew;
 
     Widget body;
     if (isAllLoading && !_hasLoaded) {
       body = RefreshIndicator(
         onRefresh: _refresh,
-        color: AppColors.primary,
+        color: palette.accent,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
           children: [
             _buildSearchBar(),
             const SizedBox(height: 120),
-            const Center(
-              child: CircularProgressIndicator(color: AppColors.primary),
-            ),
+            Center(child: CircularProgressIndicator(color: palette.accent)),
           ],
         ),
       );
     } else if (_hasAnyError && !_hasLoaded) {
       body = RefreshIndicator(
         onRefresh: _refresh,
-        color: AppColors.primary,
+        color: palette.accent,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
           children: [_buildSearchBar(), _buildErrorState()],
@@ -419,7 +418,7 @@ class _CommunitiesDiscoveryScreenState
     } else {
       body = RefreshIndicator(
         onRefresh: _refresh,
-        color: AppColors.primary,
+        color: palette.accent,
         child: _buildContent(),
       );
     }
@@ -439,6 +438,8 @@ class _CommunitiesDiscoveryScreenState
   }
 
   Widget _buildErrorState() {
+    final palette = context.palette;
+
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(24),
@@ -449,20 +450,20 @@ class _CommunitiesDiscoveryScreenState
               width: 64,
               height: 64,
               decoration: BoxDecoration(
-                color: AppColors.error.withValues(alpha: 0.1),
+                color: palette.error.withValues(alpha: 0.1),
                 borderRadius: BorderRadius.circular(12),
               ),
-              child: const Icon(
+              child: Icon(
                 Icons.wifi_off_rounded,
                 size: 32,
-                color: AppColors.error,
+                color: palette.error,
               ),
             ),
             const SizedBox(height: 20),
-            const Text(
+            Text(
               'Something went wrong',
               style: TextStyle(
-                color: AppColors.textPrimary,
+                color: palette.textPrimary,
                 fontSize: 18,
                 fontWeight: FontWeight.w600,
               ),
@@ -470,10 +471,7 @@ class _CommunitiesDiscoveryScreenState
             const SizedBox(height: 8),
             Text(
               _firstError ?? 'An unexpected error occurred.',
-              style: const TextStyle(
-                color: AppColors.textSecondary,
-                fontSize: 14,
-              ),
+              style: TextStyle(color: palette.textSecondary, fontSize: 14),
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 24),
@@ -481,7 +479,7 @@ class _CommunitiesDiscoveryScreenState
               label: 'Try again',
               button: true,
               child: Material(
-                color: AppColors.primary,
+                color: palette.accent,
                 borderRadius: BorderRadius.circular(100),
                 child: InkWell(
                   onTap: _refresh,
@@ -491,10 +489,10 @@ class _CommunitiesDiscoveryScreenState
                       horizontal: 24,
                       vertical: 10,
                     ),
-                    child: const Text(
+                    child: Text(
                       'Try Again',
                       style: TextStyle(
-                        color: AppColors.textPrimary,
+                        color: palette.onPrimary,
                         fontSize: 14,
                         fontWeight: FontWeight.w600,
                       ),
@@ -525,19 +523,21 @@ class _CommunitiesDiscoveryScreenState
   // --- Search Bar ---
 
   Widget _buildSearchBar() {
+    final palette = context.palette;
+
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
       child: TextField(
         controller: _searchController,
-        style: const TextStyle(color: AppColors.textPrimary, fontSize: 15),
+        style: TextStyle(color: palette.textPrimary, fontSize: 15),
         decoration: InputDecoration(
           hintText: 'Explore communities...',
           hintStyle: TextStyle(
-            color: AppColors.textMuted.withValues(alpha: 0.8),
+            color: palette.textMuted.withValues(alpha: 0.8),
             fontSize: 15,
           ),
           filled: true,
-          fillColor: AppColors.backgroundTertiary,
+          fillColor: palette.recessed,
           border: OutlineInputBorder(
             borderRadius: BorderRadius.circular(16),
             borderSide: BorderSide.none,
@@ -545,17 +545,17 @@ class _CommunitiesDiscoveryScreenState
           enabledBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(16),
             borderSide: BorderSide(
-              color: AppColors.border.withValues(alpha: 0.5),
+              color: palette.border.withValues(alpha: 0.5),
               width: 0.5,
             ),
           ),
           focusedBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(16),
-            borderSide: const BorderSide(color: AppColors.teal, width: 1.5),
+            borderSide: BorderSide(color: palette.link, width: 1.5),
           ),
           prefixIcon: Icon(
             Icons.search_rounded,
-            color: AppColors.textMuted.withValues(alpha: 0.8),
+            color: palette.textMuted.withValues(alpha: 0.8),
             size: 22,
           ),
           suffixIcon: _searchQuery.isNotEmpty
@@ -563,7 +563,7 @@ class _CommunitiesDiscoveryScreenState
                   tooltip: 'Clear search',
                   icon: Icon(
                     Icons.clear_rounded,
-                    color: AppColors.textMuted.withValues(alpha: 0.8),
+                    color: palette.textMuted.withValues(alpha: 0.8),
                     size: 20,
                   ),
                   onPressed: _searchController.clear,
@@ -590,12 +590,12 @@ class _CommunitiesDiscoveryScreenState
   }
 
   Widget _buildSearchResults() {
+    final palette = context.palette;
+
     if (_isSearching) {
-      return const Padding(
-        padding: EdgeInsets.all(48),
-        child: Center(
-          child: CircularProgressIndicator(color: AppColors.primary),
-        ),
+      return Padding(
+        padding: const EdgeInsets.all(48),
+        child: Center(child: CircularProgressIndicator(color: palette.accent)),
       );
     }
 
@@ -609,13 +609,13 @@ class _CommunitiesDiscoveryScreenState
                 width: 56,
                 height: 56,
                 decoration: BoxDecoration(
-                  color: AppColors.textMuted.withValues(alpha: 0.1),
+                  color: palette.textMuted.withValues(alpha: 0.1),
                   borderRadius: BorderRadius.circular(12),
                 ),
-                child: const Icon(
+                child: Icon(
                   Icons.search_off_rounded,
                   size: 28,
-                  color: AppColors.textMuted,
+                  color: palette.textMuted,
                 ),
               ),
               const SizedBox(height: 16),
@@ -625,10 +625,7 @@ class _CommunitiesDiscoveryScreenState
                 _isUsingPartialData
                     ? "Couldn't search all communities"
                     : 'No communities match "$_searchQuery"',
-                style: const TextStyle(
-                  color: AppColors.textSecondary,
-                  fontSize: 15,
-                ),
+                style: TextStyle(color: palette.textSecondary, fontSize: 15),
                 textAlign: TextAlign.center,
               ),
               if (_isUsingPartialData) ...[
@@ -653,8 +650,8 @@ class _CommunitiesDiscoveryScreenState
             children: [
               Text(
                 _resultCountLabel,
-                style: const TextStyle(
-                  color: AppColors.textSecondary,
+                style: TextStyle(
+                  color: palette.textSecondary,
                   fontSize: 13,
                   fontWeight: FontWeight.w500,
                 ),
@@ -671,7 +668,7 @@ class _CommunitiesDiscoveryScreenState
                         child: Text(
                           '· tap to retry',
                           style: TextStyle(
-                            color: AppColors.teal.withValues(alpha: 0.8),
+                            color: palette.link.withValues(alpha: 0.8),
                             fontSize: 12,
                           ),
                         ),
@@ -705,16 +702,17 @@ class _CommunitiesDiscoveryScreenState
   /// The end-of-page entry to the moderation log, sized like the "Join your
   /// first community" card.
   Widget _buildModerationLogCard() {
+    final palette = context.palette;
     final shape = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(12),
-      side: const BorderSide(color: AppColors.insetBorder),
+      side: BorderSide(color: palette.border),
     );
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 32, 16, 0),
       child: Semantics(
         button: true,
         child: Material(
-          color: AppColors.insetSurface,
+          color: palette.recessed,
           shape: shape,
           clipBehavior: Clip.antiAlias,
           child: InkWell(
@@ -730,17 +728,17 @@ class _CommunitiesDiscoveryScreenState
                       height: 40,
                       alignment: Alignment.center,
                       decoration: BoxDecoration(
-                        color: AppColors.teal.withValues(alpha: 0.12),
+                        color: palette.link.withValues(alpha: 0.12),
                         borderRadius: BorderRadius.circular(12),
                       ),
-                      child: const LucideGlyph(
+                      child: LucideGlyph(
                         LucidePaths.gavel,
                         size: 20,
-                        color: AppColors.teal,
+                        color: palette.link,
                       ),
                     ),
                   ),
-                  const Expanded(
+                  Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       spacing: 2,
@@ -750,24 +748,24 @@ class _CommunitiesDiscoveryScreenState
                           style: TextStyle(
                             fontSize: 14,
                             fontWeight: FontWeight.w600,
-                            color: AppColors.textPrimary,
+                            color: palette.textPrimary,
                           ),
                         ),
                         Text(
                           'See what moderators removed or restored, and why',
                           style: TextStyle(
                             fontSize: 12,
-                            color: AppColors.textMeta,
+                            color: palette.textMeta,
                           ),
                         ),
                       ],
                     ),
                   ),
-                  const ExcludeSemantics(
+                  ExcludeSemantics(
                     child: LucideGlyph(
                       LucidePaths.chevronRight,
                       size: 20,
-                      color: AppColors.textMeta,
+                      color: palette.textMeta,
                     ),
                   ),
                 ],
@@ -780,6 +778,7 @@ class _CommunitiesDiscoveryScreenState
   }
 
   List<Widget> _buildSections() {
+    final palette = context.palette;
     final authProvider = context.watch<AuthProvider>();
     final isAuthenticated = authProvider.isAuthenticated;
 
@@ -802,7 +801,7 @@ class _CommunitiesDiscoveryScreenState
             width: 40,
             height: 2,
             decoration: BoxDecoration(
-              color: AppColors.border,
+              color: palette.border,
               borderRadius: BorderRadius.circular(1),
             ),
           ),
@@ -814,13 +813,15 @@ class _CommunitiesDiscoveryScreenState
   // --- Your Communities (Chip Row) ---
 
   Widget _buildSubscribedSection() {
+    final palette = context.palette;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _buildSectionHeader(
           title: 'Your Communities',
           icon: Icons.bookmark_rounded,
-          iconColor: AppColors.coral,
+          iconColor: palette.accent,
           onSeeAll: _subscribedCommunities.isNotEmpty
               ? () => _onSeeAll(
                   title: 'Your Communities',
@@ -858,15 +859,17 @@ class _CommunitiesDiscoveryScreenState
   }
 
   Widget _buildEmptySubscribed() {
+    final palette = context.palette;
+
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 16),
       child: Container(
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
-          color: AppColors.backgroundSecondary,
+          color: palette.surface,
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
-            color: AppColors.border.withValues(alpha: 0.5),
+            color: palette.border.withValues(alpha: 0.5),
             width: 0.5,
           ),
         ),
@@ -876,33 +879,33 @@ class _CommunitiesDiscoveryScreenState
               width: 40,
               height: 40,
               decoration: BoxDecoration(
-                color: AppColors.teal.withValues(alpha: 0.1),
+                color: palette.link.withValues(alpha: 0.1),
                 borderRadius: BorderRadius.circular(12),
               ),
-              child: const Icon(
+              child: Icon(
                 Icons.group_add_rounded,
                 size: 20,
-                color: AppColors.teal,
+                color: palette.link,
               ),
             ),
             const SizedBox(width: 12),
-            const Expanded(
+            Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
                     'Join your first community',
                     style: TextStyle(
-                      color: AppColors.textPrimary,
+                      color: palette.textPrimary,
                       fontSize: 14,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
-                  SizedBox(height: 2),
+                  const SizedBox(height: 2),
                   Text(
                     'Browse below and tap Join to get started',
                     style: TextStyle(
-                      color: AppColors.textSecondary,
+                      color: palette.textSecondary,
                       fontSize: 12,
                     ),
                   ),
@@ -918,13 +921,15 @@ class _CommunitiesDiscoveryScreenState
   // --- Popular Communities (Hero Cards) ---
 
   Widget _buildPopularSection() {
+    final palette = context.palette;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _buildSectionHeader(
           title: 'Popular',
           icon: Icons.local_fire_department_rounded,
-          iconColor: AppColors.teal,
+          iconColor: palette.link,
           onSeeAll: _popularCommunities.isNotEmpty
               ? () => _onSeeAll(title: 'Popular Communities', sort: 'popular')
               : null,
@@ -961,13 +966,15 @@ class _CommunitiesDiscoveryScreenState
   // --- New Communities (List Tiles) ---
 
   Widget _buildNewSection() {
+    final palette = context.palette;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _buildSectionHeader(
           title: 'Recently Created',
           icon: Icons.auto_awesome_rounded,
-          iconColor: AppColors.coralLight,
+          iconColor: palette.accent,
           onSeeAll: _newCommunities.isNotEmpty
               ? () => _onSeeAll(title: 'New Communities', sort: 'new')
               : null,
@@ -997,6 +1004,8 @@ class _CommunitiesDiscoveryScreenState
     required Color iconColor,
     VoidCallback? onSeeAll,
   }) {
+    final palette = context.palette;
+
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 20, 8, 10),
       child: Row(
@@ -1005,8 +1014,8 @@ class _CommunitiesDiscoveryScreenState
           const SizedBox(width: 8),
           Text(
             title,
-            style: const TextStyle(
-              color: AppColors.textPrimary,
+            style: TextStyle(
+              color: palette.textPrimary,
               fontSize: 17,
               fontWeight: FontWeight.w700,
               letterSpacing: -0.2,
@@ -1021,7 +1030,7 @@ class _CommunitiesDiscoveryScreenState
               // button separately from the section title row.
               container: true,
               child: Material(
-                color: AppColors.teal.withValues(alpha: 0.1),
+                color: palette.link.withValues(alpha: 0.1),
                 borderRadius: BorderRadius.circular(100),
                 child: InkWell(
                   onTap: onSeeAll,
@@ -1037,7 +1046,7 @@ class _CommunitiesDiscoveryScreenState
                         Text(
                           'See all',
                           style: TextStyle(
-                            color: AppColors.teal.withValues(alpha: 0.9),
+                            color: palette.link.withValues(alpha: 0.9),
                             fontSize: 12,
                             fontWeight: FontWeight.w600,
                           ),
@@ -1046,7 +1055,7 @@ class _CommunitiesDiscoveryScreenState
                         Icon(
                           Icons.chevron_right_rounded,
                           size: 16,
-                          color: AppColors.teal.withValues(alpha: 0.9),
+                          color: palette.link.withValues(alpha: 0.9),
                         ),
                       ],
                     ),
@@ -1060,15 +1069,17 @@ class _CommunitiesDiscoveryScreenState
   }
 
   Widget _buildSectionLoading({double verticalPadding = 24}) {
+    final palette = context.palette;
+
     return Padding(
       padding: EdgeInsets.symmetric(vertical: verticalPadding),
-      child: const Center(
+      child: Center(
         child: SizedBox(
           width: 24,
           height: 24,
           child: CircularProgressIndicator(
             strokeWidth: 2,
-            color: AppColors.primary,
+            color: palette.accent,
           ),
         ),
       ),
@@ -1076,33 +1087,28 @@ class _CommunitiesDiscoveryScreenState
   }
 
   Widget _buildSectionError(String message) {
+    final palette = context.palette;
+
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 16),
       child: Container(
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
-          color: AppColors.error.withValues(alpha: 0.1),
+          color: palette.error.withValues(alpha: 0.1),
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
-            color: AppColors.error.withValues(alpha: 0.3),
+            color: palette.error.withValues(alpha: 0.3),
             width: 0.5,
           ),
         ),
         child: Row(
           children: [
-            const Icon(
-              Icons.error_outline_rounded,
-              size: 20,
-              color: AppColors.error,
-            ),
+            Icon(Icons.error_outline_rounded, size: 20, color: palette.error),
             const SizedBox(width: 10),
             Expanded(
               child: Text(
                 message,
-                style: const TextStyle(
-                  color: AppColors.textSecondary,
-                  fontSize: 13,
-                ),
+                style: TextStyle(color: palette.textSecondary, fontSize: 13),
               ),
             ),
             const SizedBox(width: 8),
@@ -1110,7 +1116,7 @@ class _CommunitiesDiscoveryScreenState
               label: 'Retry loading',
               button: true,
               child: Material(
-                color: AppColors.primary,
+                color: palette.accent,
                 borderRadius: BorderRadius.circular(100),
                 child: InkWell(
                   onTap: _refresh,
@@ -1120,10 +1126,10 @@ class _CommunitiesDiscoveryScreenState
                       horizontal: 12,
                       vertical: 6,
                     ),
-                    child: const Text(
+                    child: Text(
                       'Retry',
                       style: TextStyle(
-                        color: AppColors.textPrimary,
+                        color: palette.onPrimary,
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
                       ),
@@ -1139,12 +1145,14 @@ class _CommunitiesDiscoveryScreenState
   }
 
   Widget _buildEmptyGeneric(String message) {
+    final palette = context.palette;
+
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 16),
       child: Center(
         child: Text(
           message,
-          style: const TextStyle(color: AppColors.textMuted, fontSize: 14),
+          style: TextStyle(color: palette.textMuted, fontSize: 14),
         ),
       ),
     );

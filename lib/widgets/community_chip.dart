@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
-import '../constants/app_colors.dart';
 import '../models/community.dart';
+import '../theme/coves_palette.dart';
 import '../utils/display_utils.dart';
 import 'community_avatar.dart';
 
@@ -22,6 +22,7 @@ class CommunityChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     final baseColor = DisplayUtils.getFallbackColor(community.name);
     final name = community.displayName ?? community.name;
 
@@ -67,8 +68,8 @@ class CommunityChip extends StatelessWidget {
                 // Community name
                 Text(
                   name,
-                  style: const TextStyle(
-                    color: AppColors.textPrimary,
+                  style: TextStyle(
+                    color: palette.textPrimary,
                     fontSize: 11,
                     fontWeight: FontWeight.w500,
                     height: 1.2,

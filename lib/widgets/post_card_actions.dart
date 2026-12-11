@@ -3,10 +3,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
-import '../constants/app_colors.dart';
 import '../models/post.dart';
 import '../providers/auth_provider.dart';
 import '../providers/vote_provider.dart';
+import '../theme/coves_palette.dart';
 import '../utils/display_utils.dart';
 import '../utils/error_messages.dart';
 import '../utils/post_detail_route.dart';
@@ -98,7 +98,9 @@ class _PostCardActionsState extends State<PostCardActions> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     final compactActions = MediaQuery.sizeOf(context).width <= 340;
+    final neutralIconColor = palette.textPrimary.withValues(alpha: 0.65);
 
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -112,11 +114,7 @@ class _PostCardActionsState extends State<PostCardActions> {
               post: post,
               sessionStamp: widget.sessionStamp,
               anchorBuilder: (context, controller) => IconButton(
-                icon: Icon(
-                  Icons.more_horiz,
-                  size: 20,
-                  color: AppColors.textPrimary.withValues(alpha: 0.6),
-                ),
+                icon: Icon(Icons.more_horiz, size: 20, color: neutralIconColor),
                 tooltip: 'Post options',
                 onPressed: () {
                   if (controller.isOpen) {
@@ -170,11 +168,7 @@ class _PostCardActionsState extends State<PostCardActions> {
                                 : MainAxisSize.min,
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
-                              ReplyIcon(
-                                color: AppColors.textPrimary.withValues(
-                                  alpha: 0.6,
-                                ),
-                              ),
+                              ReplyIcon(color: neutralIconColor),
                               if (!compactActions) ...[
                                 const SizedBox(width: 5),
                                 // The button label already says the count.
@@ -182,9 +176,7 @@ class _PostCardActionsState extends State<PostCardActions> {
                                   child: Text(
                                     DisplayUtils.formatCount(count),
                                     style: TextStyle(
-                                      color: AppColors.textPrimary.withValues(
-                                        alpha: 0.6,
-                                      ),
+                                      color: neutralIconColor,
                                       fontSize: 13,
                                     ),
                                   ),
@@ -221,9 +213,7 @@ class _PostCardActionsState extends State<PostCardActions> {
               builder: (context, vote, child) {
                 final (isLiked, isDownvoted, isPending, adjustedScore) = vote;
                 final voteProvider = context.read<VoteProvider>();
-                final neutralColor = AppColors.textPrimary.withValues(
-                  alpha: 0.6,
-                );
+                final neutralColor = neutralIconColor;
                 final downvoteLabel = isDownvoted
                     ? 'Remove downvote'
                     : 'Downvote post';
@@ -258,7 +248,7 @@ class _PostCardActionsState extends State<PostCardActions> {
                                 AnimatedHeartIcon(
                                   isLiked: isLiked,
                                   color: neutralColor,
-                                  likedColor: AppColors.voteLiked,
+                                  likedColor: palette.voteLiked,
                                 ),
                                 const SizedBox(width: 5),
                                 ExcludeSemantics(
@@ -269,7 +259,7 @@ class _PostCardActionsState extends State<PostCardActions> {
                                     ),
                                     style: TextStyle(
                                       color: isLiked
-                                          ? AppColors.voteLiked
+                                          ? palette.voteLiked
                                           : neutralColor,
                                       fontSize: 13,
                                       fontWeight: isLiked
@@ -306,7 +296,7 @@ class _PostCardActionsState extends State<PostCardActions> {
                               child: DownvoteIcon(
                                 key: ValueKey('downvote:${post.post.uri}'),
                                 color: isDownvoted
-                                    ? AppColors.teal
+                                    ? palette.downvote
                                     : neutralColor,
                                 isDownvoted: isDownvoted,
                               ),
