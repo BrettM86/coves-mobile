@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../constants/app_colors.dart';
+import '../theme/coves_palette.dart';
 
 const _months = [
   'January',
@@ -36,21 +36,22 @@ class CommunityBanNotice extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     final reason = this.reason;
     final expiresAt = this.expiresAt;
-    const detailStyle = TextStyle(
+    final detailStyle = TextStyle(
       fontSize: 13.5,
       height: 1.35,
-      color: AppColors.textSecondary,
+      color: palette.textSecondary,
     );
     return Container(
       width: double.infinity,
       margin: const EdgeInsets.fromLTRB(16, 8, 16, 8),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: AppColors.error.withValues(alpha: 0.10),
+        color: palette.error.withValues(alpha: 0.10),
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.error.withValues(alpha: 0.35)),
+        border: Border.all(color: palette.error.withValues(alpha: 0.35)),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -61,17 +62,11 @@ class CommunityBanNotice extends StatelessWidget {
               height: 32,
               alignment: Alignment.center,
               decoration: BoxDecoration(
-                color: AppColors.error.withValues(alpha: 0.16),
+                color: palette.error.withValues(alpha: 0.16),
                 borderRadius: BorderRadius.circular(9),
-                border: Border.all(
-                  color: AppColors.error.withValues(alpha: 0.3),
-                ),
+                border: Border.all(color: palette.error.withValues(alpha: 0.3)),
               ),
-              child: const Icon(
-                Icons.block_rounded,
-                size: 17,
-                color: AppColors.error,
-              ),
+              child: Icon(Icons.block_rounded, size: 17, color: palette.error),
             ),
           ),
           const SizedBox(width: 12),
@@ -79,12 +74,12 @@ class CommunityBanNotice extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
+                Text(
                   'You are banned from this community.',
                   style: TextStyle(
                     fontSize: 14.5,
                     fontWeight: FontWeight.w700,
-                    color: AppColors.textPrimary,
+                    color: palette.textPrimary,
                   ),
                 ),
                 if (reason != null && reason.isNotEmpty) ...[
@@ -97,10 +92,7 @@ class CommunityBanNotice extends StatelessWidget {
                       ? 'This ban is permanent.'
                       : 'Your ban ends on '
                             '${formatCommunityBanDate(expiresAt)}.',
-                  style: const TextStyle(
-                    fontSize: 12.5,
-                    color: AppColors.textMeta,
-                  ),
+                  style: TextStyle(fontSize: 12.5, color: palette.textMeta),
                 ),
               ],
             ),

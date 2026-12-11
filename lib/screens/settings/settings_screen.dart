@@ -3,11 +3,11 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import '../../config/environment_config.dart';
-import '../../constants/app_colors.dart';
 import '../../constants/web_client_paths.dart';
 import '../../providers/display_preferences_provider.dart';
 import '../../providers/notification_preferences_provider.dart';
 import '../../services/api_exceptions.dart';
+import '../../theme/coves_palette.dart';
 import '../../utils/error_messages.dart';
 import '../../utils/url_launcher.dart';
 import '../../widgets/icons/lucide_icon_painter.dart';
@@ -20,15 +20,6 @@ const _sectionRadius = 16.0;
 const _rowPadding = 16.0;
 const _rowMinHeight = 60.0;
 
-// On: a white thumb on a solid coral track. Off: a white thumb on a muted
-// gray track, which stays visible on the section's background. Neither has
-// an outline.
-final _switchThumbColor = WidgetStateProperty.all<Color>(AppColors.textPrimary);
-final _switchTrackColor = WidgetStateProperty.resolveWith<Color>(
-  (states) => states.contains(WidgetState.selected)
-      ? AppColors.coral
-      : AppColors.textMuted,
-);
 final _switchTrackOutlineColor = WidgetStateProperty.all<Color>(
   Colors.transparent,
 );
@@ -78,51 +69,118 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Widget _switch(
+    CovesPalette palette,
     NotificationPreferencesProvider preferences,
     String label,
     NotificationPreferenceKey key,
   ) => _switchRow(
+    palette,
     label,
     value: preferences.valueFor(key),
     onChanged: (_) => _toggle(preferences, key),
   );
 
   Widget _switchRow(
+    CovesPalette palette,
     String label, {
     required bool value,
     required ValueChanged<bool> onChanged,
   }) => SwitchListTile(
     title: Text(
       label,
-      style: const TextStyle(color: AppColors.textPrimary, fontSize: 16),
+      style: TextStyle(color: palette.textPrimary, fontSize: 16),
     ),
     value: value,
     onChanged: onChanged,
     contentPadding: const EdgeInsets.symmetric(horizontal: _rowPadding),
     minTileHeight: _rowMinHeight,
-    thumbColor: _switchThumbColor,
-    trackColor: _switchTrackColor,
+    thumbColor: WidgetStateProperty.all<Color>(palette.canvas),
+    trackColor: WidgetStateProperty.resolveWith<Color>(
+      (states) => states.contains(WidgetState.selected)
+          ? palette.accent
+          : palette.border,
+    ),
     trackOutlineColor: _switchTrackOutlineColor,
   );
 
-  Widget _sectionHeader(String title) => Padding(
+  Widget _appearanceRow(
+    CovesPalette palette,
+    DisplayPreferencesProvider display,
+  ) => Padding(
+    padding: const EdgeInsets.all(_rowPadding),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Appearance',
+          style: TextStyle(color: palette.textPrimary, fontSize: 16),
+        ),
+        const SizedBox(height: 12),
+        SizedBox(
+          width: double.infinity,
+          child: SegmentedButton<ThemeMode>(
+            showSelectedIcon: false,
+            segments: const [
+              ButtonSegment<ThemeMode>(
+                value: ThemeMode.system,
+                label: Text('System'),
+              ),
+              ButtonSegment<ThemeMode>(
+                value: ThemeMode.light,
+                label: Text('Light'),
+              ),
+              ButtonSegment<ThemeMode>(
+                value: ThemeMode.dark,
+                label: Text('Dark'),
+              ),
+            ],
+            selected: {display.themeMode},
+            onSelectionChanged: (selected) {
+              if (selected.isNotEmpty) {
+                display.setThemeMode(selected.first);
+              }
+            },
+            style: ButtonStyle(
+              backgroundColor: WidgetStateProperty.resolveWith<Color>(
+                (states) => states.contains(WidgetState.selected)
+                    ? palette.primary
+                    : palette.recessed,
+              ),
+              foregroundColor: WidgetStateProperty.resolveWith<Color>(
+                (states) => states.contains(WidgetState.selected)
+                    ? palette.onPrimary
+                    : palette.textSecondary,
+              ),
+              side: WidgetStateProperty.all<BorderSide>(
+                BorderSide(color: palette.border),
+              ),
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+
+  Widget _sectionHeader(CovesPalette palette, String title) => Padding(
     padding: const EdgeInsets.fromLTRB(
       _sectionInset + _rowPadding,
       24,
       _sectionInset,
       10,
     ),
-    child: Text(
-      title,
-      style: const TextStyle(color: AppColors.textMeta, fontSize: 14),
-    ),
+    child: Text(title, style: TextStyle(color: palette.textMeta, fontSize: 14)),
   );
 
   /// Device-local settings, available signed in or out.
-  List<Widget> _displaySection(DisplayPreferencesProvider display) => [
-    _sectionHeader('Display'),
-    _section([
+  List<Widget> _displaySection(
+    CovesPalette palette,
+    DisplayPreferencesProvider display,
+  ) => [
+    _sectionHeader(palette, 'Display'),
+    _section(palette, [
+      _appearanceRow(palette, display),
       _switchRow(
+        palette,
         'Show software logos',
         value: display.showSoftwareLogos,
         onChanged: display.setShowSoftwareLogos,
@@ -131,17 +189,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
   ];
 
   /// Account actions for a signed-in user.
-  List<Widget> _accountSection() => [
-    _sectionHeader('Account'),
-    _section([
+  List<Widget> _accountSection(CovesPalette palette) => [
+    _sectionHeader(palette, 'Account'),
+    _section(palette, [
       ListTile(
-        title: const Text(
+        title: Text(
           'Delete account',
-          style: TextStyle(color: AppColors.error, fontSize: 16),
+          style: TextStyle(color: palette.error, fontSize: 16),
         ),
-        trailing: const Icon(
+        trailing: Icon(
           Icons.open_in_new_rounded,
-          color: AppColors.textMeta,
+          color: palette.textMeta,
           size: 20,
         ),
         contentPadding: const EdgeInsets.symmetric(horizontal: _rowPadding),
@@ -155,21 +213,24 @@ class _SettingsScreenState extends State<SettingsScreen> {
   ];
 
   /// A rounded group of rows split by hairlines inset from the leading edge.
-  Widget _section(List<Widget> rows) => Padding(
+  Widget _section(CovesPalette palette, List<Widget> rows) => Padding(
     padding: const EdgeInsets.symmetric(horizontal: _sectionInset),
     child: Material(
-      color: AppColors.backgroundSecondary,
-      borderRadius: BorderRadius.circular(_sectionRadius),
+      color: palette.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(_sectionRadius),
+        side: BorderSide(color: palette.hairline),
+      ),
       clipBehavior: Clip.antiAlias,
       child: Column(
         children: [
           for (var index = 0; index < rows.length; index++) ...[
             if (index > 0)
-              const Divider(
+              Divider(
                 height: 0.5,
                 thickness: 0.5,
                 indent: _rowPadding,
-                color: AppColors.border,
+                color: palette.hairline,
               ),
             rows[index],
           ],
@@ -178,22 +239,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
     ),
   );
 
-  Widget _buildSignedOutPrompt() {
+  Widget _buildSignedOutPrompt(CovesPalette palette) {
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(24),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            const LucideGlyph(
-              LucidePaths.bell,
-              size: 64,
-              color: AppColors.primary,
-            ),
+            LucideGlyph(LucidePaths.bell, size: 64, color: palette.accent),
             const SizedBox(height: 16),
-            const Text(
+            Text(
               'Sign in to manage your notification settings',
-              style: TextStyle(fontSize: 16, color: AppColors.textSecondary),
+              style: TextStyle(fontSize: 16, color: palette.textSecondary),
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 32),
@@ -212,12 +269,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
   /// when the screen is too short for both. [footer] rows stay at the
   /// bottom, below the notifications state.
   Widget _withDisplaySection(
+    CovesPalette palette,
     DisplayPreferencesProvider display,
     Widget notificationsBody, {
     List<Widget> footer = const [],
   }) => CustomScrollView(
     slivers: [
-      SliverList.list(children: _displaySection(display)),
+      SliverList.list(children: _displaySection(palette, display)),
       SliverFillRemaining(
         hasScrollBody: false,
         child: footer.isEmpty
@@ -236,11 +294,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     final preferences = context.watch<NotificationPreferencesProvider>();
     final display = context.watch<DisplayPreferencesProvider>();
     final Widget body;
     if (!preferences.isSignedIn) {
-      body = _withDisplaySection(display, _buildSignedOutPrompt());
+      body = _withDisplaySection(
+        palette,
+        display,
+        _buildSignedOutPrompt(palette),
+      );
     } else if (!preferences.isLoaded) {
       final loadError = preferences.loadError;
       final notificationsBody = loadError != null
@@ -253,40 +316,53 @@ class _SettingsScreenState extends State<SettingsScreen> {
             )
           : const FullScreenLoading();
       body = _withDisplaySection(
+        palette,
         display,
         notificationsBody,
-        footer: _accountSection(),
+        footer: _accountSection(palette),
       );
     } else {
       body = ListView(
         padding: const EdgeInsets.only(bottom: 24),
         children: [
-          ..._displaySection(display),
-          _sectionHeader('Notifications'),
-          _section([
+          ..._displaySection(palette, display),
+          _sectionHeader(palette, 'Notifications'),
+          _section(palette, [
             _switch(
+              palette,
               preferences,
               'Replies to your posts',
               NotificationPreferenceKey.postReply,
             ),
             _switch(
+              palette,
               preferences,
               'Replies to your comments',
               NotificationPreferenceKey.commentReply,
             ),
-            _switch(preferences, 'Mentions', NotificationPreferenceKey.mention),
-            _switch(preferences, 'Likes', NotificationPreferenceKey.upvote),
+            _switch(
+              palette,
+              preferences,
+              'Mentions',
+              NotificationPreferenceKey.mention,
+            ),
+            _switch(
+              palette,
+              preferences,
+              'Likes',
+              NotificationPreferenceKey.upvote,
+            ),
           ]),
-          ..._accountSection(),
+          ..._accountSection(palette),
         ],
       );
     }
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: palette.canvas,
       appBar: AppBar(
         title: const Text('Settings'),
-        backgroundColor: AppColors.background,
-        foregroundColor: AppColors.textPrimary,
+        backgroundColor: palette.canvas,
+        foregroundColor: palette.textPrimary,
       ),
       body: body,
     );

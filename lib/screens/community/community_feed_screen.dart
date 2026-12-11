@@ -8,7 +8,6 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 
-import '../../constants/app_colors.dart';
 import '../../models/community.dart';
 import '../../models/post.dart';
 import '../../providers/auth_provider.dart';
@@ -24,6 +23,7 @@ import '../../services/moderation_errors.dart';
 import '../../services/post_change_broadcast.dart';
 import '../../services/seen_reporter.dart';
 import '../../services/viewer_state_hydrator.dart';
+import '../../theme/coves_palette.dart';
 import '../../utils/community_handle_utils.dart';
 import '../../utils/cursor_pagination_controller.dart';
 import '../../utils/display_utils.dart';
@@ -807,10 +807,12 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen> {
   }
 
   Widget _buildScaffold() {
+    final palette = context.palette;
+
     // Loading community info
     if (_isLoadingCommunity && _community == null) {
       return Scaffold(
-        backgroundColor: AppColors.background,
+        backgroundColor: palette.canvas,
         appBar: _buildSimpleAppBar(),
         body: const FullScreenLoading(),
       );
@@ -819,7 +821,7 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen> {
     // Error loading community
     if (_communityError != null && _community == null) {
       return Scaffold(
-        backgroundColor: AppColors.background,
+        backgroundColor: palette.canvas,
         appBar: _buildSimpleAppBar(),
         body: FullScreenError(
           title: _communityIsNotFound
@@ -847,17 +849,20 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen> {
         : null;
 
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: palette.canvas,
       // An opaque strip over the system bottom inset (the Android navigation
       // bar, the iOS home indicator), as the main shell's bottom bar gives
       // the home feed, so posts never scroll behind it.
-      bottomNavigationBar: const ColoredBox(
-        color: AppColors.background,
-        child: SafeArea(top: false, child: SizedBox(width: double.infinity)),
+      bottomNavigationBar: ColoredBox(
+        color: palette.canvas,
+        child: const SafeArea(
+          top: false,
+          child: SizedBox(width: double.infinity),
+        ),
       ),
       body: RefreshIndicator(
-        color: AppColors.primary,
-        backgroundColor: AppColors.backgroundSecondary,
+        color: palette.accent,
+        backgroundColor: palette.surface,
         onRefresh: _onRefresh,
         child: CustomScrollView(
           controller: _scrollController,
@@ -866,7 +871,7 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen> {
             // Collapsing app bar with community header
             SliverAppBar(
               backgroundColor: Colors.transparent,
-              foregroundColor: AppColors.textPrimary,
+              foregroundColor: palette.textPrimary,
               expandedHeight: 220,
               pinned: true,
               stretch: true,
@@ -885,7 +890,7 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen> {
                       origin: community.origin,
                     ),
                     useIconButton: true,
-                    color: AppColors.textPrimary,
+                    color: palette.textPrimary,
                     tooltip: 'Share Community',
                   ),
               ],
@@ -929,7 +934,7 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen> {
                                 sigmaY: 10 * collapseProgress,
                               ),
                               child: Container(
-                                color: AppColors.background.withValues(
+                                color: palette.canvas.withValues(
                                   alpha: 0.7 * collapseProgress,
                                 ),
                               ),
@@ -982,12 +987,11 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen> {
                                                 Flexible(
                                                   child: Text(
                                                     '!${community?.name ?? ''}',
-                                                    style: const TextStyle(
+                                                    style: TextStyle(
                                                       fontSize: 17,
                                                       fontWeight:
                                                           FontWeight.w700,
-                                                      color: AppColors
-                                                          .communityName,
+                                                      color: palette.community,
                                                     ),
                                                     maxLines: 1,
                                                     overflow:
@@ -1007,7 +1011,7 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen> {
                                                 style: TextStyle(
                                                   fontSize: 12,
                                                   fontWeight: FontWeight.w400,
-                                                  color: AppColors.textSecondary
+                                                  color: palette.textSecondary
                                                       .withValues(alpha: 0.8),
                                                 ),
                                               ),
@@ -1055,7 +1059,7 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen> {
             SliverPersistentHeader(
               delegate: _CommunityTabBarDelegate(
                 child: Container(
-                  color: AppColors.background,
+                  color: palette.canvas,
                   child: _CommunityTabBar(
                     selectedIndex: _selectedTabIndex,
                     onTabChanged: _onTabChanged,
@@ -1090,17 +1094,21 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen> {
   /// is 12 so the 48px trailing buttons keep their icons where the old 40px
   /// buttons with 16px padding had them.
   Widget _buildFeedSortHeader() {
+    final palette = context.palette;
+
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 4, 12, 3),
-      decoration: const BoxDecoration(
-        color: AppColors.background,
-        border: Border(bottom: BorderSide(color: AppColors.border)),
+      decoration: BoxDecoration(
+        color: palette.canvas,
+        border: Border(bottom: BorderSide(color: palette.border)),
       ),
       child: _isSearching ? _buildFeedSearchRow() : _buildFeedSortRow(),
     );
   }
 
   Widget _buildFeedSortRow() {
+    final palette = context.palette;
+
     return Row(
       children: [
         // The chips scroll rather than shrink: at 320dp the three of them
@@ -1154,7 +1162,7 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen> {
               width: 48,
               height: 48,
               child: Center(
-                child: AppIcon.search(color: AppColors.textSecondary, size: 20),
+                child: AppIcon.search(color: palette.textSecondary, size: 20),
               ),
             ),
           ),
@@ -1164,6 +1172,8 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen> {
   }
 
   Widget _buildFeedSearchRow() {
+    final palette = context.palette;
+
     return Row(
       children: [
         Expanded(
@@ -1176,19 +1186,16 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen> {
               autofocus: true,
               textInputAction: TextInputAction.search,
               onSubmitted: _onSearchSubmitted,
-              style: const TextStyle(
-                color: AppColors.textPrimary,
-                fontSize: 15,
-              ),
+              style: TextStyle(color: palette.textPrimary, fontSize: 15),
               decoration: InputDecoration(
                 isDense: true,
                 hintText: 'Search posts in this community',
                 hintStyle: TextStyle(
-                  color: AppColors.textMuted.withValues(alpha: 0.8),
+                  color: palette.textMuted.withValues(alpha: 0.8),
                   fontSize: 15,
                 ),
                 filled: true,
-                fillColor: AppColors.backgroundTertiary,
+                fillColor: palette.recessed,
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(16),
                   borderSide: BorderSide.none,
@@ -1196,13 +1203,13 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen> {
                 enabledBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(16),
                   borderSide: BorderSide(
-                    color: AppColors.border.withValues(alpha: 0.5),
+                    color: palette.border.withValues(alpha: 0.5),
                     width: 0.5,
                   ),
                 ),
                 focusedBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(16),
-                  borderSide: const BorderSide(color: AppColors.teal),
+                  borderSide: BorderSide(color: palette.link),
                 ),
                 contentPadding: const EdgeInsets.symmetric(
                   horizontal: 14,
@@ -1220,14 +1227,10 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen> {
             behavior: HitTestBehavior.opaque,
             onTap: _onSearchClosed,
             // 48 wide takes in the 4px gap that used to sit before it.
-            child: const SizedBox(
+            child: SizedBox(
               width: 48,
               height: 48,
-              child: Icon(
-                Icons.close,
-                size: 20,
-                color: AppColors.textSecondary,
-              ),
+              child: Icon(Icons.close, size: 20, color: palette.textSecondary),
             ),
           ),
         ),
@@ -1263,10 +1266,10 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen> {
     }
     if (utf8.encode(query).length > _maxSearchQueryBytes) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Search is too long.'),
+        SnackBar(
+          content: const Text('Search is too long.'),
           behavior: SnackBarBehavior.floating,
-          backgroundColor: AppColors.primary,
+          backgroundColor: context.palette.accent,
         ),
       );
       return;
@@ -1303,9 +1306,11 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen> {
   }
 
   AppBar _buildSimpleAppBar() {
+    final palette = context.palette;
+
     return AppBar(
-      backgroundColor: AppColors.background,
-      foregroundColor: AppColors.textPrimary,
+      backgroundColor: palette.canvas,
+      foregroundColor: palette.textPrimary,
       title: const Text('Community'),
       leading: IconButton(
         icon: const BackIcon(),
@@ -1335,6 +1340,7 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen> {
 
     return Consumer<CommunitySubscriptionProvider>(
       builder: (context, provider, _) {
+        final palette = context.palette;
         final isSubscribed = provider.isSubscribed(_community!.did);
         final isPending = provider.isPending(_community!.did);
 
@@ -1346,12 +1352,12 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen> {
                   width: 32,
                   height: 32,
                   alignment: Alignment.center,
-                  child: const SizedBox(
+                  child: SizedBox(
                     width: 14,
                     height: 14,
                     child: CircularProgressIndicator(
                       strokeWidth: 1.5,
-                      color: AppColors.textPrimary,
+                      color: palette.textPrimary,
                     ),
                   ),
                 )
@@ -1359,7 +1365,8 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen> {
                   key: ValueKey('button_$isSubscribed'),
                   label: isSubscribed ? 'Joined' : 'Join',
                   icon: isSubscribed ? Icons.check : Icons.add_circle_outline,
-                  accented: isSubscribed,
+                  accented: false,
+                  filled: !isSubscribed,
                   onTap: () async {
                     if (!context.read<AuthProvider>().isAuthenticated) {
                       await promptSignIn(
@@ -1384,7 +1391,7 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen> {
                           SnackBar(
                             content: Text(ErrorMessage.subscription(e)),
                             behavior: SnackBarBehavior.floating,
-                            backgroundColor: AppColors.primary,
+                            backgroundColor: context.palette.accent,
                           ),
                         );
                       }
@@ -1397,14 +1404,13 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen> {
   }
 
   Widget _buildPostsList() {
+    final palette = context.palette;
     final posts = _feedController.items;
 
     // Loading state
     if (_feedController.isLoading && posts.isEmpty) {
-      return const SliverFillRemaining(
-        child: Center(
-          child: CircularProgressIndicator(color: AppColors.primary),
-        ),
+      return SliverFillRemaining(
+        child: Center(child: CircularProgressIndicator(color: palette.accent)),
       );
     }
 
@@ -1468,6 +1474,7 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen> {
   }
 
   Widget _buildEmptyPostsState() {
+    final palette = context.palette;
     final communityName =
         _community?.displayName ?? _community?.name ?? 'this community';
     // A search with no matches is not an empty community: saying "No posts
@@ -1487,30 +1494,30 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen> {
               width: 80,
               height: 80,
               decoration: BoxDecoration(
-                color: AppColors.teal.withValues(alpha: 0.1),
+                color: palette.link.withValues(alpha: 0.1),
                 borderRadius: BorderRadius.circular(20),
               ),
-              child: const Icon(
+              child: Icon(
                 Icons.article_outlined,
                 size: 40,
-                color: AppColors.teal,
+                color: palette.link,
               ),
             ),
             const SizedBox(height: 24),
             Text(
               title,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 20,
-                color: AppColors.textPrimary,
+                color: palette.textPrimary,
                 fontWeight: FontWeight.bold,
               ),
             ),
             const SizedBox(height: 8),
             Text(
               subtitle,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 14,
-                color: AppColors.textSecondary,
+                color: palette.textSecondary,
                 height: 1.4,
               ),
               textAlign: TextAlign.center,
@@ -1522,6 +1529,8 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen> {
   }
 
   Widget _buildEndOfFeed() {
+    final palette = context.palette;
+
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 32, horizontal: 16),
       child: Column(
@@ -1530,20 +1539,16 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen> {
             width: 48,
             height: 48,
             decoration: BoxDecoration(
-              color: AppColors.teal.withValues(alpha: 0.1),
+              color: palette.link.withValues(alpha: 0.1),
               shape: BoxShape.circle,
             ),
-            child: const Icon(
-              Icons.check_rounded,
-              color: AppColors.teal,
-              size: 24,
-            ),
+            child: Icon(Icons.check_rounded, color: palette.link, size: 24),
           ),
           const SizedBox(height: 12),
-          const Text(
+          Text(
             "You're all caught up!",
             style: TextStyle(
-              color: AppColors.textSecondary,
+              color: palette.textSecondary,
               fontSize: 14,
               fontWeight: FontWeight.w500,
             ),
@@ -1554,11 +1559,11 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen> {
   }
 
   Widget _buildAboutSection() {
+    final palette = context.palette;
+
     if (_community == null) {
-      return const SliverFillRemaining(
-        child: Center(
-          child: CircularProgressIndicator(color: AppColors.primary),
-        ),
+      return SliverFillRemaining(
+        child: Center(child: CircularProgressIndicator(color: palette.accent)),
       );
     }
 
@@ -1576,16 +1581,16 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen> {
               Container(
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
-                  color: AppColors.backgroundSecondary,
+                  color: palette.surface,
                   borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: AppColors.border),
+                  border: Border.all(color: palette.border),
                 ),
                 child: SeparatedSelectionArea(
                   child: Text(
                     _community!.description!,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 15,
-                      color: AppColors.textPrimary,
+                      color: palette.textPrimary,
                       height: 1.5,
                     ),
                   ),
@@ -1603,9 +1608,9 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen> {
             Container(
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
-                color: AppColors.backgroundSecondary,
+                color: palette.surface,
                 borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: AppColors.border),
+                border: Border.all(color: palette.border),
               ),
               child: Column(
                 children: [
@@ -1633,9 +1638,9 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen> {
             Container(
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
-                color: AppColors.backgroundSecondary,
+                color: palette.surface,
                 borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: AppColors.border),
+                border: Border.all(color: palette.border),
               ),
               child: Column(
                 children: [
@@ -1680,10 +1685,12 @@ class _CommunityTabBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
+
     return Container(
       height: 48,
-      decoration: const BoxDecoration(
-        border: Border(bottom: BorderSide(color: AppColors.border)),
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: palette.border)),
       ),
       child: Row(
         children: [
@@ -1724,6 +1731,8 @@ class _TabItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
+
     return GestureDetector(
       onTap: onTap,
       behavior: HitTestBehavior.opaque,
@@ -1739,8 +1748,8 @@ class _TabItem extends StatelessWidget {
                   icon,
                   size: 16,
                   color: isSelected
-                      ? AppColors.textPrimary
-                      : AppColors.textSecondary,
+                      ? palette.textPrimary
+                      : palette.textSecondary,
                 ),
                 const SizedBox(width: 6),
                 Text(
@@ -1751,8 +1760,8 @@ class _TabItem extends StatelessWidget {
                         ? FontWeight.bold
                         : FontWeight.normal,
                     color: isSelected
-                        ? AppColors.textPrimary
-                        : AppColors.textSecondary,
+                        ? palette.textPrimary
+                        : palette.textSecondary,
                   ),
                 ),
               ],
@@ -1762,7 +1771,7 @@ class _TabItem extends StatelessWidget {
               height: 3,
               width: 50,
               decoration: BoxDecoration(
-                color: isSelected ? AppColors.teal : Colors.transparent,
+                color: isSelected ? palette.link : Colors.transparent,
                 borderRadius: BorderRadius.circular(2),
               ),
             ),
@@ -1779,17 +1788,34 @@ class _CommunityActionPill extends StatelessWidget {
     required this.label,
     required this.icon,
     required this.accented,
+    this.filled = false,
     required this.onTap,
   });
 
   final String label;
   final IconData icon;
   final bool accented;
+  final bool filled;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final color = accented ? AppColors.teal : AppColors.textSecondary;
+    final palette = context.palette;
+    final foregroundColor = filled
+        ? palette.onPrimary
+        : accented
+        ? palette.link
+        : palette.textSecondary;
+    final backgroundColor = filled
+        ? palette.primary
+        : accented
+        ? Colors.transparent
+        : palette.recessed;
+    final borderColor = filled
+        ? palette.primary
+        : accented
+        ? palette.link
+        : palette.border;
     final radius = BorderRadius.circular(14);
     return Semantics(
       button: true,
@@ -1810,22 +1836,21 @@ class _CommunityActionPill extends StatelessWidget {
                     vertical: 4,
                   ),
                   decoration: BoxDecoration(
+                    color: backgroundColor,
                     borderRadius: radius,
-                    border: Border.all(
-                      color: accented ? color : color.withValues(alpha: 0.5),
-                    ),
+                    border: Border.all(color: borderColor),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(icon, size: 12, color: color),
+                      Icon(icon, size: 12, color: foregroundColor),
                       const SizedBox(width: 3),
                       Text(
                         label,
                         style: TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.w600,
-                          color: color,
+                          color: foregroundColor,
                         ),
                       ),
                     ],
@@ -1902,12 +1927,14 @@ class _SectionHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
+
     return Text(
       title,
-      style: const TextStyle(
+      style: TextStyle(
         fontSize: 12,
         fontWeight: FontWeight.w600,
-        color: AppColors.textSecondary,
+        color: palette.textSecondary,
         letterSpacing: 1.2,
       ),
     );
@@ -1930,9 +1957,11 @@ class _AboutStatRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
+
     return Row(
       children: [
-        Icon(icon, size: 18, color: AppColors.teal),
+        Icon(icon, size: 18, color: palette.link),
         const SizedBox(width: 12),
         Expanded(
           child: Column(
@@ -1940,17 +1969,14 @@ class _AboutStatRow extends StatelessWidget {
             children: [
               Text(
                 label,
-                style: const TextStyle(
-                  fontSize: 12,
-                  color: AppColors.textSecondary,
-                ),
+                style: TextStyle(fontSize: 12, color: palette.textSecondary),
               ),
               const SizedBox(height: 2),
               Text(
                 value,
                 style: TextStyle(
                   fontSize: 14,
-                  color: AppColors.textPrimary,
+                  color: palette.textPrimary,
                   fontWeight: FontWeight.w500,
                   fontFamily: isMonospace ? 'monospace' : null,
                 ),
@@ -1980,6 +2006,8 @@ class _FeedSortChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
+
     // One button node with the sort name and its selected state. The 48px
     // tall tap area holds the smaller chip visual centered.
     return Semantics(
@@ -2000,11 +2028,11 @@ class _FeedSortChip extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
               decoration: BoxDecoration(
                 color: isSelected
-                    ? AppColors.teal.withValues(alpha: 0.15)
+                    ? palette.accent.withValues(alpha: 0.14)
                     : Colors.transparent,
                 borderRadius: BorderRadius.circular(16),
                 border: Border.all(
-                  color: isSelected ? AppColors.teal : AppColors.border,
+                  color: isSelected ? palette.accent : palette.hairline,
                 ),
               ),
               child: Row(
@@ -2013,9 +2041,7 @@ class _FeedSortChip extends StatelessWidget {
                   Icon(
                     icon,
                     size: 14,
-                    color: isSelected
-                        ? AppColors.teal
-                        : AppColors.textSecondary,
+                    color: isSelected ? palette.accent : palette.textSecondary,
                   ),
                   const SizedBox(width: 4),
                   Text(
@@ -2026,8 +2052,8 @@ class _FeedSortChip extends StatelessWidget {
                           ? FontWeight.w600
                           : FontWeight.normal,
                       color: isSelected
-                          ? AppColors.teal
-                          : AppColors.textSecondary,
+                          ? palette.accent
+                          : palette.textSecondary,
                     ),
                   ),
                 ],
@@ -2063,14 +2089,14 @@ class _FeedTimeframeChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
+
     // A MenuAnchor rather than a PopupMenuButton: it has no modal barrier,
     // so a touch outside closes it and still scrolls the feed, like the
     // post options menu.
     return MenuAnchor(
       style: MenuStyle(
-        backgroundColor: const WidgetStatePropertyAll(
-          AppColors.backgroundSecondary,
-        ),
+        backgroundColor: WidgetStatePropertyAll(palette.surface),
         shape: WidgetStatePropertyAll(
           RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         ),
@@ -2081,14 +2107,11 @@ class _FeedTimeframeChip extends StatelessWidget {
           MenuItemButton(
             onPressed: () => onSelected(value),
             trailingIcon: timeframe == value
-                ? const Icon(Icons.check, color: AppColors.primary, size: 20)
+                ? Icon(Icons.check, color: palette.accent, size: 20)
                 : null,
             child: Semantics(
               selected: timeframe == value,
-              child: Text(
-                label,
-                style: const TextStyle(color: AppColors.textPrimary),
-              ),
+              child: Text(label, style: TextStyle(color: palette.textPrimary)),
             ),
           ),
       ],
@@ -2116,31 +2139,31 @@ class _FeedTimeframeChip extends StatelessWidget {
                       bottom: 6,
                     ),
                     decoration: BoxDecoration(
-                      color: AppColors.teal.withValues(alpha: 0.15),
+                      color: palette.accent.withValues(alpha: 0.14),
                       borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: AppColors.teal),
+                      border: Border.all(color: palette.accent),
                     ),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const Icon(
+                        Icon(
                           Icons.access_time,
                           size: 14,
-                          color: AppColors.teal,
+                          color: palette.accent,
                         ),
                         const SizedBox(width: 4),
                         Text(
                           _labels[timeframe]!,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 13,
                             fontWeight: FontWeight.w600,
-                            color: AppColors.teal,
+                            color: palette.accent,
                           ),
                         ),
-                        const Icon(
+                        Icon(
                           Icons.arrow_drop_down,
                           size: 16,
-                          color: AppColors.teal,
+                          color: palette.accent,
                         ),
                       ],
                     ),

@@ -1,7 +1,7 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
-import '../constants/app_colors.dart';
+import '../theme/coves_palette.dart';
 import '../utils/date_time_utils.dart';
 import '../utils/display_utils.dart';
 import '../utils/image_decode_size.dart';
@@ -26,26 +26,20 @@ const _statIconSize = 16.0;
 const _thumbsDownSize = 18.0;
 const _statsHeight = 30.0;
 
-const _metaStyle = TextStyle(color: AppColors.textSecondary, fontSize: 12);
-const _handleStyle = TextStyle(
-  color: AppColors.textSecondary,
-  fontSize: 12,
-  fontWeight: FontWeight.w500,
-);
+const _metaStyle = TextStyle(fontSize: 12);
+const _handleStyle = TextStyle(fontSize: 12, fontWeight: FontWeight.w500);
 const _titleStyle = TextStyle(
-  color: AppColors.textPrimary,
   fontSize: 16,
   fontWeight: FontWeight.w500,
   height: 1.375,
 );
 const _placeholderStyle = TextStyle(
-  color: AppColors.textSecondary,
   fontSize: 16,
   fontWeight: FontWeight.w500,
   fontStyle: FontStyle.italic,
   height: 1.375,
 );
-const _statStyle = TextStyle(color: AppColors.textSecondary, fontSize: 14);
+const _statStyle = TextStyle(fontSize: 14);
 
 /// A post in the compact post look: author and time, a two-line title, score
 /// and comment count, and a square media tile. Static: it holds no tap
@@ -90,6 +84,7 @@ class CompactPostCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     final placeholder = this.placeholder;
     final live = placeholder == null;
     final handle = live ? authorHandle : null;
@@ -102,9 +97,9 @@ class CompactPostCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(_cardPadding),
       decoration: BoxDecoration(
-        color: AppColors.background,
+        color: palette.canvas,
         borderRadius: BorderRadius.circular(_cardRadius),
-        border: Border.all(color: AppColors.border),
+        border: Border.all(color: palette.border),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -140,7 +135,11 @@ class CompactPostCard extends StatelessWidget {
                           title,
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
-                          style: live ? _titleStyle : _placeholderStyle,
+                          style: live
+                              ? _titleStyle.copyWith(color: palette.textPrimary)
+                              : _placeholderStyle.copyWith(
+                                  color: palette.textSecondary,
+                                ),
                         ),
                     ],
                   ),
@@ -178,6 +177,7 @@ class _Meta extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     final handle = this.handle;
     final time = this.time;
     return Row(
@@ -195,13 +195,14 @@ class _Meta extends StatelessWidget {
               '@$handle',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: _handleStyle,
+              style: _handleStyle.copyWith(color: palette.textSecondary),
             ),
           ),
           if (aggregator) const BotBadge(size: 12),
           if (time != null) const SizedBox(width: _metaGap),
         ],
-        if (time != null) Text(time, style: _metaStyle),
+        if (time != null)
+          Text(time, style: _metaStyle.copyWith(color: palette.textSecondary)),
       ],
     );
   }
@@ -215,6 +216,7 @@ class _Stats extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     final score = this.score;
     final commentCount = this.commentCount;
     // Wraps rather than overflows when large counts at a big text scale do
@@ -239,10 +241,10 @@ class _Stats extends StatelessWidget {
                 count: DisplayUtils.formatCount(commentCount),
               ),
             if (score != null)
-              const LucideGlyph(
+              LucideGlyph(
                 LucidePaths.thumbsDown,
                 size: _thumbsDownSize,
-                color: AppColors.textSecondary,
+                color: palette.textSecondary,
               ),
           ],
         ),
@@ -259,17 +261,18 @@ class _Stat extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        LucideGlyph(paths, size: _statIconSize, color: AppColors.textSecondary),
+        LucideGlyph(paths, size: _statIconSize, color: palette.textSecondary),
         const SizedBox(width: _statIconGap),
         Flexible(
           child: Text(
             count,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: _statStyle,
+            style: _statStyle.copyWith(color: palette.textSecondary),
           ),
         ),
       ],
@@ -285,13 +288,14 @@ class _MediaTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     final thumbnailUrl = this.thumbnailUrl;
     return Container(
       width: _mediaSize,
       height: _mediaSize,
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
-        color: AppColors.backgroundSecondary,
+        color: palette.surface,
         borderRadius: BorderRadius.circular(_mediaRadius),
       ),
       child: thumbnailUrl == null
@@ -321,19 +325,20 @@ class _TextTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     // A photo stands on its own; only the text tile gets a frame, including
     // when it stands in for an image that failed to load.
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: AppColors.backgroundTertiary,
+        color: palette.recessed,
         borderRadius: BorderRadius.circular(_mediaRadius),
-        border: Border.all(color: AppColors.border),
+        border: Border.all(color: palette.border),
       ),
-      child: const Center(
+      child: Center(
         child: LucideGlyph(
           LucidePaths.fileText,
           size: _mediaGlyphSize,
-          color: AppColors.textSecondary,
+          color: palette.textSecondary,
         ),
       ),
     );

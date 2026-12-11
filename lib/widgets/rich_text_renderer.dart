@@ -9,7 +9,7 @@ import 'package:go_router/go_router.dart';
 
 import '../constants/app_colors.dart';
 import '../models/facet.dart';
-import '../theme/rich_text_palette.dart';
+import '../theme/coves_palette.dart';
 import '../utils/block_lines.dart';
 import '../utils/image_layout.dart';
 import '../utils/url_launcher.dart';
@@ -971,7 +971,7 @@ class _RichTextRendererState extends State<RichTextRenderer> {
             decorations.add(TextDecoration.lineThrough);
           case CodeFacetFeature():
             style = _monospace(style)
-                .copyWith(backgroundColor: AppColors.backgroundTertiary);
+                .copyWith(backgroundColor: context.palette.recessed);
           case LinkFacetFeature(uri: final uri):
             // A link the app won't open is never drawn as a link: a non
             // http(s) or hostless uri renders as plain body text with no
@@ -980,7 +980,7 @@ class _RichTextRendererState extends State<RichTextRenderer> {
               if (widget.linkStyle != null) {
                 style = style.merge(widget.linkStyle);
               } else {
-                style = style.copyWith(color: RichTextPalette.link);
+                style = style.copyWith(color: context.palette.link);
                 decorations.add(TextDecoration.underline);
               }
               onTap ??= () {
@@ -989,7 +989,7 @@ class _RichTextRendererState extends State<RichTextRenderer> {
             }
           case MentionFacetFeature(did: final did):
             style = style.copyWith(
-              color: RichTextPalette.mention,
+              color: context.palette.accent,
               // Only set a weight when none is set yet, so an already-merged
               // bold (w700) isn't clobbered down to w600
               fontWeight: style.fontWeight ?? FontWeight.w600,

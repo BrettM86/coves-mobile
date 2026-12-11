@@ -5,9 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
-import '../constants/app_colors.dart';
 import '../constants/moderation_constants.dart';
-import '../constants/threading_colors.dart';
 import '../models/comment.dart';
 import '../models/community_moderation.dart';
 import '../models/moderation.dart';
@@ -27,6 +25,7 @@ import '../services/community_moderation_flow.dart';
 import '../services/community_record_catch_up.dart';
 import '../services/coves_api_service.dart';
 import '../services/moderation_errors.dart';
+import '../theme/coves_palette.dart';
 import '../utils/copy_link.dart';
 import '../utils/date_time_utils.dart';
 import '../utils/error_messages.dart';
@@ -291,11 +290,8 @@ class _CommentCardState extends State<CommentCard> {
               // Opaque, so ink painted on the Material behind the card stays
               // hidden; a see-through tint showed tap ink as a box.
               color: widget.isHighlighted
-                  ? Color.alphaBlend(
-                      AppColors.primary.withValues(alpha: 0.08),
-                      AppColors.background,
-                    )
-                  : AppColors.background,
+                  ? context.palette.highlightSurface
+                  : context.palette.canvas,
             ),
             child: Stack(
               children: [
@@ -304,7 +300,10 @@ class _CommentCardState extends State<CommentCard> {
                 if (widget.showThreadLine)
                   Positioned.fill(
                     child: CustomPaint(
-                      painter: _CommentDepthPainter(depth: threadingLineCount),
+                      painter: _CommentDepthPainter(
+                        depth: threadingLineCount,
+                        colors: context.palette.threadingColors,
+                      ),
                     ),
                   ),
                 // Bottom border
@@ -313,7 +312,7 @@ class _CommentCardState extends State<CommentCard> {
                   left: borderLeftOffset,
                   right: 0,
                   bottom: 0,
-                  child: Container(height: 1, color: AppColors.border),
+                  child: Container(height: 1, color: context.palette.hairline),
                 ),
                 // Comment content with depth-based left padding
                 // Animate height changes when collapsing/expanding
@@ -356,9 +355,7 @@ class _CommentCardState extends State<CommentCard> {
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
-                                      color: AppColors.textPrimary.withValues(
-                                        alpha: 0.5,
-                                      ),
+                                      color: context.palette.textMeta,
                                       fontSize: 13,
                                       fontStyle: FontStyle.italic,
                                     ),
@@ -394,12 +391,12 @@ class _CommentCardState extends State<CommentCard> {
                                             maxLines: 1,
                                             overflow: TextOverflow.ellipsis,
                                             style: TextStyle(
-                                              color: AppColors.textPrimary
-                                                  .withValues(
-                                                    alpha: isCollapsed
-                                                        ? 0.7
-                                                        : 0.5,
-                                                  ),
+                                              color: isCollapsed
+                                                  ? context.palette.textPrimary
+                                                        .withValues(alpha: 0.8)
+                                                  : context
+                                                        .palette
+                                                        .textSecondary,
                                               fontSize: 13,
                                               fontWeight: FontWeight.w500,
                                             ),
@@ -425,9 +422,7 @@ class _CommentCardState extends State<CommentCard> {
                                     currentTime: currentTime,
                                   ),
                                   style: TextStyle(
-                                    color: AppColors.textPrimary.withValues(
-                                      alpha: 0.5,
-                                    ),
+                                    color: context.palette.textMeta,
                                     fontSize: 12,
                                   ),
                                 ),
@@ -529,16 +524,17 @@ class _CommentCardState extends State<CommentCard> {
 
   /// Builds the compact collapsed badge showing "+X"
   Widget _buildCollapsedBadge() {
+    final palette = context.palette;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
-        color: AppColors.primary.withValues(alpha: 0.15),
+        color: palette.recessed,
         borderRadius: BorderRadius.circular(10),
       ),
       child: Text(
         '+$collapsedCount',
         style: TextStyle(
-          color: AppColors.primary.withValues(alpha: 0.9),
+          color: palette.textSecondary,
           fontSize: 12,
           fontWeight: FontWeight.w600,
         ),
@@ -552,8 +548,8 @@ class _CommentCardState extends State<CommentCard> {
       text: comment.content,
       facets: comment.contentFacets,
       images: images,
-      style: const TextStyle(
-        color: AppColors.textPrimary,
+      style: TextStyle(
+        color: context.palette.textPrimary,
         fontSize: 14,
         height: 1.4,
       ),
@@ -1756,13 +1752,15 @@ class _CommentCardState extends State<CommentCard> {
     required List<Widget> menuChildren,
     required bool inActionRow,
   }) {
+    final palette = context.palette;
     return MenuAnchor(
       style: MenuStyle(
-        backgroundColor: const WidgetStatePropertyAll(
-          AppColors.backgroundSecondary,
-        ),
+        backgroundColor: WidgetStatePropertyAll(palette.surface),
         shape: WidgetStatePropertyAll(
-          RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+            side: BorderSide(color: palette.hairline),
+          ),
         ),
       ),
       menuChildren: menuChildren,
@@ -1772,7 +1770,7 @@ class _CommentCardState extends State<CommentCard> {
           icon: Icon(
             Icons.more_horiz,
             size: 18,
-            color: AppColors.textPrimary.withValues(alpha: 0.6),
+            color: palette.textPrimary.withValues(alpha: 0.65),
           ),
           tooltip: 'Comment options',
           padding: EdgeInsets.zero,
@@ -1937,10 +1935,11 @@ class _CommentCardState extends State<CommentCard> {
         );
       },
       builder: (context, vote, child) {
+        final palette = context.palette;
         final (isLiked, isDownvoted, isPending, adjustedScore) = vote;
         final canVote = widget.votingEnabled && !isPending;
         final voteProvider = context.read<VoteProvider>();
-        final neutralColor = AppColors.textPrimary.withValues(alpha: 0.6);
+        final neutralColor = palette.textPrimary.withValues(alpha: 0.65);
         final downvoteLabel = isDownvoted
             ? 'Remove downvote'
             : 'Downvote comment';
@@ -1981,7 +1980,7 @@ class _CommentCardState extends State<CommentCard> {
                           isLiked: isLiked,
                           size: 16,
                           color: neutralColor,
-                          likedColor: AppColors.voteLiked,
+                          likedColor: palette.voteLiked,
                         ),
                         const SizedBox(width: 5),
                         ExcludeSemantics(
@@ -1989,9 +1988,7 @@ class _CommentCardState extends State<CommentCard> {
                             count: adjustedScore,
                             key: ValueKey('vote-count:${comment.uri}'),
                             style: TextStyle(
-                              color: isLiked
-                                  ? AppColors.voteLiked
-                                  : neutralColor,
+                              color: isLiked ? palette.voteLiked : neutralColor,
                               fontSize: 12,
                             ),
                           ),
@@ -2029,7 +2026,7 @@ class _CommentCardState extends State<CommentCard> {
                       child: DownvoteIcon(
                         key: ValueKey('downvote:${comment.uri}'),
                         size: 16,
-                        color: isDownvoted ? AppColors.teal : neutralColor,
+                        color: isDownvoted ? palette.downvote : neutralColor,
                         isDownvoted: isDownvoted,
                       ),
                     ),
@@ -2058,8 +2055,9 @@ const WidgetStateProperty<Color?> _voteButtonOverlay = WidgetStatePropertyAll(
 
 /// Custom painter for drawing comment depth indicator lines
 class _CommentDepthPainter extends CustomPainter {
-  _CommentDepthPainter({required this.depth});
+  _CommentDepthPainter({required this.depth, required this.colors});
   final int depth;
+  final List<Color> colors;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -2070,9 +2068,7 @@ class _CommentDepthPainter extends CustomPainter {
     // Draw vertical line for each depth level with different colors
     for (var i = 0; i < depth; i++) {
       // Cycle through colors based on depth level
-      paint.color = kThreadingColors[i % kThreadingColors.length].withValues(
-        alpha: 0.5,
-      );
+      paint.color = colors[i % colors.length].withValues(alpha: 0.75);
 
       final xPosition = (i + 1) * 6.0;
       canvas.drawLine(
@@ -2085,6 +2081,6 @@ class _CommentDepthPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_CommentDepthPainter oldDelegate) {
-    return oldDelegate.depth != depth;
+    return oldDelegate.depth != depth || oldDelegate.colors != colors;
   }
 }

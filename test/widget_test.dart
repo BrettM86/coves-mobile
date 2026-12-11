@@ -1,6 +1,7 @@
 import 'package:coves_flutter/main.dart';
 import 'package:coves_flutter/providers/auth_provider.dart';
 import 'package:coves_flutter/providers/community_guidelines_provider.dart';
+import 'package:coves_flutter/providers/display_preferences_provider.dart';
 import 'package:coves_flutter/providers/eula_provider.dart';
 import 'package:coves_flutter/providers/multi_feed_provider.dart';
 import 'package:coves_flutter/providers/sign_in_progress_tracker.dart';
@@ -42,6 +43,7 @@ class FakeGuidelinesProvider extends CommunityGuidelinesProvider {
 void main() {
   testWidgets('CovesApp smoke test', (WidgetTester tester) async {
     final authProvider = FakeAuthProvider();
+    final display = DisplayPreferencesProvider();
 
     await tester.pumpWidget(
       MultiProvider(
@@ -73,6 +75,9 @@ void main() {
               postChangeBroadcast: PostChangeBroadcast(),
               sessionKeyOf: unchangingSessionKey,
             ),
+          ),
+          ChangeNotifierProvider<DisplayPreferencesProvider>.value(
+            value: display,
           ),
         ],
         child: const CovesApp(),

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:ui' as ui;
 
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:coves_flutter/constants/app_colors.dart';
 import 'package:coves_flutter/constants/app_theme.dart';
 import 'package:coves_flutter/models/post.dart';
 import 'package:coves_flutter/services/media_saver.dart';
@@ -720,7 +721,7 @@ void main() {
         await tester.pump();
 
         final restored = SystemChrome.latestStyle!;
-        expect(restored.systemNavigationBarColor, const Color(0xFF0B0F14));
+        expect(restored.systemNavigationBarColor, AppColors.background);
         expect(restored.systemNavigationBarIconBrightness, Brightness.light);
         expect(restored.systemNavigationBarContrastEnforced, true);
         expect(restored.statusBarColor, isNull);
@@ -1084,7 +1085,7 @@ void main() {
         );
         if (zoomed) {
           final style = SystemChrome.latestStyle!;
-          expect(style.systemNavigationBarColor, const Color(0xFF0B0F14));
+          expect(style.systemNavigationBarColor, AppColors.background);
           expect(style.systemNavigationBarIconBrightness, Brightness.light);
           expect(style.systemNavigationBarContrastEnforced, true);
         }
@@ -1131,7 +1132,7 @@ void main() {
         expect(calls.lastOrNull, _edgeToEdge, reason: 'after the push');
         if (zoomed) {
           final style = SystemChrome.latestStyle!;
-          expect(style.systemNavigationBarColor, const Color(0xFF0B0F14));
+          expect(style.systemNavigationBarColor, AppColors.background);
           expect(style.systemNavigationBarIconBrightness, Brightness.light);
           expect(style.systemNavigationBarContrastEnforced, true);
         }

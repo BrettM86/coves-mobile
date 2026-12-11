@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../constants/app_colors.dart';
+import '../theme/coves_palette.dart';
 
 /// A solid color overlay for the status bar area
 ///
@@ -19,10 +19,10 @@ import '../constants/app_colors.dart';
 /// )
 /// ```
 class StatusBarOverlay extends StatelessWidget {
-  const StatusBarOverlay({this.color = AppColors.background, super.key});
+  const StatusBarOverlay({this.color, super.key});
 
-  /// The color to fill the status bar area with
-  final Color color;
+  /// The color to fill the status bar area with (defaults to `palette.canvas`).
+  final Color? color;
 
   @override
   Widget build(BuildContext context) {
@@ -33,7 +33,7 @@ class StatusBarOverlay extends StatelessWidget {
       left: 0,
       right: 0,
       height: statusBarHeight,
-      child: Container(color: color),
+      child: Container(color: color ?? context.palette.canvas),
     );
   }
 }

@@ -201,8 +201,8 @@ void main() {
       matching: find.byWidgetPredicate(
         (widget) =>
             widget is Container &&
-            widget.decoration is BoxDecoration &&
-            (widget.decoration! as BoxDecoration).gradient != null,
+            widget.foregroundDecoration is BoxDecoration &&
+            (widget.foregroundDecoration! as BoxDecoration).border != null,
       ),
     );
     final headerBottom = tester.getRect(header).bottom;

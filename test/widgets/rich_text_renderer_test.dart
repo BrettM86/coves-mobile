@@ -1,7 +1,7 @@
 import 'dart:convert';
 
-import 'package:coves_flutter/constants/app_colors.dart';
 import 'package:coves_flutter/models/facet.dart';
+import 'package:coves_flutter/theme/coves_palette.dart';
 import 'package:coves_flutter/widgets/rich_text_renderer.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -863,7 +863,7 @@ void main() {
       final richText = tester.widget<RichText>(find.byType(RichText));
       final span = _spanWithText(_getContentSpans(richText), 'paypal.com');
 
-      expect(span.style?.color, AppColors.textLink);
+      expect(span.style?.color, CovesPalette.light.link);
       expect(span.style?.decoration, TextDecoration.underline);
       expect(span.recognizer, isA<TapGestureRecognizer>());
 
@@ -928,7 +928,7 @@ void main() {
       final richText = tester.widget<RichText>(find.byType(RichText));
       final mention = _spanWithText(_getContentSpans(richText), '@alice.test');
 
-      expect(mention.style?.color, AppColors.coral);
+      expect(mention.style?.color, CovesPalette.light.accent);
       expect(mention.style?.fontWeight, FontWeight.w600);
       expect(mention.style?.decoration, isNull);
       expect(mention.recognizer, isA<TapGestureRecognizer>());

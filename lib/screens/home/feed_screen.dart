@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../../constants/app_colors.dart';
 import '../../models/post.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/multi_feed_provider.dart';
+import '../../theme/coves_palette.dart';
 import '../../utils/pagination_scroll_listener.dart';
 import '../../widgets/feed_page.dart';
 import '../../widgets/icons/app_icons.dart';
@@ -200,18 +200,20 @@ class FeedScreenState extends State<FeedScreen> {
       (p) => p.currentFeedType,
     );
 
+    final palette = context.palette;
+
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: palette.canvas,
       body: SafeArea(
-        child: Stack(
+        child: Column(
           children: [
-            // Feed content with PageView for swipe navigation
-            _buildBody(isAuthenticated: isAuthenticated),
-            // Transparent header overlay
             _buildHeader(
+              palette: palette,
               feedType: currentFeed,
               isAuthenticated: isAuthenticated,
             ),
+            // Feed content with PageView for swipe navigation
+            Expanded(child: _buildBody(isAuthenticated: isAuthenticated)),
           ],
         ),
       ),
@@ -219,23 +221,17 @@ class FeedScreenState extends State<FeedScreen> {
   }
 
   Widget _buildHeader({
+    required CovesPalette palette,
     required FeedType feedType,
     required bool isAuthenticated,
   }) {
     return Container(
       height: kFeedHeaderHeight,
-      decoration: BoxDecoration(
-        // Gradient fade from solid to transparent
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [
-            AppColors.background,
-            AppColors.background.withValues(alpha: 0.8),
-            AppColors.background.withValues(alpha: 0),
-          ],
-          stops: const [0.0, 0.6, 1.0],
-        ),
+      color: palette.canvas,
+      // A foreground border: as a decoration border it would pad the content
+      // and shrink the 48px tap targets by its width.
+      foregroundDecoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: palette.hairline, width: 0.5)),
       ),
       // The right inset is 4 less than the left so the icon centred in the
       // 48px Communities target stays where it sat in the old 40px target.
@@ -245,6 +241,7 @@ class FeedScreenState extends State<FeedScreen> {
           // Feed type tabs in the center
           Expanded(
             child: _buildFeedTypeTabs(
+              palette: palette,
               feedType: feedType,
               isAuthenticated: isAuthenticated,
             ),
@@ -257,14 +254,14 @@ class FeedScreenState extends State<FeedScreen> {
               child: InkWell(
                 onTap: widget.onSearchTap,
                 borderRadius: BorderRadius.circular(20),
-                splashColor: AppColors.primary.withValues(alpha: 0.2),
+                splashColor: palette.accent.withValues(alpha: 0.2),
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(
                     minWidth: _kMinTapTarget,
                     minHeight: _kMinTapTarget,
                   ),
                   child: Center(
-                    child: AppIcon.search(color: AppColors.textPrimary),
+                    child: AppIcon.search(color: palette.textPrimary),
                   ),
                 ),
               ),
@@ -275,6 +272,7 @@ class FeedScreenState extends State<FeedScreen> {
   }
 
   Widget _buildFeedTypeTabs({
+    required CovesPalette palette,
     required FeedType feedType,
     required bool isAuthenticated,
   }) {
@@ -282,6 +280,7 @@ class FeedScreenState extends State<FeedScreen> {
     if (!isAuthenticated) {
       return Center(
         child: _buildFeedTypeTab(
+          palette: palette,
           label: 'Discover',
           isActive: true,
           // Discover is the only feed when signed out: a selected label,
@@ -310,6 +309,7 @@ class FeedScreenState extends State<FeedScreen> {
   }
 
   Widget _buildFeedTypeTab({
+    required CovesPalette palette,
     required String label,
     required bool isActive,
     required VoidCallback? onTap,
@@ -331,8 +331,8 @@ class FeedScreenState extends State<FeedScreen> {
               label,
               style: TextStyle(
                 color: isActive
-                    ? AppColors.textPrimary
-                    : AppColors.textSecondary.withValues(
+                    ? palette.textPrimary
+                    : palette.textSecondary.withValues(
                         alpha: _kInactiveTabOpacity,
                       ),
                 fontSize: 16,
@@ -522,6 +522,7 @@ class _FeedTabsWithSlidingUnderline extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     // Calculate opacity for each tab (smooth interpolation, no threshold snap)
     // Discover: fully visible at page 0, faded at page 1
     // Subscribed: faded at page 0, fully visible at page 1
@@ -535,14 +536,16 @@ class _FeedTabsWithSlidingUnderline extends StatelessWidget {
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
         _buildTabLabel(
+          palette: palette,
           label: 'Discover',
           opacity: discoverOpacity,
           isSelected: pageValue.round() == 0,
           onTap: onDiscoverTap,
-          underline: _buildSlidingUnderline(),
+          underline: _buildSlidingUnderline(palette),
         ),
         const SizedBox(width: _tabSpacing),
         _buildTabLabel(
+          palette: palette,
           label: 'Subscribed',
           opacity: forYouOpacity,
           isSelected: pageValue.round() == 1,
@@ -553,6 +556,7 @@ class _FeedTabsWithSlidingUnderline extends StatelessWidget {
   }
 
   Widget _buildTabLabel({
+    required CovesPalette palette,
     required String label,
     required double opacity,
     required bool isSelected,
@@ -578,10 +582,8 @@ class _FeedTabsWithSlidingUnderline extends StatelessWidget {
               label,
               style: TextStyle(
                 color: Color.lerp(
-                  AppColors.textSecondary.withValues(
-                    alpha: _kInactiveTabOpacity,
-                  ),
-                  AppColors.textPrimary,
+                  palette.textSecondary.withValues(alpha: _kInactiveTabOpacity),
+                  palette.textPrimary,
                   opacity,
                 ),
                 fontSize: 16,
@@ -596,7 +598,7 @@ class _FeedTabsWithSlidingUnderline extends StatelessWidget {
     );
   }
 
-  Widget _buildSlidingUnderline() {
+  Widget _buildSlidingUnderline(CovesPalette palette) {
     // Calculate the horizontal offset for the underline.
     // At pageValue 0, underline is centered under "Discover"
     // At pageValue 1, underline is centered under "Subscribed"
@@ -616,7 +618,7 @@ class _FeedTabsWithSlidingUnderline extends StatelessWidget {
         width: _kTabUnderlineWidth,
         height: _kTabUnderlineHeight,
         decoration: BoxDecoration(
-          color: AppColors.textPrimary,
+          color: palette.accent,
           borderRadius: BorderRadius.circular(2),
         ),
       ),

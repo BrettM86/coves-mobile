@@ -6,12 +6,12 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import '../../config/environment_config.dart';
-import '../../constants/app_colors.dart';
 import '../../models/community.dart';
 import '../../providers/viewer_authority_provider.dart';
 import '../../services/api_exceptions.dart';
 import '../../services/coves_api_service.dart';
 import '../../services/signup_api_service.dart';
+import '../../theme/coves_palette.dart';
 import '../../utils/community_handle_utils.dart';
 import '../../utils/community_name_validator.dart';
 import '../../utils/error_messages.dart';
@@ -478,12 +478,13 @@ class _CreateCommunityScreenState extends State<CreateCommunityScreen> {
   }
 
   Widget _buildScaffold() {
+    final palette = context.palette;
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: palette.canvas,
       appBar: AppBar(
-        backgroundColor: AppColors.background,
+        backgroundColor: palette.canvas,
         surfaceTintColor: Colors.transparent,
-        foregroundColor: Colors.white,
+        foregroundColor: palette.textPrimary,
         leading: IconButton(
           icon: const BackIcon(),
           tooltip: 'Back',
@@ -503,6 +504,7 @@ class _CreateCommunityScreenState extends State<CreateCommunityScreen> {
   /// The allowance line or limit notice shown above the Create button, or
   /// null when the allowance carries no limit.
   Widget? _buildAllowance() {
+    final palette = context.palette;
     final limit = _allowance?.limit;
     final remaining = _allowance?.remaining;
     if (limit == null || remaining == null) {
@@ -512,7 +514,7 @@ class _CreateCommunityScreenState extends State<CreateCommunityScreen> {
       final noun = remaining == 1 ? 'community' : 'communities';
       return Text(
         'You can create $remaining more $noun this week.',
-        style: const TextStyle(fontSize: 14, color: AppColors.textSecondary),
+        style: TextStyle(fontSize: 14, color: palette.textSecondary),
       );
     }
     final limitNoun = limit == 1 ? 'community' : 'communities';
@@ -530,17 +532,18 @@ class _CreateCommunityScreenState extends State<CreateCommunityScreen> {
   }
 
   Widget? _buildNameSuffixIcon() {
+    final palette = context.palette;
     final normalized = CommunityNameValidator.normalize(_nameController.text);
     if (normalized.isEmpty) {
       return null;
     }
     if (_isNameTaken) {
       // The field's errorText already announces the taken message.
-      return const ExcludeSemantics(
+      return ExcludeSemantics(
         child: Icon(
           Icons.close,
-          key: ValueKey('create-community-name-taken'),
-          color: AppColors.error,
+          key: const ValueKey('create-community-name-taken'),
+          color: palette.error,
           size: 20,
         ),
       );
@@ -551,10 +554,10 @@ class _CreateCommunityScreenState extends State<CreateCommunityScreen> {
       return Semantics(
         liveRegion: true,
         label: 'That name is available.',
-        child: const Icon(
+        child: Icon(
           Icons.check,
-          key: ValueKey('create-community-name-available'),
-          color: AppColors.success,
+          key: const ValueKey('create-community-name-available'),
+          color: palette.success,
           size: 20,
         ),
       );
@@ -563,6 +566,7 @@ class _CreateCommunityScreenState extends State<CreateCommunityScreen> {
   }
 
   Widget _buildForm() {
+    final palette = context.palette;
     final canSubmit =
         _isFormComplete && !_isSubmitting && !_isAtLimit && !_isNameTaken;
     return SingleChildScrollView(
@@ -571,10 +575,10 @@ class _CreateCommunityScreenState extends State<CreateCommunityScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Text(
+          Text(
             "Start a place for people to share and discuss a topic. You'll "
             'be its owner.',
-            style: TextStyle(fontSize: 14, color: AppColors.textSecondary),
+            style: TextStyle(fontSize: 14, color: palette.textSecondary),
           ),
           const SizedBox(height: 24),
           AdminTextField(
@@ -622,13 +626,13 @@ class _CreateCommunityScreenState extends State<CreateCommunityScreen> {
           ElevatedButton(
             onPressed: canSubmit ? _submit : null,
             style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.primary,
+              backgroundColor: palette.accent,
               foregroundColor: Colors.white,
               padding: const EdgeInsets.symmetric(vertical: 16),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(8),
               ),
-              disabledBackgroundColor: AppColors.backgroundSecondary,
+              disabledBackgroundColor: palette.surface,
             ),
             child: _isSubmitting
                 ? const SizedBox(
@@ -658,25 +662,26 @@ class _AddressPreview extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     return Semantics(
       label: 'Community address $address',
       excludeSemantics: true,
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         decoration: BoxDecoration(
-          color: AppColors.insetSurface,
+          color: palette.recessed,
           borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: AppColors.insetBorder),
+          border: Border.all(color: palette.border),
         ),
         child: Row(
           children: [
-            const Icon(Icons.link, color: AppColors.textSecondary, size: 18),
+            Icon(Icons.link, color: palette.textSecondary, size: 18),
             const SizedBox(width: 8),
             Expanded(
               child: Text(
                 address,
-                style: const TextStyle(
-                  color: AppColors.communityName,
+                style: TextStyle(
+                  color: palette.community,
                   fontWeight: FontWeight.w500,
                 ),
                 overflow: TextOverflow.ellipsis,
@@ -697,23 +702,21 @@ class _FormError extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: AppColors.error.withValues(alpha: 0.1),
+        color: palette.error.withValues(alpha: 0.1),
         borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: AppColors.error.withValues(alpha: 0.4)),
+        border: Border.all(color: palette.error.withValues(alpha: 0.4)),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Icon(Icons.error_outline, color: AppColors.error, size: 20),
+          Icon(Icons.error_outline, color: palette.error, size: 20),
           const SizedBox(width: 8),
           Expanded(
-            child: Text(
-              message,
-              style: const TextStyle(color: AppColors.textPrimary),
-            ),
+            child: Text(message, style: TextStyle(color: palette.textPrimary)),
           ),
         ],
       ),
@@ -729,27 +732,21 @@ class _LimitNotice extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: AppColors.insetSurface,
+        color: palette.recessed,
         borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: AppColors.border),
+        border: Border.all(color: palette.border),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Icon(
-            Icons.info_outline,
-            color: AppColors.textSecondary,
-            size: 20,
-          ),
+          Icon(Icons.info_outline, color: palette.textSecondary, size: 20),
           const SizedBox(width: 8),
           Expanded(
-            child: Text(
-              message,
-              style: const TextStyle(color: AppColors.textPrimary),
-            ),
+            child: Text(message, style: TextStyle(color: palette.textPrimary)),
           ),
         ],
       ),
@@ -766,22 +763,19 @@ class _RestrictedNotice extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     return Padding(
       padding: const EdgeInsets.all(24),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          const Icon(
-            Icons.lock_outline,
-            size: 40,
-            color: AppColors.textSecondary,
-          ),
+          Icon(Icons.lock_outline, size: 40, color: palette.textSecondary),
           const SizedBox(height: 16),
-          const Text(
+          Text(
             ErrorMessage.communityCreationRestrictedMessage,
             textAlign: TextAlign.center,
             style: TextStyle(
-              color: AppColors.textPrimary,
+              color: palette.textPrimary,
               fontSize: 16,
               fontWeight: FontWeight.w600,
             ),
@@ -790,8 +784,8 @@ class _RestrictedNotice extends StatelessWidget {
           OutlinedButton(
             onPressed: onBack,
             style: OutlinedButton.styleFrom(
-              foregroundColor: AppColors.textPrimary,
-              side: const BorderSide(color: AppColors.border),
+              foregroundColor: palette.textPrimary,
+              side: BorderSide(color: palette.border),
             ),
             child: const Text('Back to communities'),
           ),

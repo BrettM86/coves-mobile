@@ -2,10 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 
-import '../constants/app_colors.dart';
 import '../providers/auth_provider.dart';
 import '../providers/community_subscription_provider.dart';
 import '../services/api_exceptions.dart';
+import '../theme/coves_palette.dart';
 import '../utils/error_messages.dart';
 import 'sign_in_dialog.dart';
 
@@ -38,16 +38,17 @@ class CommunityJoinButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return Consumer<CommunitySubscriptionProvider>(
       builder: (context, provider, _) {
+        final palette = context.palette;
         final isSubscribed = provider.isSubscribed(communityDid);
         final isPending = provider.isPending(communityDid);
 
         if (isPending) {
-          return const SizedBox(
+          return SizedBox(
             width: 14,
             height: 14,
             child: CircularProgressIndicator(
               strokeWidth: 1.5,
-              color: AppColors.teal,
+              color: palette.link,
             ),
           );
         }
@@ -55,8 +56,8 @@ class CommunityJoinButton extends StatelessWidget {
         return GestureDetector(
           onTap: () => _onTap(context, provider),
           child: style == CommunityJoinButtonStyle.compact
-              ? _buildCompact(isSubscribed)
-              : _buildNormal(isSubscribed),
+              ? _buildCompact(isSubscribed, palette)
+              : _buildNormal(isSubscribed, palette),
         );
       },
     );
@@ -94,18 +95,18 @@ class CommunityJoinButton extends StatelessWidget {
     }
   }
 
-  Widget _buildCompact(bool isSubscribed) {
+  Widget _buildCompact(bool isSubscribed, CovesPalette palette) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(12),
         color: isSubscribed
-            ? AppColors.teal.withValues(alpha: 0.15)
-            : Colors.white.withValues(alpha: 0.1),
+            ? palette.link.withValues(alpha: 0.15)
+            : palette.recessed,
         border: Border.all(
           color: isSubscribed
-              ? AppColors.teal.withValues(alpha: 0.5)
-              : Colors.white.withValues(alpha: 0.2),
+              ? palette.link.withValues(alpha: 0.5)
+              : palette.border,
         ),
       ),
       child: Text(
@@ -113,25 +114,25 @@ class CommunityJoinButton extends StatelessWidget {
         style: TextStyle(
           fontSize: 11,
           fontWeight: FontWeight.w600,
-          color: isSubscribed ? AppColors.teal : AppColors.textPrimary,
+          color: isSubscribed ? palette.link : palette.textPrimary,
         ),
       ),
     );
   }
 
-  Widget _buildNormal(bool isSubscribed) {
+  Widget _buildNormal(bool isSubscribed, CovesPalette palette) {
     return AnimatedContainer(
       duration: const Duration(milliseconds: 200),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(14),
         color: isSubscribed
-            ? AppColors.teal.withValues(alpha: 0.12)
+            ? palette.link.withValues(alpha: 0.12)
             : Colors.transparent,
         border: Border.all(
           color: isSubscribed
-              ? AppColors.teal
-              : AppColors.textSecondary.withValues(alpha: 0.4),
+              ? palette.link
+              : palette.textSecondary.withValues(alpha: 0.4),
         ),
       ),
       child: Row(
@@ -140,7 +141,7 @@ class CommunityJoinButton extends StatelessWidget {
           Icon(
             isSubscribed ? Icons.check : Icons.add,
             size: 13,
-            color: isSubscribed ? AppColors.teal : AppColors.textSecondary,
+            color: isSubscribed ? palette.link : palette.textSecondary,
           ),
           const SizedBox(width: 4),
           Text(
@@ -148,7 +149,7 @@ class CommunityJoinButton extends StatelessWidget {
             style: TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.w600,
-              color: isSubscribed ? AppColors.teal : AppColors.textSecondary,
+              color: isSubscribed ? palette.link : palette.textSecondary,
             ),
           ),
         ],

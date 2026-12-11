@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
-import '../constants/app_colors.dart';
 import '../models/community.dart';
+import '../theme/coves_palette.dart';
 import '../utils/display_utils.dart';
 import 'community_avatar.dart';
 import 'community_join_button.dart';
@@ -25,6 +25,7 @@ class CommunityHeroCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     final name = community.displayName ?? community.name;
     final accentColor = DisplayUtils.getFallbackColor(community.name);
     final subscriberLabel = community.subscriberCount != null
@@ -80,8 +81,8 @@ class CommunityHeroCard extends StatelessWidget {
                                   children: [
                                     Text(
                                       name,
-                                      style: const TextStyle(
-                                        color: AppColors.textPrimary,
+                                      style: TextStyle(
+                                        color: palette.textPrimary,
                                         fontSize: 14,
                                         fontWeight: FontWeight.w700,
                                         height: 1.2,
@@ -95,8 +96,8 @@ class CommunityHeroCard extends StatelessWidget {
                                       const SizedBox(height: 3),
                                       Text(
                                         subscriberLabel,
-                                        style: const TextStyle(
-                                          color: AppColors.textMuted,
+                                        style: TextStyle(
+                                          color: palette.textMuted,
                                           fontSize: 11,
                                         ),
                                       ),
@@ -118,8 +119,8 @@ class CommunityHeroCard extends StatelessWidget {
                             const SizedBox(height: 8),
                             Text(
                               community.description!,
-                              style: const TextStyle(
-                                color: AppColors.textSecondary,
+                              style: TextStyle(
+                                color: palette.textSecondary,
                                 fontSize: 13,
                                 height: 1.3,
                               ),

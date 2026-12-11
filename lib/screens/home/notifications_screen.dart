@@ -4,13 +4,13 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
-import '../../constants/app_colors.dart';
 import '../../models/notification.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/notification_preferences_change_signal.dart';
 import '../../providers/notifications_list_provider.dart';
 import '../../providers/unread_notification_count_provider.dart';
 import '../../providers/viewer_authority_provider.dart';
+import '../../theme/coves_palette.dart';
 import '../../utils/app_route_observer.dart';
 import '../../utils/notification_navigation.dart';
 import '../../utils/pagination_scroll_listener.dart';
@@ -249,16 +249,17 @@ class _NotificationsScreenState extends State<NotificationsScreen>
         }
       });
     }
+    final palette = context.palette;
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: palette.canvas,
       appBar: AppBar(
-        backgroundColor: AppColors.background,
+        backgroundColor: palette.canvas,
         surfaceTintColor: Colors.transparent,
-        foregroundColor: Colors.white,
+        foregroundColor: palette.textPrimary,
         automaticallyImplyLeading: false,
         title: Row(
           children: [
-            AppIcon.bellOutline(size: 22, color: AppColors.coral),
+            AppIcon.bellOutline(size: 22, color: palette.accent),
             const SizedBox(width: 10),
             const Text(
               'Notifications',
@@ -274,7 +275,7 @@ class _NotificationsScreenState extends State<NotificationsScreen>
           if (isAuthenticated)
             IconButton(
               tooltip: 'Settings',
-              icon: AppIcon.settings(color: AppColors.textPrimary),
+              icon: AppIcon.settings(color: palette.textPrimary),
               onPressed: () => context.push('/settings'),
             ),
         ],
@@ -322,11 +323,11 @@ class _NotificationsScreenState extends State<NotificationsScreen>
                   )
                 : controller.hasMore
                 ? const Center(child: CircularProgressIndicator())
-                : const Center(
+                : Center(
                     child: Text(
                       'No notifications yet',
                       style: TextStyle(
-                        color: AppColors.textSecondary,
+                        color: context.palette.textSecondary,
                         fontSize: 16,
                       ),
                     ),
@@ -391,30 +392,27 @@ class _NotificationsScreenState extends State<NotificationsScreen>
   }
 
   Widget _buildSignedOutPrompt() {
+    final palette = context.palette;
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(24),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            const LucideGlyph(
-              LucidePaths.bell,
-              size: 64,
-              color: AppColors.primary,
-            ),
+            LucideGlyph(LucidePaths.bell, size: 64, color: palette.accent),
             const SizedBox(height: 24),
-            const Text(
+            Text(
               'Notifications',
               style: TextStyle(
                 fontSize: 28,
-                color: Colors.white,
+                color: palette.textPrimary,
                 fontWeight: FontWeight.bold,
               ),
             ),
             const SizedBox(height: 16),
-            const Text(
+            Text(
               'Sign in to view your notifications',
-              style: TextStyle(fontSize: 16, color: AppColors.textSecondary),
+              style: TextStyle(fontSize: 16, color: palette.textSecondary),
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 48),

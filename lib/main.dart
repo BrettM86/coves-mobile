@@ -390,40 +390,97 @@ Future<void> _initializeGuarded(
   }
 }
 
-class CovesApp extends StatelessWidget {
+class CovesApp extends StatefulWidget {
   const CovesApp({super.key});
 
   @override
+  State<CovesApp> createState() => _CovesAppState();
+}
+
+class _CovesAppState extends State<CovesApp> {
+  // One router for the app's lifetime: CovesApp rebuilds when display
+  // preferences change, and a new router would drop the navigation stack.
+  late final GoRouter _router = createRouter(
+    context.read<AuthProvider>(),
+    context.read<EulaProvider>(),
+    context.read<CommunityGuidelinesProvider>(),
+    pendingDestination: context.read<PendingLinkDestination>(),
+    signInTracker: context.read<SignInProgressTracker>(),
+  );
+  late final RouterConfig<RouteMatchList> _routerConfig =
+      platformLinkRouterConfig(_router);
+
+  @override
+  void dispose() {
+    _router.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final authProvider = Provider.of<AuthProvider>(context, listen: false);
-    final eulaProvider = Provider.of<EulaProvider>(context, listen: false);
-    final guidelinesProvider = Provider.of<CommunityGuidelinesProvider>(
-      context,
-      listen: false,
+    final themeMode = context.select<DisplayPreferencesProvider, ThemeMode>(
+      (display) => display.themeMode,
     );
 
     return MaterialApp.router(
       title: 'Coves',
-      theme: AppTheme.dark,
-      // The app is dark-only by design. `darkTheme` being null would already
-      // make the `theme` slot win in every case, so setting both plus an
-      // explicit `themeMode` is behavior-preserving - it just stops a later
-      // light theme from landing the app in a half-migrated state.
+      theme: AppTheme.light,
       darkTheme: AppTheme.dark,
-      themeMode: ThemeMode.dark,
-      routerConfig: platformLinkRouterConfig(
-        createRouter(
-          authProvider,
-          eulaProvider,
-          guidelinesProvider,
-          pendingDestination: context.read<PendingLinkDestination>(),
-          signInTracker: context.read<SignInProgressTracker>(),
-        ),
+      themeMode: themeMode,
+      builder: (context, child) => _SystemUiForTheme(
+        brightness: Theme.of(context).brightness,
+        child: child!,
       ),
+      routerConfig: _routerConfig,
       restorationScopeId: 'app',
       debugShowCheckedModeBanner: false,
     );
   }
+}
+
+/// Applies the system bar style for [brightness] when it first builds and
+/// whenever the brightness changes. Set once rather than through an
+/// AnnotatedRegion, which would reassert itself every frame and override
+/// screens that style the bars themselves, such as the zoomed image viewer.
+class _SystemUiForTheme extends StatefulWidget {
+  const _SystemUiForTheme({required this.brightness, required this.child});
+
+  final Brightness brightness;
+  final Widget child;
+
+  @override
+  State<_SystemUiForTheme> createState() => _SystemUiForThemeState();
+}
+
+class _SystemUiForThemeState extends State<_SystemUiForTheme> {
+  @override
+  void initState() {
+    super.initState();
+    _applyAfterFrame();
+  }
+
+  @override
+  void didUpdateWidget(_SystemUiForTheme oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.brightness != widget.brightness) {
+      _applyAfterFrame();
+    }
+  }
+
+  // After the frame: compositing applies the visible AppBar's region, which
+  // would replace a style set during build before it reaches the platform.
+  void _applyAfterFrame() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        SystemChrome.setSystemUIOverlayStyle(
+          AppTheme.systemUiOverlayStyleFor(widget.brightness),
+        );
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
 
 // GoRouter configuration factory

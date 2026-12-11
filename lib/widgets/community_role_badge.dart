@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
-import '../constants/app_colors.dart';
 import '../models/community.dart';
+import '../theme/coves_palette.dart';
 
 /// A small pill naming a community role ("Owner" or "Moderator"). Shows
 /// nothing for a null or unknown role.
@@ -23,19 +23,20 @@ class CommunityRoleBadge extends StatelessWidget {
     if (label == null) {
       return const SizedBox.shrink();
     }
+    final palette = context.palette;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
       decoration: BoxDecoration(
-        color: AppColors.teal.withValues(alpha: 0.15),
+        color: palette.link.withValues(alpha: 0.15),
         borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: AppColors.teal.withValues(alpha: 0.5)),
+        border: Border.all(color: palette.link.withValues(alpha: 0.5)),
       ),
       child: Text(
         label,
-        style: const TextStyle(
+        style: TextStyle(
           fontSize: 12,
           fontWeight: FontWeight.w600,
-          color: AppColors.teal,
+          color: palette.link,
         ),
       ),
     );

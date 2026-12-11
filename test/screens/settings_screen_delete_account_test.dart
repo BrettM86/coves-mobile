@@ -66,8 +66,10 @@ void main() {
         expect(stateShown, findsOneWidget);
 
         final deleteAccount = find.text('Delete account');
+        await tester.scrollUntilVisible(deleteAccount, 200);
         expect(deleteAccount, findsOneWidget);
         await tester.ensureVisible(deleteAccount);
+        await tester.pump(const Duration(milliseconds: 200));
         await tester.tap(deleteAccount);
         await tester.pump();
 

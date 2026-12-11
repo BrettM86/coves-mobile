@@ -4,8 +4,8 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../constants/app_colors.dart';
 import '../models/user_profile.dart';
+import '../theme/coves_palette.dart';
 import '../utils/date_time_utils.dart';
 import '../utils/display_utils.dart';
 import '../utils/image_decode_size.dart';
@@ -134,7 +134,7 @@ class ProfileHeader extends StatelessWidget {
             Positioned(
               top: bannerBottom - avatarSize / 2,
               left: _horizontalPadding,
-              child: _buildAvatarCircle(),
+              child: _buildAvatarCircle(context),
             ),
             // Handle and DID beside the avatar, below the banner
             Positioned(
@@ -159,14 +159,15 @@ class ProfileHeader extends StatelessWidget {
         // Disable fade animation to prevent scroll jitter
         fadeInDuration: Duration.zero,
         fadeOutDuration: Duration.zero,
-        placeholder: (context, url) => _buildDefaultBanner(),
-        errorWidget: (context, url, error) => _buildDefaultBanner(),
+        placeholder: (context, url) => _buildDefaultBanner(context),
+        errorWidget: (context, url, error) => _buildDefaultBanner(context),
       );
     }
-    return _buildDefaultBanner();
+    return _buildDefaultBanner(context);
   }
 
-  Widget _buildDefaultBanner() {
+  Widget _buildDefaultBanner(BuildContext context) {
+    final palette = context.palette;
     // TODO: Replace with Image.asset('assets/images/default_banner.png')
     // when the user provides the default banner asset
     return Container(
@@ -175,21 +176,21 @@ class ProfileHeader extends StatelessWidget {
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: [
-            AppColors.primary.withValues(alpha: 0.6),
-            AppColors.primary.withValues(alpha: 0.3),
+            palette.accent.withValues(alpha: 0.6),
+            palette.accent.withValues(alpha: 0.3),
           ],
         ),
       ),
     );
   }
 
-  Widget _buildAvatarCircle() {
+  Widget _buildAvatarCircle(BuildContext context) {
     return Container(
       width: avatarSize,
       height: avatarSize,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        border: Border.all(color: AppColors.background, width: 3),
+        border: Border.all(color: context.palette.canvas, width: 3),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(alpha: 0.3),
@@ -204,6 +205,7 @@ class ProfileHeader extends StatelessWidget {
   }
 
   Widget _buildIdentityColumn(BuildContext context) {
+    final palette = context.palette;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -225,18 +227,14 @@ class ProfileHeader extends StatelessWidget {
             onTap: () => _copyDid(context),
             child: Row(
               children: [
-                const Icon(
-                  Icons.qr_code_2,
-                  size: 14,
-                  color: AppColors.textSecondary,
-                ),
+                Icon(Icons.qr_code_2, size: 14, color: palette.textSecondary),
                 const SizedBox(width: 4),
                 Expanded(
                   child: Text(
                     profile!.did,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 12,
-                      color: AppColors.textSecondary,
+                      color: palette.textSecondary,
                       fontFamily: 'monospace',
                     ),
                     maxLines: 1,
@@ -349,9 +347,9 @@ class _HandleTextState extends State<_HandleText> {
     // Inherit the ambient style so the measurement below uses the same font
     // the Text will actually render with.
     final style = DefaultTextStyle.of(context).style.merge(
-      const TextStyle(
+      TextStyle(
         fontWeight: FontWeight.bold,
-        color: AppColors.textPrimary,
+        color: context.palette.textPrimary,
       ),
     );
     final scaler = MediaQuery.textScalerOf(context);
@@ -398,6 +396,7 @@ class ProfileDetails extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     final bio = profile?.bio;
 
     return Padding(
@@ -409,9 +408,9 @@ class ProfileDetails extends StatelessWidget {
             SeparatedSelectionArea(
               child: Text(
                 bio,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 14,
-                  color: AppColors.textPrimary,
+                  color: palette.textPrimary,
                   height: 1.4,
                 ),
               ),
@@ -423,18 +422,15 @@ class ProfileDetails extends StatelessWidget {
             const SizedBox(height: 8),
             Row(
               children: [
-                const Icon(
+                Icon(
                   Icons.calendar_today_outlined,
                   size: 14,
-                  color: AppColors.textSecondary,
+                  color: palette.textSecondary,
                 ),
                 const SizedBox(width: 6),
                 Text(
                   DateTimeUtils.formatJoinedDate(profile!.createdAt!),
-                  style: const TextStyle(
-                    fontSize: 13,
-                    color: AppColors.textSecondary,
-                  ),
+                  style: TextStyle(fontSize: 13, color: palette.textSecondary),
                 ),
               ],
             ),
@@ -468,6 +464,7 @@ class _StatItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     final valueText = DisplayUtils.formatCount(value);
 
     return RichText(
@@ -475,18 +472,15 @@ class _StatItem extends StatelessWidget {
         children: [
           TextSpan(
             text: valueText,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 14,
               fontWeight: FontWeight.bold,
-              color: AppColors.textPrimary,
+              color: palette.textPrimary,
             ),
           ),
           TextSpan(
             text: ' $label',
-            style: const TextStyle(
-              fontSize: 14,
-              color: AppColors.textSecondary,
-            ),
+            style: TextStyle(fontSize: 14, color: palette.textSecondary),
           ),
         ],
       ),

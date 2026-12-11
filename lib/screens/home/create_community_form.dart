@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
-import '../../constants/app_colors.dart';
 import '../../models/community.dart';
+import '../../theme/coves_palette.dart';
 import '../../utils/community_name_validator.dart';
 import '../../widgets/admin_text_field.dart';
 
@@ -186,23 +186,24 @@ class _CreateCommunityFormState extends State<CreateCommunityForm> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     return SingleChildScrollView(
       padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
+          Text(
             'Create Community',
             style: TextStyle(
               fontSize: 24,
-              color: Colors.white,
+              color: palette.textPrimary,
               fontWeight: FontWeight.bold,
             ),
           ),
           const SizedBox(height: 8),
-          const Text(
+          Text(
             'Create a new community for Coves users',
-            style: TextStyle(fontSize: 14, color: AppColors.textSecondary),
+            style: TextStyle(fontSize: 14, color: palette.textSecondary),
           ),
           const SizedBox(height: 24),
 
@@ -243,13 +244,13 @@ class _CreateCommunityFormState extends State<CreateCommunityForm> {
             child: ElevatedButton(
               onPressed: _isFormValid && !widget.isSubmitting ? _submit : null,
               style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.primary,
+                backgroundColor: palette.accent,
                 foregroundColor: Colors.white,
                 padding: const EdgeInsets.symmetric(vertical: 16),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(8),
                 ),
-                disabledBackgroundColor: AppColors.backgroundSecondary,
+                disabledBackgroundColor: palette.surface,
               ),
               child: widget.isSubmitting
                   ? const SizedBox(
@@ -273,11 +274,11 @@ class _CreateCommunityFormState extends State<CreateCommunityForm> {
           // Created communities list
           if (widget.createdCommunities.isNotEmpty) ...[
             const SizedBox(height: 32),
-            const Text(
+            Text(
               'Created Communities',
               style: TextStyle(
                 fontSize: 18,
-                color: Colors.white,
+                color: palette.textPrimary,
                 fontWeight: FontWeight.bold,
               ),
             ),
@@ -300,24 +301,22 @@ class _HandlePreview extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: AppColors.backgroundSecondary,
+        color: palette.surface,
         borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: AppColors.border),
+        border: Border.all(color: palette.border),
       ),
       child: Row(
         children: [
-          const Icon(Icons.link, color: AppColors.primary, size: 20),
+          Icon(Icons.link, color: palette.accent, size: 20),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
               handle,
-              style: const TextStyle(
-                color: AppColors.primary,
-                fontFamily: 'monospace',
-              ),
+              style: TextStyle(color: palette.accent, fontFamily: 'monospace'),
             ),
           ),
         ],
@@ -334,17 +333,18 @@ class _CreatedCommunityTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: AppColors.backgroundSecondary,
+        color: palette.surface,
         borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: Colors.green.withValues(alpha: 0.3)),
+        border: Border.all(color: palette.success.withValues(alpha: 0.3)),
       ),
       child: Row(
         children: [
-          const Icon(Icons.check_circle, color: Colors.green, size: 20),
+          Icon(Icons.check_circle, color: palette.success, size: 20),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
@@ -352,15 +352,15 @@ class _CreatedCommunityTile extends StatelessWidget {
               children: [
                 Text(
                   community.handle,
-                  style: const TextStyle(
-                    color: Colors.white,
+                  style: TextStyle(
+                    color: palette.textPrimary,
                     fontWeight: FontWeight.w500,
                   ),
                 ),
                 Text(
                   community.did,
-                  style: const TextStyle(
-                    color: AppColors.textSecondary,
+                  style: TextStyle(
+                    color: palette.textSecondary,
                     fontSize: 12,
                     fontFamily: 'monospace',
                   ),

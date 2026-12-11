@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
-import '../constants/app_colors.dart';
 import '../models/post.dart';
+import '../theme/coves_palette.dart';
 import '../utils/url_display.dart';
 import '../utils/url_launcher.dart';
 import '../utils/url_policy.dart';
@@ -23,13 +23,15 @@ class ExternalLinkBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     final label = linkLabelOf(embed.uri);
     final isOpenable = isAllowedWebUrl(embed.uri);
     final bar = Container(
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
-        color: AppColors.backgroundSecondary,
+        color: palette.surface,
         borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: palette.border, width: 0.75),
       ),
       child: Row(
         children: [
@@ -39,21 +41,14 @@ class ExternalLinkBar extends StatelessWidget {
           Expanded(
             child: Text(
               label,
-              style: TextStyle(
-                color: AppColors.textPrimary.withValues(alpha: 0.7),
-                fontSize: 13,
-              ),
+              style: TextStyle(color: palette.textSecondary, fontSize: 13),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),
           ),
           if (isOpenable) ...[
             const SizedBox(width: 8),
-            Icon(
-              Icons.open_in_new,
-              size: 14,
-              color: AppColors.textPrimary.withValues(alpha: 0.7),
-            ),
+            Icon(Icons.open_in_new, size: 14, color: palette.textMeta),
           ],
         ],
       ),

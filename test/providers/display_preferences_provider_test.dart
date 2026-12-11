@@ -1,4 +1,5 @@
 import 'package:coves_flutter/providers/display_preferences_provider.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
@@ -90,4 +91,78 @@ void main() {
       expect(notifications, 1);
     });
   }
+
+  group('DisplayPreferencesProvider theme mode', () {
+    test('defaults to dark before and after empty initialize', () async {
+      expect(DisplayPreferencesProvider().themeMode, ThemeMode.dark);
+      SharedPreferences.setMockInitialValues({});
+      final provider = DisplayPreferencesProvider();
+      await provider.initialize();
+      expect(provider.themeMode, ThemeMode.dark);
+    });
+
+    test('persists light, dark, and system across restarts', () async {
+      SharedPreferences.setMockInitialValues({});
+      final provider = DisplayPreferencesProvider();
+      await provider.initialize();
+      var notifications = 0;
+      provider.addListener(() => notifications++);
+
+      await provider.setThemeMode(ThemeMode.light);
+      expect(provider.themeMode, ThemeMode.light);
+      expect(notifications, 1);
+
+      final afterLight = DisplayPreferencesProvider();
+      await afterLight.initialize();
+      expect(afterLight.themeMode, ThemeMode.light);
+
+      await afterLight.setThemeMode(ThemeMode.dark);
+      final afterDark = DisplayPreferencesProvider();
+      await afterDark.initialize();
+      expect(afterDark.themeMode, ThemeMode.dark);
+
+      await afterDark.setThemeMode(ThemeMode.system);
+      final afterSystem = DisplayPreferencesProvider();
+      await afterSystem.initialize();
+      expect(afterSystem.themeMode, ThemeMode.system);
+    });
+
+    test('invalid stored value falls back to dark', () async {
+      SharedPreferences.setMockInitialValues({
+        DisplayPreferencesProvider.themeModeKey: 'sepia',
+      });
+      final provider = DisplayPreferencesProvider();
+      await provider.initialize();
+      expect(provider.themeMode, ThemeMode.dark);
+    });
+
+    for (final throws in [false, true]) {
+      test('a save that ${throws ? 'throws' : 'returns false'} keeps the '
+          'chosen mode for this run without throwing', () async {
+        SharedPreferences.resetStatic();
+        SharedPreferencesStorePlatform.instance = _FailingStore(throws: throws);
+        addTearDown(() => SharedPreferences.setMockInitialValues({}));
+        final provider = DisplayPreferencesProvider();
+        await provider.initialize();
+        var notifications = 0;
+        provider.addListener(() => notifications++);
+
+        await provider.setThemeMode(ThemeMode.light);
+
+        expect(provider.themeMode, ThemeMode.light);
+        expect(notifications, 1);
+      });
+    }
+
+    test('choosing the current mode does not notify', () async {
+      SharedPreferences.setMockInitialValues({});
+      final provider = DisplayPreferencesProvider();
+      await provider.initialize();
+      var notifications = 0;
+      provider.addListener(() => notifications++);
+
+      await provider.setThemeMode(ThemeMode.dark);
+      expect(notifications, 0);
+    });
+  });
 }

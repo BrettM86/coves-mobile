@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
-import '../../constants/app_colors.dart';
 import '../../models/notification.dart';
+import '../../theme/coves_palette.dart';
 import '../compact_post_card.dart';
 
 const _unreadDotSize = 8.0;
@@ -16,9 +16,8 @@ String? notificationLabelText(String? text) =>
 
 /// The full-width surface every notification row sits on, divided from the
 /// next row by a hairline, as feed posts are.
-const ShapeBorder notificationRowShape = Border(
-  bottom: BorderSide(color: AppColors.borderWarm, width: 0.5),
-);
+ShapeBorder notificationRowShape(CovesPalette palette) =>
+    Border(bottom: BorderSide(color: palette.hairline, width: 0.5));
 
 /// Marks an unread notification row, beside its timestamp.
 class NotificationUnreadDot extends StatelessWidget {
@@ -28,8 +27,8 @@ class NotificationUnreadDot extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     width: _unreadDotSize,
     height: _unreadDotSize,
-    decoration: const BoxDecoration(
-      color: AppColors.primary,
+    decoration: BoxDecoration(
+      color: context.palette.accent,
       shape: BoxShape.circle,
     ),
   );

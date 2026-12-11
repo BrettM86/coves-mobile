@@ -302,9 +302,13 @@ Future<RenderRepaintBoundary> pumpInBoundary(
       as RenderRepaintBoundary;
 }
 
-/// AppColors.teal (99, 181, 177) at alpha 0.6 over AppColors.background
-/// (11, 15, 20): 0.6 * teal + 0.4 * background, rounded.
-const blendedBar = (red: 64, green: 115, blue: 114);
+/// [barColor] alpha-blended over [AppColors.background].
+final _blendedBarColor = Color.alphaBlend(barColor, AppColors.background);
+final blendedBar = (
+  red: (_blendedBarColor.r * 255).round(),
+  green: (_blendedBarColor.g * 255).round(),
+  blue: (_blendedBarColor.b * 255).round(),
+);
 const pixelTolerance = 3;
 
 void main() {

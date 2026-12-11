@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
-import '../../constants/app_colors.dart';
 import '../../models/comment.dart';
 import '../../models/liked_item.dart';
 import '../../models/post.dart';
@@ -20,6 +19,7 @@ import '../../services/coves_api_service.dart';
 import '../../services/post_change_broadcast.dart';
 import '../../services/profile_cache.dart';
 import '../../services/viewer_state_hydrator.dart';
+import '../../theme/coves_palette.dart';
 import '../../utils/error_messages.dart';
 import '../../utils/pagination_scroll_listener.dart';
 import '../../utils/responsive_utils.dart';
@@ -260,13 +260,15 @@ class _ProfileViewState extends State<_ProfileView> {
   }
 
   void _showMenuSheet(BuildContext context) {
+    final palette = context.palette;
     showModalBottomSheet<void>(
       context: context,
-      backgroundColor: AppColors.backgroundSecondary,
+      backgroundColor: palette.surface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
       ),
       builder: (sheetContext) {
+        final sheetPalette = sheetContext.palette;
         return SafeArea(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -277,58 +279,67 @@ class _ProfileViewState extends State<_ProfileView> {
                 width: 40,
                 height: 4,
                 decoration: BoxDecoration(
-                  color: AppColors.textSecondary.withValues(alpha: 0.3),
+                  color: sheetPalette.textSecondary.withValues(alpha: 0.3),
                   borderRadius: BorderRadius.circular(2),
                 ),
               ),
               const SizedBox(height: 16),
               ListTile(
-                leading: const LucideGlyph(
+                leading: LucideGlyph(
                   LucidePaths.settings,
-                  color: AppColors.textSecondary,
+                  color: sheetPalette.textSecondary,
                 ),
-                title: const Text(
+                title: Text(
                   'Settings',
-                  style: TextStyle(color: AppColors.textPrimary, fontSize: 16),
+                  style: TextStyle(
+                    color: sheetPalette.textPrimary,
+                    fontSize: 16,
+                  ),
                 ),
                 onTap: () {
                   Navigator.pop(sheetContext);
                   context.push('/settings');
                 },
               ),
-              const Divider(color: AppColors.border, height: 1),
+              Divider(color: sheetPalette.hairline, height: 1),
               // View EULA
               ListTile(
-                leading: const LucideGlyph(
+                leading: LucideGlyph(
                   LucidePaths.fileText,
-                  color: AppColors.textSecondary,
+                  color: sheetPalette.textSecondary,
                 ),
-                title: const Text(
+                title: Text(
                   'End User License Agreement',
-                  style: TextStyle(color: AppColors.textPrimary, fontSize: 16),
+                  style: TextStyle(
+                    color: sheetPalette.textPrimary,
+                    fontSize: 16,
+                  ),
                 ),
                 onTap: () {
                   Navigator.pop(sheetContext);
                   context.push('/eula?viewOnly=true');
                 },
               ),
-              const Divider(color: AppColors.border, height: 1),
+              Divider(color: sheetPalette.hairline, height: 1),
               // View Community Guidelines
               ListTile(
-                leading: const LucideGlyph(
+                leading: LucideGlyph(
                   LucidePaths.users,
-                  color: AppColors.textSecondary,
+                  color: sheetPalette.textSecondary,
                 ),
-                title: const Text(
+                title: Text(
                   'Community Guidelines',
-                  style: TextStyle(color: AppColors.textPrimary, fontSize: 16),
+                  style: TextStyle(
+                    color: sheetPalette.textPrimary,
+                    fontSize: 16,
+                  ),
                 ),
                 onTap: () {
                   Navigator.pop(sheetContext);
                   context.push('/community-guidelines?viewOnly=true');
                 },
               ),
-              const Divider(color: AppColors.border, height: 1),
+              Divider(color: sheetPalette.hairline, height: 1),
               // Sign out option
               ListTile(
                 leading: LucideGlyph(
@@ -431,6 +442,7 @@ class _ProfileViewState extends State<_ProfileView> {
   }
 
   Widget _buildContent(BuildContext context) {
+    final palette = context.palette;
     final authProvider = context.watch<AuthProvider>();
     final profileProvider = context.watch<UserProfileProvider>();
     final activeTab = _effectiveTab(profileProvider);
@@ -443,7 +455,7 @@ class _ProfileViewState extends State<_ProfileView> {
     // Show loading state
     if (profileProvider.isLoadingProfile && profileProvider.profile == null) {
       return Scaffold(
-        backgroundColor: AppColors.background,
+        backgroundColor: palette.canvas,
         appBar: _buildAppBar(context, null),
         body: const FullScreenLoading(),
       );
@@ -457,7 +469,7 @@ class _ProfileViewState extends State<_ProfileView> {
       final isOwnProfile = widget.actor == null;
 
       return Scaffold(
-        backgroundColor: AppColors.background,
+        backgroundColor: palette.canvas,
         appBar: _buildAppBar(context, null),
         body: FullScreenError(
           title: 'Failed to load profile',
@@ -478,7 +490,7 @@ class _ProfileViewState extends State<_ProfileView> {
     final profile = profileProvider.profile;
 
     final tabBar = Container(
-      color: AppColors.background,
+      color: palette.canvas,
       child: _ProfileTabBar(
         selectedIndex: activeTab,
         showLikes: profileProvider.isOwnProfile,
@@ -489,10 +501,10 @@ class _ProfileViewState extends State<_ProfileView> {
     );
 
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: palette.canvas,
       body: RefreshIndicator(
-        color: AppColors.primary,
-        backgroundColor: AppColors.backgroundSecondary,
+        color: palette.accent,
+        backgroundColor: palette.surface,
         onRefresh: () async {
           final actor = widget.actor ?? authProvider.did;
           if (actor != null) {
@@ -517,7 +529,7 @@ class _ProfileViewState extends State<_ProfileView> {
             // Collapsing app bar with profile header and frosted glass effect
             SliverAppBar(
               backgroundColor: Colors.transparent,
-              foregroundColor: AppColors.textPrimary,
+              foregroundColor: palette.textPrimary,
               expandedHeight: expandedHeight,
               // Not pinned: the top bar scrolls away and the tab bar pins
               // under the status bar instead.
@@ -542,7 +554,7 @@ class _ProfileViewState extends State<_ProfileView> {
                       handle: profile.handle,
                     ),
                     useIconButton: true,
-                    color: AppColors.textPrimary,
+                    color: palette.textPrimary,
                     tooltip: 'Share Profile',
                   ),
                 if (profileProvider.isOwnProfile)
@@ -594,7 +606,7 @@ class _ProfileViewState extends State<_ProfileView> {
                                 sigmaY: 10 * collapseProgress,
                               ),
                               child: Container(
-                                color: AppColors.background.withValues(
+                                color: palette.canvas.withValues(
                                   alpha: 0.7 * collapseProgress,
                                 ),
                               ),
@@ -649,9 +661,10 @@ class _ProfileViewState extends State<_ProfileView> {
   }
 
   AppBar _buildAppBar(BuildContext context, String? title) {
+    final palette = context.palette;
     return AppBar(
-      backgroundColor: AppColors.background,
-      foregroundColor: AppColors.textPrimary,
+      backgroundColor: palette.canvas,
+      foregroundColor: palette.textPrimary,
       title: Text(title ?? 'Profile'),
       leading: widget.actor != null
           ? IconButton(icon: const BackIcon(), onPressed: _goBack)
@@ -661,11 +674,12 @@ class _ProfileViewState extends State<_ProfileView> {
   }
 
   Widget _buildSignInPrompt(BuildContext context) {
+    final palette = context.palette;
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: palette.canvas,
       appBar: AppBar(
-        backgroundColor: AppColors.background,
-        foregroundColor: AppColors.textPrimary,
+        backgroundColor: palette.canvas,
+        foregroundColor: palette.textPrimary,
         title: const Text('Profile'),
         automaticallyImplyLeading: false,
       ),
@@ -675,20 +689,20 @@ class _ProfileViewState extends State<_ProfileView> {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              const Icon(Icons.person, size: 64, color: AppColors.primary),
+              Icon(Icons.person, size: 64, color: palette.accent),
               const SizedBox(height: 24),
-              const Text(
+              Text(
                 'Profile',
                 style: TextStyle(
                   fontSize: 28,
-                  color: AppColors.textPrimary,
+                  color: palette.textPrimary,
                   fontWeight: FontWeight.bold,
                 ),
               ),
               const SizedBox(height: 16),
-              const Text(
+              Text(
                 'Sign in to view your profile',
-                style: TextStyle(fontSize: 16, color: AppColors.textSecondary),
+                style: TextStyle(fontSize: 16, color: palette.textSecondary),
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 48),
@@ -704,14 +718,13 @@ class _ProfileViewState extends State<_ProfileView> {
   }
 
   Widget _buildPostsList(UserProfileProvider profileProvider) {
+    final palette = context.palette;
     final postsState = profileProvider.postsState;
 
     // Loading state for posts
     if (postsState.isLoading && postsState.posts.isEmpty) {
-      return const SliverFillRemaining(
-        child: Center(
-          child: CircularProgressIndicator(color: AppColors.primary),
-        ),
+      return SliverFillRemaining(
+        child: Center(child: CircularProgressIndicator(color: palette.accent)),
       );
     }
 
@@ -748,10 +761,10 @@ class _ProfileViewState extends State<_ProfileView> {
       onRetryLoadMore: profileProvider.retryLoadMorePosts,
       idOf: (feedViewPost) => feedViewPost.post.uri,
       footerKey: const ValueKey<String>('profile_posts_footer'),
-      emptyWidget: const Center(
+      emptyWidget: Center(
         child: Text(
           'No posts yet',
-          style: TextStyle(fontSize: 16, color: AppColors.textSecondary),
+          style: TextStyle(fontSize: 16, color: palette.textSecondary),
         ),
       ),
       itemBuilder: (context, feedViewPost, index) {
@@ -784,14 +797,13 @@ class _ProfileViewState extends State<_ProfileView> {
   }
 
   Widget _buildCommentsList(UserProfileProvider profileProvider) {
+    final palette = context.palette;
     final commentsState = profileProvider.commentsState;
 
     // Loading state for comments
     if (commentsState.isLoading && commentsState.comments.isEmpty) {
-      return const SliverFillRemaining(
-        child: Center(
-          child: CircularProgressIndicator(color: AppColors.primary),
-        ),
+      return SliverFillRemaining(
+        child: Center(child: CircularProgressIndicator(color: palette.accent)),
       );
     }
 
@@ -825,10 +837,10 @@ class _ProfileViewState extends State<_ProfileView> {
       onRetryLoadMore: profileProvider.retryLoadMoreComments,
       idOf: (comment) => comment.uri,
       footerKey: const ValueKey<String>('profile_comments_footer'),
-      emptyWidget: const Center(
+      emptyWidget: Center(
         child: Text(
           'No comments yet',
-          style: TextStyle(fontSize: 16, color: AppColors.textSecondary),
+          style: TextStyle(fontSize: 16, color: palette.textSecondary),
         ),
       ),
       itemBuilder: (context, comment, index) {
@@ -857,13 +869,12 @@ class _ProfileViewState extends State<_ProfileView> {
   };
 
   Widget _buildLikesList(UserProfileProvider profileProvider) {
+    final palette = context.palette;
     final likesState = profileProvider.likesState;
 
     if (likesState.isLoading && likesState.items.isEmpty) {
-      return const SliverFillRemaining(
-        child: Center(
-          child: CircularProgressIndicator(color: AppColors.primary),
-        ),
+      return SliverFillRemaining(
+        child: Center(child: CircularProgressIndicator(color: palette.accent)),
       );
     }
 
@@ -901,9 +912,9 @@ class _ProfileViewState extends State<_ProfileView> {
         );
       }
       if (likesState.isLoadingMore || likesState.hasMore) {
-        return const SliverFillRemaining(
+        return SliverFillRemaining(
           child: Center(
-            child: CircularProgressIndicator(color: AppColors.primary),
+            child: CircularProgressIndicator(color: palette.accent),
           ),
         );
       }
@@ -923,7 +934,7 @@ class _ProfileViewState extends State<_ProfileView> {
       emptyWidget: Center(
         child: Text(
           _likesEmptyText(profileProvider.likesFilter),
-          style: const TextStyle(fontSize: 16, color: AppColors.textSecondary),
+          style: TextStyle(fontSize: 16, color: palette.textSecondary),
         ),
       ),
       itemBuilder: (context, item, index) {
@@ -982,11 +993,12 @@ class _ProfileTabBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     return Container(
       key: const ValueKey('profile_tab_bar'),
       height: 49, // 48 of content plus the 1px bottom border
-      decoration: const BoxDecoration(
-        border: Border(bottom: BorderSide(color: AppColors.border)),
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: palette.border)),
       ),
       child: Row(
         children: [
@@ -1050,6 +1062,7 @@ class _TabItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     return GestureDetector(
       onTap: onTap,
       behavior: HitTestBehavior.opaque,
@@ -1076,16 +1089,16 @@ class _TabItem extends StatelessWidget {
                             paths,
                             size: 16,
                             color: isSelected
-                                ? AppColors.textPrimary
-                                : AppColors.textSecondary,
+                                ? palette.textPrimary
+                                : palette.textSecondary,
                           )
                         else
                           Icon(
                             icon,
                             size: 16,
                             color: isSelected
-                                ? AppColors.textPrimary
-                                : AppColors.textSecondary,
+                                ? palette.textPrimary
+                                : palette.textSecondary,
                           ),
                         const SizedBox(width: 6),
                         Flexible(
@@ -1100,8 +1113,8 @@ class _TabItem extends StatelessWidget {
                                   ? FontWeight.bold
                                   : FontWeight.normal,
                               color: isSelected
-                                  ? AppColors.textPrimary
-                                  : AppColors.textSecondary,
+                                  ? palette.textPrimary
+                                  : palette.textSecondary,
                             ),
                           ),
                         ),
@@ -1111,9 +1124,7 @@ class _TabItem extends StatelessWidget {
                     Container(
                       height: 3,
                       decoration: BoxDecoration(
-                        color: isSelected
-                            ? AppColors.primary
-                            : Colors.transparent,
+                        color: isSelected ? palette.accent : Colors.transparent,
                         borderRadius: BorderRadius.circular(2),
                       ),
                     ),
@@ -1141,21 +1152,13 @@ class _LikesFilterMenu extends StatelessWidget {
   final ValueChanged<LikesFilter> onSelected;
 
   /// The same icons the profile tabs use, so each filter reads at a glance.
-  static Widget _icon(LikesFilter filter) => switch (filter) {
-    LikesFilter.all => const LucideGlyph(
-      LucidePaths.heart,
-      size: 18,
-      color: AppColors.textSecondary,
-    ),
-    LikesFilter.posts => const Icon(
-      Icons.grid_view,
-      size: 18,
-      color: AppColors.textSecondary,
-    ),
-    LikesFilter.comments => const Icon(
+  static Widget _icon(LikesFilter filter, Color color) => switch (filter) {
+    LikesFilter.all => LucideGlyph(LucidePaths.heart, size: 18, color: color),
+    LikesFilter.posts => Icon(Icons.grid_view, size: 18, color: color),
+    LikesFilter.comments => Icon(
       Icons.chat_bubble_outline,
       size: 18,
-      color: AppColors.textSecondary,
+      color: color,
     ),
   };
 
@@ -1167,6 +1170,7 @@ class _LikesFilterMenu extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     return MenuAnchor(
       // The menu's own panel is invisible and the visible card carries a
       // right margin: MenuAnchor otherwise lays the panel flush against the
@@ -1183,7 +1187,7 @@ class _LikesFilterMenu extends StatelessWidget {
         Padding(
           padding: const EdgeInsets.only(right: 16),
           child: Material(
-            color: AppColors.backgroundSecondary,
+            color: palette.surface,
             elevation: 8,
             borderRadius: BorderRadius.circular(12),
             clipBehavior: Clip.antiAlias,
@@ -1196,19 +1200,19 @@ class _LikesFilterMenu extends StatelessWidget {
                   for (final filter in LikesFilter.values)
                     MenuItemButton(
                       onPressed: () => onSelected(filter),
-                      leadingIcon: _icon(filter),
+                      leadingIcon: _icon(filter, palette.textSecondary),
                       trailingIcon: filter == selected
-                          ? const LucideGlyph(
+                          ? LucideGlyph(
                               LucidePaths.check,
                               size: 18,
-                              color: AppColors.primary,
+                              color: palette.accent,
                             )
                           : null,
                       child: Semantics(
                         selected: filter == selected,
                         child: Text(
                           _label(filter),
-                          style: const TextStyle(color: AppColors.textPrimary),
+                          style: TextStyle(color: palette.textPrimary),
                         ),
                       ),
                     ),
@@ -1238,8 +1242,8 @@ class _LikesFilterMenu extends StatelessWidget {
                   LucidePaths.listFilter,
                   size: 16,
                   color: selected == LikesFilter.all
-                      ? AppColors.textSecondary
-                      : AppColors.primary,
+                      ? palette.textSecondary
+                      : palette.accent,
                 ),
               ),
             ),
@@ -1266,7 +1270,7 @@ class _ProfileTabBarDelegate extends SliverPersistentHeaderDelegate {
     bool overlapsContent,
   ) {
     return ColoredBox(
-      color: AppColors.background,
+      color: context.palette.canvas,
       child: Padding(
         padding: EdgeInsets.only(top: topSpace),
         child: child,
@@ -1333,6 +1337,7 @@ class _ProfileCommentCard extends StatelessWidget {
     CommentView comment,
   ) {
     final messenger = ScaffoldMessenger.of(context);
+    final accentColor = context.palette.accent;
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => ReplyScreen(
@@ -1351,7 +1356,7 @@ class _ProfileCommentCard extends StatelessWidget {
                   SnackBar(
                     content: Text(ErrorMessage.updateComment(e)),
                     behavior: SnackBarBehavior.floating,
-                    backgroundColor: AppColors.primary,
+                    backgroundColor: accentColor,
                   ),
                 );
               }

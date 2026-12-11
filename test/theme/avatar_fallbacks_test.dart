@@ -25,8 +25,8 @@ void main() {
       reason: 'length is the modulus - changing it repaints every avatar',
     );
     expect(AppColors.avatarFallbacks, const [
-      AppColors.coral,
-      AppColors.teal,
+      Color(0xFFFF8040),
+      Color(0xFF63B5B1),
       Color(0xFF9B59B6),
       Color(0xFF3498DB),
       Color(0xFF27AE60),

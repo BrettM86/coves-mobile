@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
-import '../constants/app_colors.dart';
 import '../models/community.dart';
 import '../services/community_roster.dart';
+import '../theme/coves_palette.dart';
 import 'community_role_badge.dart';
 
 /// A hosted community's owner and moderators, each opening its profile. A
@@ -37,6 +37,8 @@ class CommunityModeratorsSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
+
     if (community.originUrl != null) {
       final host = _bridgedHost(community);
       if (host == null) {
@@ -46,7 +48,7 @@ class CommunityModeratorsSection extends StatelessWidget {
         padding: const EdgeInsets.only(bottom: 24),
         child: Text(
           'Moderated on $host',
-          style: const TextStyle(fontSize: 14, color: AppColors.textSecondary),
+          style: TextStyle(fontSize: 14, color: palette.textSecondary),
         ),
       );
     }
@@ -59,21 +61,21 @@ class CommunityModeratorsSection extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
+          Text(
             'Moderators',
             style: TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.w600,
-              color: AppColors.textSecondary,
+              color: palette.textSecondary,
               letterSpacing: 1.2,
             ),
           ),
           const SizedBox(height: 12),
           Container(
             decoration: BoxDecoration(
-              color: AppColors.backgroundSecondary,
+              color: palette.surface,
               borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: AppColors.border),
+              border: Border.all(color: palette.border),
             ),
             clipBehavior: Clip.antiAlias,
             child: Column(
@@ -84,7 +86,7 @@ class CommunityModeratorsSection extends StatelessWidget {
                       height: 1,
                       thickness: 1,
                       indent: 52,
-                      color: AppColors.border.withValues(alpha: 0.7),
+                      color: palette.border.withValues(alpha: 0.7),
                     ),
                   _ModeratorRow(row: rows[i]),
                 ],
@@ -112,9 +114,10 @@ class _ModeratorRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     final accent = row.role == CommunityRole.owner
-        ? AppColors.coral
-        : AppColors.teal;
+        ? palette.accent
+        : palette.link;
     return Material(
       color: Colors.transparent,
       child: InkWell(
@@ -147,10 +150,10 @@ class _ModeratorRow extends StatelessWidget {
               Expanded(
                 child: Text(
                   row.label,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.w600,
-                    color: AppColors.textPrimary,
+                    color: palette.textPrimary,
                   ),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -159,11 +162,11 @@ class _ModeratorRow extends StatelessWidget {
               const SizedBox(width: 8),
               CommunityRoleBadge(role: row.role),
               const SizedBox(width: 4),
-              const ExcludeSemantics(
+              ExcludeSemantics(
                 child: Icon(
                   Icons.chevron_right_rounded,
                   size: 18,
-                  color: AppColors.textMeta,
+                  color: palette.textMeta,
                 ),
               ),
             ],

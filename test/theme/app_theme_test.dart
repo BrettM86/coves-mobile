@@ -1,4 +1,6 @@
 import 'package:coves_flutter/constants/app_colors.dart';
+import 'package:coves_flutter/constants/app_theme.dart';
+import 'package:coves_flutter/theme/coves_palette.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -68,13 +70,52 @@ void main() {
     // live-reachable: MaterialBanner unconditionally draws a
     // `Divider(color: outlineVariant)`, which the reply screen and the
     // comment composer both put on screen.
-    expect(scheme.outlineVariant, AppColors.border);
+    expect(scheme.outlineVariant, AppColors.borderWarm);
     expect(scheme.onSurfaceVariant, AppColors.textSecondary);
 
-    // (c) The page sits a step below its surfaces. This reads like a bug but
-    // is intentional: the scaffold background is the deep page color
-    // (0xFF0B0F14) while cards, dialogs and sheets sit on
-    // colorScheme.surface (0xFF1A1F26), which gives them their elevation.
+    // (c) The page sits a step below its surfaces.
     expect(theme.scaffoldBackgroundColor, AppColors.background);
+
+    // (d) CovesPalette dark extension is attached with coastal night roles.
+    final palette = theme.extension<CovesPalette>();
+    expect(palette, isNotNull);
+    expect(palette!.canvas, AppColors.entryNight);
+    expect(palette.community, AppColors.coastalMoonlitGold);
+    expect(palette.voteLiked, AppColors.coastalVoteLikedDark);
+  });
+
+  testWidgets('AppTheme.light themes Coastal Paper roles and CovesPalette', (
+    tester,
+  ) async {
+    late TextStyle defaultTextStyle;
+    late ThemeData theme;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: Scaffold(
+          body: Builder(
+            builder: (context) {
+              defaultTextStyle = DefaultTextStyle.of(context).style;
+              theme = Theme.of(context);
+              return const Text('x');
+            },
+          ),
+        ),
+      ),
+    );
+
+    expect(defaultTextStyle.color, AppColors.entryInk);
+    expect(theme.colorScheme.brightness, Brightness.light);
+    expect(theme.colorScheme.primary, AppColors.coastalPoppyLight);
+    expect(theme.colorScheme.surface, AppColors.entryField);
+    expect(theme.colorScheme.onSurface, AppColors.entryInk);
+    expect(theme.scaffoldBackgroundColor, AppColors.entryPaper);
+
+    final palette = theme.extension<CovesPalette>();
+    expect(palette, isNotNull);
+    expect(palette!.canvas, AppColors.entryPaper);
+    expect(palette.community, AppColors.coastalTealLight);
+    expect(palette.voteLiked, AppColors.coastalVoteLikedLight);
   });
 }

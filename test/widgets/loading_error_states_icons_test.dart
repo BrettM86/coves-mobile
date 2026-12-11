@@ -1,3 +1,4 @@
+import 'package:coves_flutter/constants/app_colors.dart';
 import 'package:coves_flutter/constants/app_theme.dart';
 import 'package:coves_flutter/widgets/icons/lucide_paths.dart';
 import 'package:coves_flutter/widgets/loading_error_states.dart';
@@ -26,7 +27,7 @@ void main() {
       tester,
       within: find.byType(FullScreenError),
       paths: LucidePaths.circleAlert,
-      color: const Color(0xFFFF8040),
+      color: AppColors.coral,
       size: 64,
     );
     expect(find.byIcon(Icons.error_outline), findsNothing);
@@ -44,7 +45,7 @@ void main() {
       tester,
       within: find.byType(InlineError),
       paths: LucidePaths.circleAlert,
-      color: const Color(0xFFFF8040),
+      color: AppColors.coral,
       size: 32,
     );
     expect(find.byIcon(Icons.error_outline), findsNothing);

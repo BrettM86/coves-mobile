@@ -6,10 +6,10 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 
-import '../../constants/app_colors.dart';
 import '../../models/community.dart';
 import '../../services/api_exceptions.dart';
 import '../../services/coves_api_service.dart';
+import '../../theme/coves_palette.dart';
 import '../../utils/community_search_utils.dart';
 import '../../utils/cursor_pagination_controller.dart';
 import '../../utils/error_messages.dart';
@@ -177,12 +177,14 @@ class _CommunitiesSeeAllScreenState extends State<CommunitiesSeeAllScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
+
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: palette.canvas,
       appBar: AppBar(
-        backgroundColor: AppColors.background,
+        backgroundColor: palette.canvas,
         surfaceTintColor: Colors.transparent,
-        foregroundColor: AppColors.textPrimary,
+        foregroundColor: palette.textPrimary,
         title: Text(widget.title),
       ),
       body: SafeArea(
@@ -192,12 +194,12 @@ class _CommunitiesSeeAllScreenState extends State<CommunitiesSeeAllScreen> {
               padding: const EdgeInsets.all(16),
               child: TextField(
                 controller: _searchController,
-                style: const TextStyle(color: AppColors.textPrimary),
+                style: TextStyle(color: palette.textPrimary),
                 decoration: InputDecoration(
                   hintText: 'Search communities',
-                  hintStyle: const TextStyle(color: AppColors.textMuted),
+                  hintStyle: TextStyle(color: palette.textMuted),
                   filled: true,
-                  fillColor: AppColors.backgroundTertiary,
+                  fillColor: palette.recessed,
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
                     borderSide: BorderSide.none,
@@ -208,15 +210,9 @@ class _CommunitiesSeeAllScreenState extends State<CommunitiesSeeAllScreen> {
                   ),
                   focusedBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
-                    borderSide: const BorderSide(
-                      color: AppColors.primary,
-                      width: 2,
-                    ),
+                    borderSide: BorderSide(color: palette.accent, width: 2),
                   ),
-                  prefixIcon: const Icon(
-                    Icons.search,
-                    color: AppColors.textMuted,
-                  ),
+                  prefixIcon: Icon(Icons.search, color: palette.textMuted),
                   contentPadding: const EdgeInsets.symmetric(
                     horizontal: 16,
                     vertical: 12,
@@ -236,12 +232,11 @@ class _CommunitiesSeeAllScreenState extends State<CommunitiesSeeAllScreen> {
   }
 
   Widget _buildBody() {
+    final palette = context.palette;
     final communities = _controller.items;
 
     if (_controller.isLoading && communities.isEmpty) {
-      return const Center(
-        child: CircularProgressIndicator(color: AppColors.primary),
-      );
+      return Center(child: CircularProgressIndicator(color: palette.accent));
     }
 
     // First-page failure — pagination failures show in the list footer.
@@ -249,7 +244,7 @@ class _CommunitiesSeeAllScreenState extends State<CommunitiesSeeAllScreen> {
     if (error != null && communities.isEmpty) {
       return RefreshIndicator(
         onRefresh: _refreshCommunities,
-        color: AppColors.primary,
+        color: palette.accent,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
           children: [
@@ -261,16 +256,16 @@ class _CommunitiesSeeAllScreenState extends State<CommunitiesSeeAllScreen> {
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      const Icon(
+                      Icon(
                         Icons.error_outline,
                         size: 48,
-                        color: AppColors.textMuted,
+                        color: palette.textMuted,
                       ),
                       const SizedBox(height: 16),
                       Text(
                         error,
-                        style: const TextStyle(
-                          color: AppColors.textSecondary,
+                        style: TextStyle(
+                          color: palette.textSecondary,
                           fontSize: 16,
                         ),
                         textAlign: TextAlign.center,
@@ -279,8 +274,8 @@ class _CommunitiesSeeAllScreenState extends State<CommunitiesSeeAllScreen> {
                       ElevatedButton(
                         onPressed: _controller.refresh,
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: AppColors.primary,
-                          foregroundColor: AppColors.textPrimary,
+                          backgroundColor: palette.accent,
+                          foregroundColor: palette.onPrimary,
                           padding: const EdgeInsets.symmetric(
                             horizontal: 24,
                             vertical: 12,
@@ -303,7 +298,7 @@ class _CommunitiesSeeAllScreenState extends State<CommunitiesSeeAllScreen> {
 
     return RefreshIndicator(
       onRefresh: _refreshCommunities,
-      color: AppColors.primary,
+      color: palette.accent,
       child: CustomScrollView(
         controller: _scrollController,
         physics: const AlwaysScrollableScrollPhysics(),
@@ -322,12 +317,12 @@ class _CommunitiesSeeAllScreenState extends State<CommunitiesSeeAllScreen> {
             idOf: (community) => community.did,
             footerKey: const ValueKey<String>('communities_see_all_footer'),
             emptyWidget: _buildEmptyState(),
-            endOfFeedWidget: const Padding(
-              padding: EdgeInsets.symmetric(vertical: 24, horizontal: 16),
+            endOfFeedWidget: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 16),
               child: Text(
                 "That's every community",
                 textAlign: TextAlign.center,
-                style: TextStyle(color: AppColors.textMuted, fontSize: 14),
+                style: TextStyle(color: palette.textMuted, fontSize: 14),
               ),
             ),
             itemBuilder: (context, community, index) => CommunityListTile(
@@ -341,22 +336,21 @@ class _CommunitiesSeeAllScreenState extends State<CommunitiesSeeAllScreen> {
   }
 
   Widget _buildEmptyState() {
+    final palette = context.palette;
+
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(24),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            const Icon(Icons.search_off, size: 48, color: AppColors.textMuted),
+            Icon(Icons.search_off, size: 48, color: palette.textMuted),
             const SizedBox(height: 16),
             Text(
               _searchController.text.trim().isEmpty
                   ? 'No communities found'
                   : 'No communities match your search',
-              style: const TextStyle(
-                color: AppColors.textSecondary,
-                fontSize: 16,
-              ),
+              style: TextStyle(color: palette.textSecondary, fontSize: 16),
               textAlign: TextAlign.center,
             ),
           ],

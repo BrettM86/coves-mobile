@@ -169,9 +169,28 @@ class _ImageViewerState extends State<ImageViewer>
     _transform.addListener(_onTransformChanged);
   }
 
+  // The app's navigation bar for the active theme, restored on zoom-out and
+  // release. Read here because dispose can't look up the theme.
+  SystemUiOverlayStyle _appNavigationBarStyle = AppTheme.navigationBarStyle;
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    final appStyle = AppTheme.navigationBarStyleFor(
+      Theme.of(context).brightness,
+    );
+    if (appStyle != _appNavigationBarStyle) {
+      _appNavigationBarStyle = appStyle;
+      // A theme change while zoomed: the app applies its own bars after this
+      // frame, so the clear bar goes back on after that.
+      if (_zoomed && !_systemUiReleased) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && _zoomed && !_systemUiReleased) {
+            SystemChrome.setSystemUIOverlayStyle(_zoomedNavigationBarStyle);
+          }
+        });
+      }
+    }
     final route = ModalRoute.of(context);
     if (route != _route) {
       _route?.animation?.removeStatusListener(_onRouteAnimationStatus);
@@ -256,7 +275,7 @@ class _ImageViewerState extends State<ImageViewer>
     }
     _systemUiReleased = true;
     if (_zoomed) {
-      SystemChrome.setSystemUIOverlayStyle(AppTheme.navigationBarStyle);
+      SystemChrome.setSystemUIOverlayStyle(_appNavigationBarStyle);
     }
     if (_statusBarHidden) {
       _statusBarHidden = false;
@@ -334,7 +353,7 @@ class _ImageViewerState extends State<ImageViewer>
     }
     if (!_systemUiReleased) {
       SystemChrome.setSystemUIOverlayStyle(
-        zoomed ? _zoomedNavigationBarStyle : AppTheme.navigationBarStyle,
+        zoomed ? _zoomedNavigationBarStyle : _appNavigationBarStyle,
       );
     }
     setState(() {

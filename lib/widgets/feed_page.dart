@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 
-import '../constants/app_colors.dart';
 import '../models/post.dart';
 import '../providers/multi_feed_provider.dart';
+import '../theme/coves_palette.dart';
 import '../utils/responsive_utils.dart';
 import 'post_card.dart';
 import 'post_tombstone_card.dart';
@@ -85,13 +85,12 @@ class _FeedPageState extends State<FeedPage>
   Widget build(BuildContext context) {
     // Required call for AutomaticKeepAliveClientMixin
     super.build(context);
+    final palette = context.palette;
 
     // Loading state (only show full-screen loader for initial load,
     // not refresh)
     if (widget.isLoading && widget.posts.isEmpty) {
-      return const Center(
-        child: CircularProgressIndicator(color: AppColors.primary),
-      );
+      return Center(child: CircularProgressIndicator(color: palette.accent));
     }
 
     // Error state (only show full-screen error when no posts loaded
@@ -104,34 +103,27 @@ class _FeedPageState extends State<FeedPage>
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              const Icon(
-                Icons.error_outline,
-                size: 64,
-                color: AppColors.primary,
-              ),
+              Icon(Icons.error_outline, size: 64, color: palette.accent),
               const SizedBox(height: 16),
-              const Text(
+              Text(
                 'Failed to load feed',
                 style: TextStyle(
                   fontSize: 20,
-                  color: AppColors.textPrimary,
+                  color: palette.textPrimary,
                   fontWeight: FontWeight.bold,
                 ),
               ),
               const SizedBox(height: 8),
               Text(
                 widget.error!,
-                style: const TextStyle(
-                  fontSize: 14,
-                  color: AppColors.textSecondary,
-                ),
+                style: TextStyle(fontSize: 14, color: palette.textSecondary),
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 24),
               ElevatedButton(
                 onPressed: widget.onRetry,
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.primary,
+                  backgroundColor: palette.accent,
                   foregroundColor: Theme.of(context).colorScheme.onPrimary,
                 ),
                 child: const Text('Retry'),
@@ -146,7 +138,7 @@ class _FeedPageState extends State<FeedPage>
     if (widget.posts.isEmpty) {
       return RefreshIndicator(
         onRefresh: widget.onRefresh,
-        color: AppColors.primary,
+        color: palette.accent,
         child: CustomScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
           slivers: [
@@ -158,19 +150,15 @@ class _FeedPageState extends State<FeedPage>
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      const Icon(
-                        Icons.forum,
-                        size: 64,
-                        color: AppColors.primary,
-                      ),
+                      Icon(Icons.forum, size: 64, color: palette.accent),
                       const SizedBox(height: 24),
                       Text(
                         widget.isAuthenticated
                             ? 'No posts yet'
                             : 'No posts to discover',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 20,
-                          color: AppColors.textPrimary,
+                          color: palette.textPrimary,
                           fontWeight: FontWeight.bold,
                         ),
                       ),
@@ -180,9 +168,9 @@ class _FeedPageState extends State<FeedPage>
                             ? 'Subscribe to communities to see '
                                   'posts in your feed'
                             : 'Check back later for new posts',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 14,
-                          color: AppColors.textSecondary,
+                          color: palette.textSecondary,
                         ),
                         textAlign: TextAlign.center,
                       ),
@@ -202,15 +190,15 @@ class _FeedPageState extends State<FeedPage>
     // appended.
     return RefreshIndicator(
       onRefresh: widget.onRefresh,
-      color: AppColors.primary,
+      color: palette.accent,
       child: ListView.custom(
         scrollCacheExtent: const ScrollCacheExtent.pixels(5000),
         controller: widget.scrollController,
         // Default platform physics (matches Thunder)
         // Android: ClampingScrollPhysics, iOS: BouncingScrollPhysics
         physics: const AlwaysScrollableScrollPhysics(),
-        // Top padding so content isn't hidden behind the transparent header
-        padding: const EdgeInsets.only(top: kFeedHeaderHeight),
+        // Subtle top breathing room below the solid feed header
+        padding: const EdgeInsets.only(top: 8),
         childrenDelegate: SliverChildBuilderDelegate(
           (context, index) {
             // Footer: loading indicator, error message, or end of feed
@@ -298,12 +286,13 @@ class _FeedPageState extends State<FeedPage>
 
   /// Build the footer widget (loading, error, or end of feed)
   Widget _buildFooter() {
+    final palette = context.palette;
     // Show loading indicator for pagination
     if (widget.isLoadingMore) {
-      return const Center(
+      return Center(
         child: Padding(
-          padding: EdgeInsets.all(16),
-          child: CircularProgressIndicator(color: AppColors.primary),
+          padding: const EdgeInsets.all(16),
+          child: CircularProgressIndicator(color: palette.accent),
         ),
       );
     }
@@ -316,20 +305,17 @@ class _FeedPageState extends State<FeedPage>
         margin: const EdgeInsets.all(16),
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
-          color: AppColors.background,
+          color: palette.canvas,
           borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: AppColors.primary),
+          border: Border.all(color: palette.accent),
         ),
         child: Column(
           children: [
-            const Icon(Icons.error_outline, color: AppColors.primary, size: 32),
+            Icon(Icons.error_outline, color: palette.accent, size: 32),
             const SizedBox(height: 8),
             Text(
               paginationError,
-              style: const TextStyle(
-                color: AppColors.textSecondary,
-                fontSize: 14,
-              ),
+              style: TextStyle(color: palette.textSecondary, fontSize: 14),
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 12),
@@ -337,7 +323,7 @@ class _FeedPageState extends State<FeedPage>
               onPressed: hasLoadMoreError
                   ? widget.onRetryLoadMore ?? widget.onClearErrorAndLoadMore
                   : widget.onRetry,
-              style: TextButton.styleFrom(foregroundColor: AppColors.primary),
+              style: TextButton.styleFrom(foregroundColor: palette.accent),
               child: const Text('Retry'),
             ),
           ],
@@ -347,20 +333,20 @@ class _FeedPageState extends State<FeedPage>
 
     // Show end of feed message when no more posts available
     if (!widget.hasMore) {
-      return const Padding(
-        padding: EdgeInsets.symmetric(vertical: 32, horizontal: 16),
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 32, horizontal: 16),
         child: Column(
           children: [
             Icon(
               Icons.check_circle_outline,
-              color: AppColors.textSecondary,
+              color: palette.textSecondary,
               size: 32,
             ),
-            SizedBox(height: 8),
+            const SizedBox(height: 8),
             Text(
               "You're all caught up!",
               style: TextStyle(
-                color: AppColors.textSecondary,
+                color: palette.textSecondary,
                 fontSize: 14,
                 fontWeight: FontWeight.w500,
               ),

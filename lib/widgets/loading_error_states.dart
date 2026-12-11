@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../constants/app_colors.dart';
+import '../theme/coves_palette.dart';
 import 'icons/lucide_icon_painter.dart';
 import 'icons/lucide_paths.dart';
 
@@ -15,8 +15,8 @@ class FullScreenLoading extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const Center(
-      child: CircularProgressIndicator(color: AppColors.primary),
+    return Center(
+      child: CircularProgressIndicator(color: context.palette.accent),
     );
   }
 }
@@ -51,33 +51,31 @@ class FullScreenError extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(24),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            const LucideGlyph(
+            LucideGlyph(
               LucidePaths.circleAlert,
               size: 64,
-              color: AppColors.primary,
+              color: palette.accent,
             ),
             const SizedBox(height: 16),
             Text(
               title,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 20,
-                color: AppColors.textPrimary,
+                color: palette.textPrimary,
                 fontWeight: FontWeight.bold,
               ),
             ),
             const SizedBox(height: 8),
             Text(
               message,
-              style: const TextStyle(
-                fontSize: 14,
-                color: AppColors.textSecondary,
-              ),
+              style: TextStyle(fontSize: 14, color: palette.textSecondary),
               textAlign: TextAlign.center,
             ),
             if (onRetry != null) ...[
@@ -85,7 +83,7 @@ class FullScreenError extends StatelessWidget {
               ElevatedButton(
                 onPressed: onRetry,
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.primary,
+                  backgroundColor: palette.accent,
                   foregroundColor: Theme.of(context).colorScheme.onPrimary,
                 ),
                 child: const Text('Retry'),
@@ -97,8 +95,8 @@ class FullScreenError extends StatelessWidget {
                 onPressed: onSecondaryAction,
                 style: TextButton.styleFrom(
                   foregroundColor: secondaryActionDestructive
-                      ? Colors.red.shade400
-                      : AppColors.textSecondary,
+                      ? palette.error
+                      : palette.textSecondary,
                 ),
                 child: Text(secondaryActionLabel!),
               ),
@@ -126,9 +124,11 @@ class InlineLoading extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const SizedBox(
+    return SizedBox(
       height: kInlineLoadingHeight,
-      child: Center(child: CircularProgressIndicator(color: AppColors.primary)),
+      child: Center(
+        child: CircularProgressIndicator(color: context.palette.accent),
+      ),
     );
   }
 }
@@ -142,34 +142,28 @@ class InlineError extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     return Container(
       margin: const EdgeInsets.all(16),
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: AppColors.background,
+        color: palette.canvas,
         borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: AppColors.primary),
+        border: Border.all(color: palette.accent),
       ),
       child: Column(
         children: [
-          const LucideGlyph(
-            LucidePaths.circleAlert,
-            size: 32,
-            color: AppColors.primary,
-          ),
+          LucideGlyph(LucidePaths.circleAlert, size: 32, color: palette.accent),
           const SizedBox(height: 8),
           Text(
             message,
-            style: const TextStyle(
-              color: AppColors.textSecondary,
-              fontSize: 14,
-            ),
+            style: TextStyle(color: palette.textSecondary, fontSize: 14),
             textAlign: TextAlign.center,
           ),
           const SizedBox(height: 12),
           TextButton(
             onPressed: onRetry,
-            style: TextButton.styleFrom(foregroundColor: AppColors.primary),
+            style: TextButton.styleFrom(foregroundColor: palette.accent),
             child: const Text('Retry'),
           ),
         ],
@@ -200,11 +194,12 @@ class NotFoundError extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: palette.canvas,
       appBar: AppBar(
-        backgroundColor: AppColors.background,
-        foregroundColor: AppColors.textPrimary,
+        backgroundColor: palette.canvas,
+        foregroundColor: palette.textPrimary,
         title: Text(title),
         elevation: 0,
       ),
@@ -214,30 +209,27 @@ class NotFoundError extends StatelessWidget {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              const Icon(Icons.search_off, size: 64, color: AppColors.primary),
+              Icon(Icons.search_off, size: 64, color: palette.accent),
               const SizedBox(height: 16),
               Text(
                 title,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 20,
-                  color: AppColors.textPrimary,
+                  color: palette.textPrimary,
                   fontWeight: FontWeight.bold,
                 ),
               ),
               const SizedBox(height: 8),
               Text(
                 message,
-                style: const TextStyle(
-                  fontSize: 14,
-                  color: AppColors.textSecondary,
-                ),
+                style: TextStyle(fontSize: 14, color: palette.textSecondary),
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 24),
               ElevatedButton(
                 onPressed: onBackPressed,
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.primary,
+                  backgroundColor: palette.accent,
                   foregroundColor: Theme.of(context).colorScheme.onPrimary,
                 ),
                 child: const Text('Go Back'),

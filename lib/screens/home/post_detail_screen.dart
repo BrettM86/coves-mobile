@@ -19,6 +19,7 @@ import '../../services/comments_provider_cache.dart';
 import '../../services/coves_api_service.dart';
 import '../../services/post_change_broadcast.dart';
 import '../../services/viewer_state_hydrator.dart';
+import '../../theme/coves_palette.dart';
 import '../../utils/community_handle_utils.dart';
 import '../../utils/error_messages.dart';
 import '../../utils/image_preparation.dart';
@@ -816,20 +817,22 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
+
     // Show loading until provider is initialized
     if (!_isInitialized) {
-      return const Scaffold(
-        backgroundColor: AppColors.background,
-        body: FullScreenLoading(),
+      return Scaffold(
+        backgroundColor: palette.canvas,
+        body: const FullScreenLoading(),
       );
     }
 
     // If provider was invalidated (sign-out), show loading while navigating
     // away
     if (_providerInvalidated) {
-      return const Scaffold(
-        backgroundColor: AppColors.background,
-        body: FullScreenLoading(),
+      return Scaffold(
+        backgroundColor: palette.canvas,
+        body: const FullScreenLoading(),
       );
     }
 
@@ -846,7 +849,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
     return ChangeNotifierProvider.value(
       value: _commentsProvider,
       child: Scaffold(
-        backgroundColor: AppColors.background,
+        backgroundColor: palette.canvas,
         body: _buildContent(),
         // Commenting on or voting for a post that is gone can never succeed.
         bottomNavigationBar: Selector<CommentsProvider, bool>(
@@ -896,13 +899,13 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  // Community name with ! prefix - bigger, teal
+                  // Community name with ! prefix
                   Text(
                     '!${community.name}',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 17,
                       fontWeight: FontWeight.w700,
-                      color: AppColors.communityName,
+                      color: context.palette.community,
                     ),
                     overflow: TextOverflow.ellipsis,
                   ),
@@ -913,7 +916,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w400,
-                        color: AppColors.textSecondary.withValues(alpha: 0.8),
+                        color: context.palette.textMeta,
                       ),
                     ),
                 ],
@@ -1333,7 +1336,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                 Align(
                   alignment: Alignment.centerLeft,
                   child: BackButton(
-                    color: AppColors.textPrimary,
+                    color: context.palette.textPrimary,
                     onPressed: _goBack,
                   ),
                 ),
@@ -1370,28 +1373,30 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                 hasMore: commentsProvider.hasMore,
               );
 
+        final palette = context.palette;
+
         // Content with RefreshIndicator and floating SliverAppBar
         // Wrapped in Stack to add solid status bar background overlay
         return Stack(
           children: [
             RefreshIndicator(
               onRefresh: _onRefresh,
-              color: AppColors.primary,
+              color: palette.accent,
               child: CustomScrollView(
                 controller: _scrollController,
                 physics: const AlwaysScrollableScrollPhysics(),
                 slivers: [
                   // Pinned app bar that stays visible when scrolling
                   SliverAppBar(
-                    backgroundColor: AppColors.background,
+                    backgroundColor: palette.canvas,
                     surfaceTintColor: Colors.transparent,
-                    foregroundColor: AppColors.textPrimary,
+                    foregroundColor: palette.textPrimary,
                     // A deep-linked post is the sole route, so there is no
                     // implied back control; give it one that goes to the feed.
                     leading: (ModalRoute.canPopOf(context) ?? false)
                         ? null
                         : BackButton(
-                            color: AppColors.textPrimary,
+                            color: palette.textPrimary,
                             onPressed: _goBack,
                           ),
                     title: _buildCommunityTitle(),
@@ -1402,7 +1407,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                       ShareButton(
                         url: _postWebUrl,
                         useIconButton: true,
-                        color: AppColors.textPrimary,
+                        color: palette.textPrimary,
                       ),
                       PostOptionsMenu(
                         post: _post,
@@ -1454,7 +1459,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                       vertical: 16,
                                     ),
                                     height: 1,
-                                    color: AppColors.border,
+                                    color: palette.hairline,
                                   ),
 
                                   // Comments header with sort dropdown.

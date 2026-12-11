@@ -3,9 +3,9 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../constants/app_colors.dart';
 import '../providers/first_sign_in_provider.dart';
 import '../screens/first_sign_in/verify_email_screen.dart';
+import '../theme/coves_palette.dart';
 import 'email_verification_step.dart';
 
 /// Asks a Coves-hosted viewer with an unverified email to verify it. Shows
@@ -20,21 +20,22 @@ class VerifyEmailBanner extends StatelessWidget {
     if (!firstSignIn.showVerifyEmailBanner) {
       return const SizedBox.shrink();
     }
+    final palette = context.palette;
     final banner = Container(
       key: const Key('verify-email-banner'),
-      decoration: const BoxDecoration(
-        color: AppColors.backgroundSecondary,
-        border: Border(top: BorderSide(color: AppColors.border)),
+      decoration: BoxDecoration(
+        color: palette.surface,
+        border: Border(top: BorderSide(color: palette.border)),
       ),
       padding: const EdgeInsets.fromLTRB(16, 12, 8, 4),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Padding(
-            padding: EdgeInsets.only(right: 8),
+          Padding(
+            padding: const EdgeInsets.only(right: 8),
             child: Text(
               emailVerificationDescription,
-              style: TextStyle(color: AppColors.textPrimary, fontSize: 14),
+              style: TextStyle(color: palette.textPrimary, fontSize: 14),
             ),
           ),
           Row(
@@ -43,9 +44,9 @@ class VerifyEmailBanner extends StatelessWidget {
               TextButton(
                 key: const Key('verify-email-banner-dismiss'),
                 onPressed: firstSignIn.dismissVerifyEmailBanner,
-                child: const Text(
+                child: Text(
                   'Not now',
-                  style: TextStyle(color: AppColors.textSecondary),
+                  style: TextStyle(color: palette.textSecondary),
                 ),
               ),
               TextButton(
