@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
-import '../constants/app_colors.dart';
+import '../theme/coves_palette.dart';
 
 /// A modal bottom sheet for selecting an image source (gallery or camera).
 ///
@@ -19,7 +19,7 @@ abstract final class ImageSourcePicker {
   static Future<ImageSource?> show(BuildContext context) {
     return showModalBottomSheet<ImageSource>(
       context: context,
-      backgroundColor: AppColors.backgroundSecondary,
+      backgroundColor: context.palette.surface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
       ),
@@ -33,6 +33,7 @@ class _ImageSourcePickerSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     return SafeArea(
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 16),
@@ -44,14 +45,14 @@ class _ImageSourcePickerSheet extends StatelessWidget {
               height: 4,
               margin: const EdgeInsets.only(bottom: 16),
               decoration: BoxDecoration(
-                color: AppColors.border,
+                color: palette.border,
                 borderRadius: BorderRadius.circular(2),
               ),
             ),
-            const Text(
+            Text(
               'Select Image Source',
               style: TextStyle(
-                color: Colors.white,
+                color: palette.textPrimary,
                 fontSize: 18,
                 fontWeight: FontWeight.w600,
               ),
@@ -61,21 +62,18 @@ class _ImageSourcePickerSheet extends StatelessWidget {
               leading: Container(
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
-                  color: AppColors.primary.withValues(alpha: 0.1),
+                  color: palette.primary.withValues(alpha: 0.1),
                   borderRadius: BorderRadius.circular(8),
                 ),
-                child: const Icon(
-                  Icons.photo_library,
-                  color: AppColors.primary,
-                ),
+                child: Icon(Icons.photo_library, color: palette.primary),
               ),
-              title: const Text(
+              title: Text(
                 'Choose from Gallery',
-                style: TextStyle(color: Colors.white),
+                style: TextStyle(color: palette.textPrimary),
               ),
-              subtitle: const Text(
+              subtitle: Text(
                 'Select an existing photo',
-                style: TextStyle(color: AppColors.textSecondary, fontSize: 12),
+                style: TextStyle(color: palette.textSecondary, fontSize: 12),
               ),
               onTap: () => Navigator.pop(context, ImageSource.gallery),
             ),
@@ -83,18 +81,18 @@ class _ImageSourcePickerSheet extends StatelessWidget {
               leading: Container(
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
-                  color: AppColors.teal.withValues(alpha: 0.1),
+                  color: palette.link.withValues(alpha: 0.1),
                   borderRadius: BorderRadius.circular(8),
                 ),
-                child: const Icon(Icons.camera_alt, color: AppColors.teal),
+                child: Icon(Icons.camera_alt, color: palette.link),
               ),
-              title: const Text(
+              title: Text(
                 'Take a Photo',
-                style: TextStyle(color: Colors.white),
+                style: TextStyle(color: palette.textPrimary),
               ),
-              subtitle: const Text(
+              subtitle: Text(
                 'Use camera to capture',
-                style: TextStyle(color: AppColors.textSecondary, fontSize: 12),
+                style: TextStyle(color: palette.textSecondary, fontSize: 12),
               ),
               onTap: () => Navigator.pop(context, ImageSource.camera),
             ),

@@ -5,10 +5,10 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 
-import '../../constants/app_colors.dart';
 import '../../models/community.dart';
 import '../../services/api_exceptions.dart';
 import '../../services/coves_api_service.dart';
+import '../../theme/coves_palette.dart';
 import '../../utils/community_search_utils.dart';
 import '../../utils/display_utils.dart';
 import '../../utils/error_messages.dart';
@@ -271,11 +271,12 @@ class _CommunityPickerScreenState extends State<CommunityPickerScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: palette.canvas,
       appBar: AppBar(
-        backgroundColor: AppColors.background,
-        foregroundColor: Colors.white,
+        backgroundColor: palette.canvas,
+        foregroundColor: palette.textPrimary,
         title: Text(widget.title),
         elevation: 0,
         leading: IconButton(
@@ -292,12 +293,12 @@ class _CommunityPickerScreenState extends State<CommunityPickerScreen> {
               padding: const EdgeInsets.all(16),
               child: TextField(
                 controller: _searchController,
-                style: const TextStyle(color: Colors.white),
+                style: TextStyle(color: palette.textPrimary),
                 decoration: InputDecoration(
                   hintText: 'Search for a community',
-                  hintStyle: const TextStyle(color: AppColors.textPlaceholder),
+                  hintStyle: TextStyle(color: palette.textMuted),
                   filled: true,
-                  fillColor: AppColors.backgroundTertiary,
+                  fillColor: palette.recessed,
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
                     borderSide: BorderSide.none,
@@ -308,14 +309,14 @@ class _CommunityPickerScreenState extends State<CommunityPickerScreen> {
                   ),
                   focusedBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
-                    borderSide: const BorderSide(
-                      color: AppColors.primary,
+                    borderSide: BorderSide(
+                      color: palette.primary,
                       width: 2,
                     ),
                   ),
-                  prefixIcon: const Icon(
+                  prefixIcon: Icon(
                     Icons.search,
-                    color: AppColors.textPlaceholder,
+                    color: palette.textMuted,
                   ),
                   contentPadding: const EdgeInsets.symmetric(
                     horizontal: 16,
@@ -334,14 +335,15 @@ class _CommunityPickerScreenState extends State<CommunityPickerScreen> {
   }
 
   Widget _buildBody() {
+    final palette = context.palette;
     // A search shows its own state; the browse list's loading and error
     // states apply only when no search is active.
     final isSearchActive = _searchQuery.isNotEmpty;
 
     // Loading state (initial load or a search in flight)
     if (_isSearching || (!isSearchActive && _isLoading)) {
-      return const Center(
-        child: CircularProgressIndicator(color: AppColors.primary),
+      return Center(
+        child: CircularProgressIndicator(color: palette.primary),
       );
     }
 
@@ -353,16 +355,16 @@ class _CommunityPickerScreenState extends State<CommunityPickerScreen> {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              const Icon(
+              Icon(
                 Icons.error_outline,
                 size: 48,
-                color: AppColors.textPlaceholder,
+                color: palette.textMuted,
               ),
               const SizedBox(height: 16),
               Text(
                 _error!,
-                style: const TextStyle(
-                  color: AppColors.textSecondary,
+                style: TextStyle(
+                  color: palette.textSecondary,
                   fontSize: 16,
                 ),
                 textAlign: TextAlign.center,
@@ -371,8 +373,8 @@ class _CommunityPickerScreenState extends State<CommunityPickerScreen> {
               ElevatedButton(
                 onPressed: _loadCommunities,
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.primary,
-                  foregroundColor: Colors.white,
+                  backgroundColor: palette.primary,
+                  foregroundColor: palette.onPrimary,
                   padding: const EdgeInsets.symmetric(
                     horizontal: 24,
                     vertical: 12,
@@ -397,12 +399,12 @@ class _CommunityPickerScreenState extends State<CommunityPickerScreen> {
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Row(
               children: [
-                const Expanded(
+                Expanded(
                   child: Text(
                     "Couldn't search all communities. "
                     'Results may be incomplete.',
                     style: TextStyle(
-                      color: AppColors.textSecondary,
+                      color: palette.textSecondary,
                       fontSize: 13,
                     ),
                   ),
@@ -427,6 +429,7 @@ class _CommunityPickerScreenState extends State<CommunityPickerScreen> {
   }
 
   Widget _buildCommunityList() {
+    final palette = context.palette;
     // Empty state
     if (_filteredCommunities.isEmpty) {
       return Center(
@@ -435,18 +438,18 @@ class _CommunityPickerScreenState extends State<CommunityPickerScreen> {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              const Icon(
+              Icon(
                 Icons.search_off,
                 size: 48,
-                color: AppColors.textPlaceholder,
+                color: palette.textMuted,
               ),
               const SizedBox(height: 16),
               Text(
                 _searchController.text.trim().isEmpty
                     ? 'No communities found'
                     : 'No communities match your search',
-                style: const TextStyle(
-                  color: AppColors.textSecondary,
+                style: TextStyle(
+                  color: palette.textSecondary,
                   fontSize: 16,
                 ),
                 textAlign: TextAlign.center,
@@ -465,10 +468,10 @@ class _CommunityPickerScreenState extends State<CommunityPickerScreen> {
       itemBuilder: (context, index) {
         // Loading indicator at bottom
         if (index == _filteredCommunities.length) {
-          return const Padding(
-            padding: EdgeInsets.all(16),
+          return Padding(
+            padding: const EdgeInsets.all(16),
             child: Center(
-              child: CircularProgressIndicator(color: AppColors.primary),
+              child: CircularProgressIndicator(color: palette.primary),
             ),
           );
         }
@@ -480,6 +483,7 @@ class _CommunityPickerScreenState extends State<CommunityPickerScreen> {
   }
 
   Widget _buildCommunityTile(CommunityView community) {
+    final palette = context.palette;
     final memberCount = DisplayUtils.formatCount(community.memberCount ?? 0);
     final subscriberCount = DisplayUtils.formatCount(
       community.subscriberCount ?? 0,
@@ -510,8 +514,8 @@ class _CommunityPickerScreenState extends State<CommunityPickerScreen> {
         onTap: () => _onCommunityTap(community),
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-          decoration: const BoxDecoration(
-            border: Border(bottom: BorderSide(color: AppColors.inputBorder)),
+          decoration: BoxDecoration(
+            border: Border(bottom: BorderSide(color: palette.hairline)),
           ),
           child: Row(
             children: [
@@ -532,8 +536,8 @@ class _CommunityPickerScreenState extends State<CommunityPickerScreen> {
                     // Community name
                     Text(
                       community.displayName ?? community.name,
-                      style: const TextStyle(
-                        color: Colors.white,
+                      style: TextStyle(
+                        color: palette.textPrimary,
                         fontSize: 16,
                         fontWeight: FontWeight.bold,
                       ),
@@ -546,8 +550,8 @@ class _CommunityPickerScreenState extends State<CommunityPickerScreen> {
                       const SizedBox(height: 4),
                       Text(
                         descriptionLine,
-                        style: const TextStyle(
-                          color: AppColors.textSecondary,
+                        style: TextStyle(
+                          color: palette.textSecondary,
                           fontSize: 14,
                         ),
                         maxLines: 2,

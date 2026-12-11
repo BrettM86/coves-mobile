@@ -1,19 +1,20 @@
 import 'package:flutter/material.dart';
 
-import '../../constants/app_colors.dart';
 import '../../models/community.dart';
+import '../../theme/coves_palette.dart';
 
-const _titleStyle = TextStyle(
+TextStyle _titleStyle(CovesPalette palette) => TextStyle(
   fontSize: 15,
   fontWeight: FontWeight.w700,
-  color: AppColors.textPrimary,
+  color: palette.textPrimary,
 );
-const _bodyStyle = TextStyle(
+TextStyle _bodyStyle(CovesPalette palette) => TextStyle(
   fontSize: 13.5,
   height: 1.35,
-  color: AppColors.textSecondary,
+  color: palette.textSecondary,
 );
-const _failureStyle = TextStyle(fontSize: 13, color: AppColors.error);
+TextStyle _failureStyle(CovesPalette palette) =>
+    TextStyle(fontSize: 13, color: palette.error);
 
 /// Offers the viewer's open invitation to [role] in a community, with Accept
 /// and Decline. An ownership offer also says the current owner becomes a
@@ -42,13 +43,14 @@ class CommunityInvitationBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     final isOwnerOffer = role == CommunityRole.owner;
     final failureMessage = this.failureMessage;
     final onRetry = this.onRetry;
     // While Retry is offered, a fresh answer would drop the retained
     // submission and its idempotency key.
     final answerable = !busy && onRetry == null;
-    final accent = isOwnerOffer ? AppColors.coral : AppColors.teal;
+    final accent = isOwnerOffer ? palette.accent : palette.link;
     return _InvitationPanel(
       accentColor: accent,
       icon: isOwnerOffer
@@ -59,14 +61,14 @@ class CommunityInvitationBanner extends StatelessWidget {
           isOwnerOffer
               ? "You're offered ownership of this community."
               : "You're invited to moderate this community.",
-          style: _titleStyle,
+          style: _titleStyle(palette),
         ),
         if (isOwnerOffer) ...[
           const SizedBox(height: 4),
-          const Text(
+          Text(
             'Accepting makes you the owner. '
             'The current owner becomes a moderator.',
-            style: _bodyStyle,
+            style: _bodyStyle(palette),
           ),
         ],
         const SizedBox(height: 12),
@@ -96,9 +98,9 @@ class CommunityInvitationBanner extends StatelessWidget {
             OutlinedButton(
               onPressed: answerable ? onDecline : null,
               style: OutlinedButton.styleFrom(
-                foregroundColor: AppColors.textSecondary,
-                side: const BorderSide(color: AppColors.border),
-                backgroundColor: AppColors.backgroundSecondary,
+                foregroundColor: palette.textSecondary,
+                side: BorderSide(color: palette.border),
+                backgroundColor: palette.surface,
                 padding: const EdgeInsets.symmetric(
                   horizontal: 16,
                   vertical: 9,
@@ -118,7 +120,7 @@ class CommunityInvitationBanner extends StatelessWidget {
         ),
         if (failureMessage != null) ...[
           const SizedBox(height: 10),
-          Text(failureMessage, style: _failureStyle),
+          Text(failureMessage, style: _failureStyle(palette)),
           if (onRetry != null)
             Padding(
               padding: const EdgeInsets.only(top: 4),
@@ -151,10 +153,11 @@ class CommunityInvitationNotice extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     return _InvitationPanel(
-      accentColor: AppColors.textMeta,
+      accentColor: palette.textMeta,
       icon: Icons.info_outline_rounded,
-      children: [Text(message, style: _bodyStyle)],
+      children: [Text(message, style: _bodyStyle(palette))],
     );
   }
 }

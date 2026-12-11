@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../config/environment_config.dart';
-import '../constants/app_colors.dart';
 import '../models/label_attribution.dart';
 import '../models/moderation.dart';
 import '../models/moderation_subject_state.dart';
@@ -13,6 +12,7 @@ import '../providers/auth_provider.dart';
 import '../services/api_exceptions.dart';
 import '../services/coves_api_service.dart';
 import '../services/label_appeal_errors.dart';
+import '../theme/coves_palette.dart';
 import '../utils/community_handle_utils.dart';
 import 'moderation/moderation_action_sheet.dart';
 
@@ -60,6 +60,7 @@ class LabelAttributionLines extends StatelessWidget {
     if (attributions.isEmpty) {
       return const SizedBox.shrink();
     }
+    final palette = context.palette;
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -83,9 +84,9 @@ class LabelAttributionLines extends StatelessWidget {
                       widthFactor: 1,
                       child: Text(
                         labelAttributionLine(attribution),
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 13,
-                          color: AppColors.textSecondary,
+                          color: palette.textSecondary,
                         ),
                       ),
                     ),
@@ -111,7 +112,7 @@ class LabelAttributionLines extends StatelessWidget {
                     padding: const EdgeInsetsDirectional.only(start: 6),
                     alignment: AlignmentDirectional.centerStart,
                     iconSize: 18,
-                    color: AppColors.textLink,
+                    color: palette.link,
                     tooltip: 'About this label',
                     onPressed: () => _showExplanation(context, attribution),
                     icon: const Icon(Icons.error_outline),
@@ -291,18 +292,19 @@ class _LabelExplanationSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final bodyStyle = _sheetBodyStyle(context.palette);
     final appeal = onAppeal;
     return _LabelSheetFrame(
       title: labelAttributionLine(attribution),
       onClose: () => Navigator.of(context).pop(),
       children: [
-        Text(_explanation(attribution), style: _sheetBodyStyle),
+        Text(_explanation(attribution), style: bodyStyle),
         if (appeal != null) ...[
           const SizedBox(height: 8),
-          const Text(
+          Text(
             'If you think the label is wrong, you can appeal it once '
             'for this version.',
-            style: _sheetBodyStyle,
+            style: bodyStyle,
           ),
           const SizedBox(height: 16),
           FilledButton(
@@ -363,6 +365,7 @@ class _CommunityLabelExplanationSheetState
 
   @override
   Widget build(BuildContext context) {
+    final bodyStyle = _sheetBodyStyle(context.palette);
     final community = _community;
     final remote = community != null && community.isRemote;
     final appeal = remote || _resolving ? null : widget.onAppeal;
@@ -390,7 +393,7 @@ class _CommunityLabelExplanationSheetState
                 : 'Moderators of ${community.displayName} marked this '
                       'NSFW. It is hidden behind a warning for anyone who '
                       'blurs NSFW content.',
-            style: _sheetBodyStyle,
+            style: bodyStyle,
           ),
           if (remote) ...[
             const SizedBox(height: 8),
@@ -398,7 +401,7 @@ class _CommunityLabelExplanationSheetState
               '${community.displayName} is moderated on its home '
               'instance, ${community.origin?.trim()}. Its moderators '
               'there decide appeals of this label.',
-              style: _sheetBodyStyle,
+              style: bodyStyle,
             ),
           ],
         ],
@@ -410,7 +413,7 @@ class _CommunityLabelExplanationSheetState
                       "community's moderators to review it."
                 : 'If you think this label is wrong, ask the moderators '
                       'of ${community.displayName} to review it.',
-            style: _sheetBodyStyle,
+            style: bodyStyle,
           ),
           const SizedBox(height: 16),
           FilledButton(
@@ -594,6 +597,7 @@ class _LabelAppealSheetState extends State<_LabelAppealSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     final failureMessage = _failureMessage;
     return PopScope(
       canPop: !_sending,
@@ -628,18 +632,15 @@ class _LabelAppealSheetState extends State<_LabelAppealSheet> {
                     vertical: 10,
                   ),
                   decoration: BoxDecoration(
-                    color: AppColors.error.withValues(alpha: 0.12),
+                    color: palette.error.withValues(alpha: 0.12),
                     borderRadius: BorderRadius.circular(10),
                     border: Border.all(
-                      color: AppColors.error.withValues(alpha: 0.35),
+                      color: palette.error.withValues(alpha: 0.35),
                     ),
                   ),
                   child: Text(
                     failureMessage,
-                    style: const TextStyle(
-                      fontSize: 13,
-                      color: AppColors.error,
-                    ),
+                    style: TextStyle(fontSize: 13, color: palette.error),
                   ),
                 ),
               ],
@@ -648,11 +649,11 @@ class _LabelAppealSheetState extends State<_LabelAppealSheet> {
                 style: _sheetConfirmStyle,
                 onPressed: _sending ? null : _send,
                 child: _sending
-                    ? const SizedBox.square(
+                    ? SizedBox.square(
                         dimension: 20,
                         child: CircularProgressIndicator(
                           strokeWidth: 2,
-                          color: Colors.black,
+                          color: palette.onPrimary,
                           semanticsLabel: 'Sending appeal',
                         ),
                       )
@@ -667,11 +668,8 @@ class _LabelAppealSheetState extends State<_LabelAppealSheet> {
 }
 
 /// Body copy in the label sheets.
-const _sheetBodyStyle = TextStyle(
-  fontSize: 14,
-  height: 1.4,
-  color: AppColors.textSecondary,
-);
+TextStyle _sheetBodyStyle(CovesPalette palette) =>
+    TextStyle(fontSize: 14, height: 1.4, color: palette.textSecondary);
 
 /// The full-width confirm button in the label sheets.
 final _sheetConfirmStyle = FilledButton.styleFrom(
@@ -694,6 +692,7 @@ class _LabelSheetHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     // A minimum, not a fixed height: a long title wraps.
     return ConstrainedBox(
       constraints: BoxConstraints(minHeight: math.min(54, sheetHeight)),
@@ -704,17 +703,17 @@ class _LabelSheetHeader extends StatelessWidget {
             Expanded(
               child: Text(
                 title,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 18,
                   fontWeight: FontWeight.w700,
                   letterSpacing: -0.3,
-                  color: AppColors.textPrimary,
+                  color: palette.textPrimary,
                 ),
               ),
             ),
             IconButton(
               tooltip: 'Close',
-              color: AppColors.textSecondary,
+              color: palette.textSecondary,
               constraints: BoxConstraints(
                 minWidth: 40,
                 maxWidth: 48,

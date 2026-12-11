@@ -8,13 +8,13 @@ import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../config/environment_config.dart';
-import '../../constants/app_colors.dart';
 import '../../constants/signup_constants.dart';
 import '../../constants/web_client_paths.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/sign_in_progress_tracker.dart';
 import '../../providers/signup_controller.dart';
 import '../../services/signup_api_service.dart';
+import '../../theme/coves_palette.dart';
 import '../../widgets/turnstile_challenge.dart';
 
 /// How the sign-up screen was left.
@@ -322,11 +322,11 @@ class _SignupScreenState extends State<SignupScreen> {
     });
     if (failed && current) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
+        SnackBar(
+          content: const Text(
             'The verification check couldn’t be completed. Try again.',
           ),
-          backgroundColor: AppColors.error,
+          backgroundColor: context.palette.error,
         ),
       );
     }
@@ -368,9 +368,9 @@ class _SignupScreenState extends State<SignupScreen> {
     }
     if (!launched && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Couldn’t open the page. Try again.'),
-          backgroundColor: AppColors.error,
+        SnackBar(
+          content: const Text('Couldn’t open the page. Try again.'),
+          backgroundColor: context.palette.error,
         ),
       );
     }
@@ -379,6 +379,7 @@ class _SignupScreenState extends State<SignupScreen> {
   @override
   Widget build(BuildContext context) {
     final controller = _controller;
+    final palette = context.palette;
     final backReturnsToAccount =
         controller.card == SignupCard.email &&
         !controller.busy &&
@@ -399,10 +400,10 @@ class _SignupScreenState extends State<SignupScreen> {
         }
       },
       child: Scaffold(
-        backgroundColor: AppColors.background,
+        backgroundColor: palette.canvas,
         appBar: AppBar(
-          backgroundColor: AppColors.background,
-          foregroundColor: AppColors.textPrimary,
+          backgroundColor: palette.canvas,
+          foregroundColor: palette.textPrimary,
           elevation: 0,
           scrolledUnderElevation: 0,
         ),
@@ -420,8 +421,8 @@ class _SignupScreenState extends State<SignupScreen> {
                 children: [
                   Text(
                     'Step ${controller.card.index + 1} of 3',
-                    style: const TextStyle(
-                      color: AppColors.textSecondary,
+                    style: TextStyle(
+                      color: palette.textSecondary,
                       fontSize: 13,
                       fontWeight: FontWeight.w500,
                     ),
@@ -431,8 +432,8 @@ class _SignupScreenState extends State<SignupScreen> {
                     header: true,
                     child: Text(
                       cardTitle,
-                      style: const TextStyle(
-                        color: AppColors.textPrimary,
+                      style: TextStyle(
+                        color: palette.textPrimary,
                         fontSize: 24,
                         fontWeight: FontWeight.w600,
                         letterSpacing: -0.5,
@@ -502,7 +503,7 @@ class _SignupScreenState extends State<SignupScreen> {
             excluding: !active,
             child: IgnorePointer(
               ignoring: !active,
-              child: ColoredBox(color: AppColors.background, child: child),
+              child: ColoredBox(color: context.palette.canvas, child: child),
             ),
           ),
         ),
@@ -512,12 +513,13 @@ class _SignupScreenState extends State<SignupScreen> {
 
   Widget _buildAccountCard() {
     final controller = _controller;
+    final palette = context.palette;
     final availabilityText = _availabilityText();
     final passwordHintColor = controller.password.isEmpty
-        ? AppColors.textSecondary
+        ? palette.textSecondary
         : controller.password.length < SignupConstants.passwordMinLength
-        ? AppColors.error
-        : AppColors.success;
+        ? palette.error
+        : palette.success;
 
     // Only a created account is saved: leaving without one drops the
     // entries instead of offering to save them. Keeping the group scoped to
@@ -597,7 +599,7 @@ class _SignupScreenState extends State<SignupScreen> {
                     ? Icons.visibility_outlined
                     : Icons.visibility_off_outlined,
                 size: 20,
-                color: AppColors.textSecondary,
+                color: palette.textSecondary,
               ),
               visualDensity: VisualDensity.compact,
               padding: EdgeInsets.zero,
@@ -629,25 +631,28 @@ class _SignupScreenState extends State<SignupScreen> {
     );
   }
 
-  Widget? _availabilityMark() => switch (_controller.availability) {
-    AvailabilityState.available => const Icon(
-      Icons.check,
-      key: ValueKey('signup-availability-mark-available'),
-      color: AppColors.success,
-      size: 20,
-    ),
-    AvailabilityState.taken ||
-    AvailabilityState.reserved ||
-    AvailabilityState.invalid ||
-    AvailabilityState.invalidCharacters ||
-    AvailabilityState.tooLong => const Icon(
-      Icons.close,
-      key: ValueKey('signup-availability-mark-unavailable'),
-      color: AppColors.error,
-      size: 20,
-    ),
-    _ => null,
-  };
+  Widget? _availabilityMark() {
+    final palette = context.palette;
+    return switch (_controller.availability) {
+      AvailabilityState.available => Icon(
+        Icons.check,
+        key: const ValueKey('signup-availability-mark-available'),
+        color: palette.success,
+        size: 20,
+      ),
+      AvailabilityState.taken ||
+      AvailabilityState.reserved ||
+      AvailabilityState.invalid ||
+      AvailabilityState.invalidCharacters ||
+      AvailabilityState.tooLong => Icon(
+        Icons.close,
+        key: const ValueKey('signup-availability-mark-unavailable'),
+        color: palette.error,
+        size: 20,
+      ),
+      _ => null,
+    };
+  }
 
   String _availabilityText() {
     final controller = _controller;
@@ -671,17 +676,21 @@ class _SignupScreenState extends State<SignupScreen> {
     };
   }
 
-  Color _availabilityColor() => switch (_controller.availability) {
-    AvailabilityState.taken ||
-    AvailabilityState.reserved ||
-    AvailabilityState.invalid ||
-    AvailabilityState.invalidCharacters ||
-    AvailabilityState.tooLong => AppColors.error,
-    _ => AppColors.textSecondary,
-  };
+  Color _availabilityColor() {
+    final palette = context.palette;
+    return switch (_controller.availability) {
+      AvailabilityState.taken ||
+      AvailabilityState.reserved ||
+      AvailabilityState.invalid ||
+      AvailabilityState.invalidCharacters ||
+      AvailabilityState.tooLong => palette.error,
+      _ => palette.textSecondary,
+    };
+  }
 
   Widget _buildEmailCard() {
     final controller = _controller;
+    final palette = context.palette;
     final emailInvalid =
         _emailTouched &&
         controller.email.trim().isNotEmpty &&
@@ -711,16 +720,16 @@ class _SignupScreenState extends State<SignupScreen> {
             child: emailInvalid
                 ? Semantics(
                     liveRegion: true,
-                    child: const Text(
+                    child: Text(
                       'Enter a valid email address, like name@example.com.',
-                      key: ValueKey('signup-email-invalid'),
-                      style: TextStyle(color: AppColors.error, fontSize: 14),
+                      key: const ValueKey('signup-email-invalid'),
+                      style: TextStyle(color: palette.error, fontSize: 14),
                     ),
                   )
-                : const Text(
+                : Text(
                     'We’ll send a code to confirm it.',
                     style: TextStyle(
-                      color: AppColors.textSecondary,
+                      color: palette.textSecondary,
                       fontSize: 14,
                     ),
                   ),
@@ -745,7 +754,7 @@ class _SignupScreenState extends State<SignupScreen> {
           style: TextButton.styleFrom(
             minimumSize: const Size.fromHeight(48),
             shape: const StadiumBorder(),
-            foregroundColor: AppColors.textSecondary,
+            foregroundColor: palette.textSecondary,
           ),
           child: const Text('Back'),
         ),
@@ -759,6 +768,7 @@ class _SignupScreenState extends State<SignupScreen> {
     required String path,
     double fontSize = 14,
   }) {
+    final palette = context.palette;
     return Semantics(
       link: true,
       child: InkWell(
@@ -767,11 +777,11 @@ class _SignupScreenState extends State<SignupScreen> {
         child: Text(
           label,
           style: TextStyle(
-            color: AppColors.textLink,
+            color: palette.link,
             fontSize: fontSize,
             fontWeight: FontWeight.w600,
             decoration: TextDecoration.underline,
-            decorationColor: AppColors.textLink,
+            decorationColor: palette.link,
           ),
         ),
       ),
@@ -780,6 +790,7 @@ class _SignupScreenState extends State<SignupScreen> {
 
   Widget _buildCodeCard() {
     final controller = _controller;
+    final palette = context.palette;
     final canSubmit =
         controller.canSubmitCode &&
         !_solvingInBrowser &&
@@ -796,7 +807,7 @@ class _SignupScreenState extends State<SignupScreen> {
       children: [
         Text(
           'Enter the 6-digit code sent to ${controller.codeSentTo ?? ''}.',
-          style: const TextStyle(color: AppColors.textSecondary, fontSize: 14),
+          style: TextStyle(color: palette.textSecondary, fontSize: 14),
         ),
         const SizedBox(height: 4),
         Align(
@@ -809,14 +820,14 @@ class _SignupScreenState extends State<SignupScreen> {
                   !controller.busy && !controller.finished && !_solvingInBrowser
                   ? controller.changeEmail
                   : null,
-              child: const Text(
+              child: Text(
                 'Change email',
                 style: TextStyle(
-                  color: AppColors.textLink,
+                  color: palette.link,
                   fontSize: 14,
                   fontWeight: FontWeight.w500,
                   decoration: TextDecoration.underline,
-                  decorationColor: AppColors.textLink,
+                  decorationColor: palette.link,
                 ),
               ),
             ),
@@ -849,7 +860,7 @@ class _SignupScreenState extends State<SignupScreen> {
           child: const Text('Create account'),
         ),
         const SizedBox(height: 24),
-        const Divider(color: AppColors.border, height: 1),
+        Divider(color: palette.border, height: 1),
         const SizedBox(height: 16),
         InkWell(
           key: const ValueKey('signup-resend-help'),
@@ -876,14 +887,14 @@ class _SignupScreenState extends State<SignupScreen> {
               children: [
                 Icon(
                   _resendOpen ? Icons.expand_more : Icons.chevron_right,
-                  color: AppColors.textPrimary,
+                  color: palette.textPrimary,
                   size: 18,
                 ),
                 const SizedBox(width: 6),
-                const Text(
+                Text(
                   'Didn’t get a code?',
                   style: TextStyle(
-                    color: AppColors.textPrimary,
+                    color: palette.textPrimary,
                     fontSize: 14,
                     fontWeight: FontWeight.w500,
                   ),
@@ -895,9 +906,9 @@ class _SignupScreenState extends State<SignupScreen> {
         if (_card == SignupCard.code && _resendMounted && _resendOpen) ...[
           const SizedBox(height: 12),
           ..._alertFor(SignupCard.code, resend: true),
-          const Text(
+          Text(
             'Complete the check below to send a new code.',
-            style: TextStyle(color: AppColors.textSecondary, fontSize: 14),
+            style: TextStyle(color: palette.textSecondary, fontSize: 14),
           ),
           const SizedBox(height: 12),
           _buildTurnstile(SignupCard.code),
@@ -926,13 +937,14 @@ class _SignupScreenState extends State<SignupScreen> {
   /// Verify in browser, or, while a browser token is held there, the
   /// verified note.
   Widget _buildTurnstile(SignupCard card) {
+    final palette = context.palette;
     if (_captchaUnavailable && _token != null) {
       return Container(
         key: const ValueKey('signup-captcha-verified'),
         padding: const EdgeInsets.all(12),
-        child: const Text(
+        child: Text(
           'Verified in browser.',
-          style: TextStyle(color: AppColors.success),
+          style: TextStyle(color: palette.success),
         ),
       );
     }
@@ -941,14 +953,14 @@ class _SignupScreenState extends State<SignupScreen> {
       return Container(
         key: const ValueKey('signup-captcha-unavailable'),
         padding: const EdgeInsets.all(12),
-        decoration: _alertDecoration,
+        decoration: _alertDecoration(palette),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
+            Text(
               'The verification check couldn’t load. Check your connection '
               'and try again.',
-              style: TextStyle(color: AppColors.textPrimary),
+              style: TextStyle(color: palette.textPrimary),
             ),
             const SizedBox(height: 4),
             Wrap(
@@ -991,6 +1003,7 @@ class _SignupScreenState extends State<SignupScreen> {
     if (error == null || error.card != card || error.resend != resend) {
       return const [];
     }
+    final palette = context.palette;
     final message = error.message;
     final logInAction = switch (error.code) {
       SignupErrorCode.alreadyRegistered => _logIn,
@@ -1005,20 +1018,17 @@ class _SignupScreenState extends State<SignupScreen> {
         child: Container(
           key: const ValueKey('signup-alert'),
           padding: const EdgeInsets.all(12),
-          decoration: _alertDecoration,
+          decoration: _alertDecoration(palette),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
                 _errorMessage(error.code),
-                style: const TextStyle(color: AppColors.textPrimary),
+                style: TextStyle(color: palette.textPrimary),
               ),
               if (message != null && message.isNotEmpty) ...[
                 const SizedBox(height: 4),
-                Text(
-                  message,
-                  style: const TextStyle(color: AppColors.textSecondary),
-                ),
+                Text(message, style: TextStyle(color: palette.textSecondary)),
               ],
               if (logInAction != null) ...[
                 const SizedBox(height: 4),
@@ -1039,8 +1049,9 @@ class _SignupScreenState extends State<SignupScreen> {
   }
 
   Widget _buildFooter() {
-    const agreementStyle = TextStyle(
-      color: AppColors.textSecondary,
+    final palette = context.palette;
+    final agreementStyle = TextStyle(
+      color: palette.textSecondary,
       fontSize: 12,
     );
     return Column(
@@ -1050,9 +1061,9 @@ class _SignupScreenState extends State<SignupScreen> {
           alignment: WrapAlignment.center,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            const Text(
+            Text(
               'Already have an account?',
-              style: TextStyle(color: AppColors.textSecondary),
+              style: TextStyle(color: palette.textSecondary),
             ),
             TextButton(
               key: const ValueKey('signup-log-in'),
@@ -1094,7 +1105,7 @@ class _SignupScreenState extends State<SignupScreen> {
                       path: WebClientPaths.privacy,
                       fontSize: 12,
                     ),
-                    const Text('.', style: agreementStyle),
+                    Text('.', style: agreementStyle),
                   ],
                 ),
               ),
@@ -1201,8 +1212,9 @@ class _LineFieldState extends State<_LineField> {
 
   @override
   Widget build(BuildContext context) {
-    final lineColor = _focused ? AppColors.coral : AppColors.textMeta;
-    final iconColor = _focused ? AppColors.coral : AppColors.textSecondary;
+    final palette = context.palette;
+    final lineColor = _focused ? palette.accent : palette.textMeta;
+    final iconColor = _focused ? palette.accent : palette.textSecondary;
 
     final field = TextField(
       key: widget.fieldKey,
@@ -1218,14 +1230,14 @@ class _LineFieldState extends State<_LineField> {
       maxLength: widget.maxLength,
       autofillHints: widget.autofillHints,
       textInputAction: widget.textInputAction,
-      style: _fieldTextStyle,
+      style: TextStyle(color: palette.textPrimary, fontSize: 16),
       decoration: InputDecoration(
         border: InputBorder.none,
         isCollapsed: true,
         contentPadding: const EdgeInsets.symmetric(vertical: 12),
         counterText: '',
         hintText: widget.hintText,
-        hintStyle: const TextStyle(color: AppColors.textMeta, fontSize: 16),
+        hintStyle: TextStyle(color: palette.textMeta, fontSize: 16),
       ),
     );
 
@@ -1235,8 +1247,8 @@ class _LineFieldState extends State<_LineField> {
         ExcludeSemantics(
           child: Text(
             widget.label,
-            style: const TextStyle(
-              color: AppColors.textSecondary,
+            style: TextStyle(
+              color: palette.textSecondary,
               fontSize: 14,
               fontWeight: FontWeight.w500,
             ),
@@ -1376,7 +1388,7 @@ class _HandleSuffixFormatter extends TextInputFormatter {
   }
 }
 
-/// Renders the trailing handle suffix in [AppColors.textMeta] and clamps
+/// Renders the trailing handle suffix in [CovesPalette.textMeta] and clamps
 /// cursor/selection before it so the user only edits the local username part.
 class _HandleEditingController extends TextEditingController {
   _HandleEditingController({required this.suffix});
@@ -1431,7 +1443,7 @@ class _HandleEditingController extends TextEditingController {
     final localLength = text.length - suffix.length;
     final localPart = text.substring(0, localLength);
     final suffixStyle = (style ?? const TextStyle()).copyWith(
-      color: AppColors.textMeta,
+      color: context.palette.textMeta,
     );
     final composing = value.composing;
     final hasComposing =
@@ -1461,15 +1473,13 @@ class _HandleEditingController extends TextEditingController {
   }
 }
 
-const _fieldTextStyle = TextStyle(color: AppColors.textPrimary, fontSize: 16);
-
 final ButtonStyle _buttonStyle = FilledButton.styleFrom(
   minimumSize: const Size.fromHeight(48),
   shape: const StadiumBorder(),
 );
 
-final BoxDecoration _alertDecoration = BoxDecoration(
-  color: AppColors.error.withValues(alpha: 0.12),
+BoxDecoration _alertDecoration(CovesPalette palette) => BoxDecoration(
+  color: palette.error.withValues(alpha: 0.12),
   borderRadius: BorderRadius.circular(12),
-  border: Border.all(color: AppColors.error.withValues(alpha: 0.5)),
+  border: Border.all(color: palette.error.withValues(alpha: 0.5)),
 );

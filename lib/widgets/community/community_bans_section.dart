@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 
-import '../../constants/app_colors.dart';
 import '../../models/community_moderation.dart';
 import '../../providers/viewer_authority_provider.dart';
 import '../../services/api_exceptions.dart';
@@ -12,6 +11,7 @@ import '../../services/community_moderation_flow.dart';
 import '../../services/community_roster.dart';
 import '../../services/coves_api_service.dart';
 import '../../services/moderation_errors.dart';
+import '../../theme/coves_palette.dart';
 import '../../utils/cursor_pagination_controller.dart';
 import '../community_ban_notice.dart';
 import '../moderation/community_ban_sheet.dart';
@@ -332,21 +332,22 @@ class _CommunityBansSectionState extends State<CommunityBansSection> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     return ModToolsPanel(
       title: 'Banned accounts',
       icon: Icons.block_rounded,
-      accentColor: AppColors.error,
+      accentColor: palette.error,
       children: [
         if (widget.canBan && _forbiddenRead == null) ...[
-          _buildBanField(),
+          _buildBanField(palette),
           const SizedBox(height: 14),
         ],
-        ..._buildList(),
+        ..._buildList(context, palette),
       ],
     );
   }
 
-  Widget _buildBanField() {
+  Widget _buildBanField(CovesPalette palette) {
     final notFound = _notFound;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -359,7 +360,7 @@ class _CommunityBansSectionState extends State<CommunityBansSection> {
           buttonLabel: 'Find account',
           prefixIcon: Icons.person_search_outlined,
           textInputAction: TextInputAction.search,
-          accentColor: AppColors.error,
+          accentColor: palette.error,
           busy: _finding,
           onSubmit: _finding ? null : _findAccount,
         ),
@@ -369,11 +370,11 @@ class _CommunityBansSectionState extends State<CommunityBansSection> {
     );
   }
 
-  List<Widget> _buildList() {
-    const noteStyle = TextStyle(fontSize: 14, color: AppColors.textSecondary);
-    const spinner = Padding(
-      padding: EdgeInsets.symmetric(vertical: 24),
-      child: Center(child: CircularProgressIndicator(color: AppColors.primary)),
+  List<Widget> _buildList(BuildContext context, CovesPalette palette) {
+    final noteStyle = TextStyle(fontSize: 14, color: palette.textSecondary);
+    final spinner = Padding(
+      padding: const EdgeInsets.symmetric(vertical: 24),
+      child: Center(child: CircularProgressIndicator(color: palette.primary)),
     );
     if (_forbiddenRead != null) {
       return const [
@@ -385,14 +386,14 @@ class _CommunityBansSectionState extends State<CommunityBansSection> {
       ];
     }
     if (_bans.isLoading) {
-      return const [spinner];
+      return [spinner];
     }
     if (_bans.error != null) {
       return [
-        const Text(_bansUnavailable, style: noteStyle),
+        Text(_bansUnavailable, style: noteStyle),
         const SizedBox(height: 10),
         OutlinedButton(
-          style: modToolsOutlinedButtonStyle(),
+          style: modToolsOutlinedButtonStyle(context),
           onPressed: _bans.retry,
           child: const Text('Retry'),
         ),
@@ -400,25 +401,25 @@ class _CommunityBansSectionState extends State<CommunityBansSection> {
     }
     final bans = _bans.items;
     if (bans.isEmpty) {
-      return const [
+      return [
         ModToolsEmptyState(
           icon: Icons.check_circle_outline_rounded,
-          iconColor: AppColors.teal,
+          iconColor: palette.link,
           message: 'No banned accounts.',
         ),
       ];
     }
     return [
       for (var i = 0; i < bans.length; i++)
-        _buildRow(bans[i], isLast: i == bans.length - 1),
+        _buildRow(bans[i], palette, isLast: i == bans.length - 1),
       if (_bans.isLoadingMore)
         spinner
       else if (_bans.loadMoreError != null) ...[
         const SizedBox(height: 12),
-        const Text(_bansUnavailable, style: noteStyle),
+        Text(_bansUnavailable, style: noteStyle),
         const SizedBox(height: 8),
         OutlinedButton(
-          style: modToolsOutlinedButtonStyle(),
+          style: modToolsOutlinedButtonStyle(context),
           onPressed: _bans.retryLoadMore,
           child: const Text('Retry'),
         ),
@@ -426,7 +427,7 @@ class _CommunityBansSectionState extends State<CommunityBansSection> {
         const SizedBox(height: 12),
         Center(
           child: OutlinedButton(
-            style: modToolsOutlinedButtonStyle(),
+            style: modToolsOutlinedButtonStyle(context),
             onPressed: _bans.loadMore,
             child: const Text('Load more'),
           ),
@@ -435,10 +436,14 @@ class _CommunityBansSectionState extends State<CommunityBansSection> {
     ];
   }
 
-  Widget _buildRow(CommunityBan ban, {bool isLast = false}) {
+  Widget _buildRow(
+    CommunityBan ban,
+    CovesPalette palette, {
+    bool isLast = false,
+  }) {
     final reason = ban.reason;
     final expiresAt = ban.expiresAt;
-    const detailStyle = TextStyle(fontSize: 13, color: AppColors.textSecondary);
+    final detailStyle = TextStyle(fontSize: 13, color: palette.textSecondary);
     // One node per row reading its texts, with its Unban button as a child
     // node.
     return Semantics(
@@ -457,10 +462,10 @@ class _CommunityBansSectionState extends State<CommunityBansSection> {
                     _label(ban.subject),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 15,
                       fontWeight: FontWeight.w600,
-                      color: AppColors.textPrimary,
+                      color: palette.textPrimary,
                     ),
                   ),
                   if (reason != null && reason.isNotEmpty) ...[
@@ -470,11 +475,11 @@ class _CommunityBansSectionState extends State<CommunityBansSection> {
                   const SizedBox(height: 6),
                   Row(
                     children: [
-                      const ExcludeSemantics(
+                      ExcludeSemantics(
                         child: Icon(
                           Icons.schedule_rounded,
                           size: 14,
-                          color: AppColors.textMeta,
+                          color: palette.textMeta,
                         ),
                       ),
                       const SizedBox(width: 5),
@@ -483,9 +488,9 @@ class _CommunityBansSectionState extends State<CommunityBansSection> {
                           expiresAt == null
                               ? 'Permanent'
                               : 'Ends ${formatCommunityBanDate(expiresAt)}',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 12.5,
-                            color: AppColors.textMeta,
+                            color: palette.textMeta,
                           ),
                         ),
                       ),
@@ -500,18 +505,16 @@ class _CommunityBansSectionState extends State<CommunityBansSection> {
               children: [
                 ModToolsBadge(
                   label: ban.active ? 'In force' : 'Ended',
-                  color: ban.active ? AppColors.error : AppColors.textMeta,
+                  color: ban.active ? palette.error : palette.textMeta,
                   backgroundColor: ban.active
                       ? null
-                      : AppColors.border.withValues(alpha: 0.45),
-                  borderColor: ban.active ? null : AppColors.border,
+                      : palette.border.withValues(alpha: 0.45),
+                  borderColor: ban.active ? null : palette.border,
                 ),
                 if (ban.active && widget.canUnban) ...[
                   const SizedBox(height: 8),
                   TextButton(
-                    style: modToolsActionButtonStyle(
-                      foreground: AppColors.teal,
-                    ),
+                    style: modToolsActionButtonStyle(foreground: palette.link),
                     onPressed: _unbanning.contains(ban.uri)
                         ? null
                         : () => _unban(ban),
@@ -570,33 +573,34 @@ class _UnbanDialogState extends State<_UnbanDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     final label = widget.accountLabel;
     return AlertDialog(
-      backgroundColor: AppColors.backgroundSecondary,
+      backgroundColor: palette.surface,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
-        side: const BorderSide(color: AppColors.border),
+        side: BorderSide(color: palette.border),
       ),
       title: Text(
         'Unban $label?',
-        style: const TextStyle(
+        style: TextStyle(
           fontSize: 18,
           fontWeight: FontWeight.w700,
-          color: AppColors.textPrimary,
+          color: palette.textPrimary,
         ),
       ),
       content: Text(
         '$label will be able to take part in this community again.',
-        style: const TextStyle(fontSize: 14, color: AppColors.textSecondary),
+        style: TextStyle(fontSize: 14, color: palette.textSecondary),
       ),
       actions: [
         TextButton(
-          style: TextButton.styleFrom(foregroundColor: AppColors.textSecondary),
+          style: TextButton.styleFrom(foregroundColor: palette.textSecondary),
           onPressed: () => Navigator.of(context).pop(false),
           child: const Text('Cancel'),
         ),
         TextButton(
-          style: modToolsActionButtonStyle(foreground: AppColors.teal),
+          style: modToolsActionButtonStyle(foreground: palette.link),
           onPressed: _sessionEnded
               ? null
               : () => Navigator.of(context).pop(true),

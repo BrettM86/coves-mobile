@@ -7,11 +7,11 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 
-import '../../constants/app_colors.dart';
 import '../../constants/app_typography.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/sign_in_progress_tracker.dart';
 import '../../services/coves_auth_service.dart';
+import '../../theme/coves_palette.dart';
 import '../../utils/app_route_observer.dart';
 import '../../widgets/primary_button.dart';
 import 'signup_screen.dart';
@@ -76,84 +76,90 @@ class _LoginScreenState extends State<LoginScreen> with RouteAware {
   void _showHandleHelpDialog() {
     showDialog(
       context: context,
-      builder: (context) => AlertDialog(
-        backgroundColor: AppColors.backgroundSecondary,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(20),
-          side: const BorderSide(color: AppColors.border),
-        ),
-        title: const Text(
-          'What is a handle?',
-          style: TextStyle(
-            color: AppColors.textPrimary,
-            fontWeight: FontWeight.w700,
-            fontSize: 20,
+      builder: (context) {
+        final palette = context.palette;
+        return AlertDialog(
+          backgroundColor: palette.surface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+            side: BorderSide(color: palette.border),
           ),
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Your handle is your unique identifier on the AT '
-              'Protocol network.',
-              style: TextStyle(
-                color: AppColors.textSecondary,
-                fontSize: 15,
-                height: 1.5,
-              ),
+          title: Text(
+            'What is a handle?',
+            style: TextStyle(
+              color: palette.textPrimary,
+              fontWeight: FontWeight.w700,
+              fontSize: 20,
             ),
-            const SizedBox(height: 16),
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: AppColors.teal.withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(
-                  color: AppColors.teal.withValues(alpha: 0.3),
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Your handle is your unique identifier on the AT '
+                'Protocol network.',
+                style: TextStyle(
+                  color: palette.textSecondary,
+                  fontSize: 15,
+                  height: 1.5,
                 ),
               ),
-              child: const Row(
-                children: [
-                  Icon(Icons.alternate_email, color: AppColors.teal, size: 20),
-                  SizedBox(width: 10),
-                  Text(
-                    'alice.bsky.social',
-                    style: TextStyle(
-                      color: AppColors.teal,
-                      fontWeight: FontWeight.w600,
-                      fontSize: 14,
-                    ),
+              const SizedBox(height: 16),
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: palette.link.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: palette.link.withValues(alpha: 0.3),
                   ),
-                ],
+                ),
+                child: Row(
+                  children: [
+                    Icon(Icons.alternate_email, color: palette.link, size: 20),
+                    const SizedBox(width: 10),
+                    Text(
+                      'alice.bsky.social',
+                      style: TextStyle(
+                        color: palette.link,
+                        fontWeight: FontWeight.w600,
+                        fontSize: 14,
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ),
-            const SizedBox(height: 16),
-            const Text(
-              'If you don\'t have one yet, tap Create account to make '
-              'one on Coves.',
-              style: TextStyle(
-                color: AppColors.textMuted,
-                fontSize: 13,
-                height: 1.5,
+              const SizedBox(height: 16),
+              Text(
+                'If you don\'t have one yet, tap Create account to make '
+                'one on Coves.',
+                style: TextStyle(
+                  color: palette.textMuted,
+                  fontSize: 13,
+                  height: 1.5,
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              style: TextButton.styleFrom(
+                foregroundColor: palette.accent,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 20,
+                  vertical: 12,
+                ),
+              ),
+              child: const Text(
+                'Got it',
+                style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
               ),
             ),
           ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            style: TextButton.styleFrom(
-              foregroundColor: AppColors.coral,
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-            ),
-            child: const Text(
-              'Got it',
-              style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
-            ),
-          ),
-        ],
-      ),
+        );
+      },
     );
   }
 
@@ -302,7 +308,7 @@ class _LoginScreenState extends State<LoginScreen> with RouteAware {
                   : 'Invalid handle. Please check it and try again.',
               style: const TextStyle(fontWeight: FontWeight.w500),
             ),
-            backgroundColor: AppColors.error,
+            backgroundColor: context.palette.error,
             behavior: SnackBarBehavior.floating,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(12),
@@ -369,7 +375,7 @@ class _LoginScreenState extends State<LoginScreen> with RouteAware {
               userMessage,
               style: const TextStyle(fontWeight: FontWeight.w500),
             ),
-            backgroundColor: AppColors.error,
+            backgroundColor: context.palette.error,
             behavior: SnackBarBehavior.floating,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(12),
@@ -400,6 +406,7 @@ class _LoginScreenState extends State<LoginScreen> with RouteAware {
   @override
   Widget build(BuildContext context) {
     final screenHeight = MediaQuery.of(context).size.height;
+    final palette = context.palette;
 
     return PopScope(
       canPop: false,
@@ -409,7 +416,7 @@ class _LoginScreenState extends State<LoginScreen> with RouteAware {
         }
       },
       child: Scaffold(
-        backgroundColor: AppColors.background,
+        backgroundColor: palette.canvas,
         resizeToAvoidBottomInset: false,
         body: Stack(
           children: [
@@ -426,8 +433,8 @@ class _LoginScreenState extends State<LoginScreen> with RouteAware {
                     end: Alignment.bottomCenter,
                     colors: [
                       Colors.transparent,
-                      AppColors.teal.withValues(alpha: 0.06),
-                      AppColors.teal.withValues(alpha: 0.12),
+                      palette.link.withValues(alpha: 0.06),
+                      palette.link.withValues(alpha: 0.12),
                     ],
                   ),
                 ),
@@ -523,6 +530,7 @@ class _LoginScreenState extends State<LoginScreen> with RouteAware {
 
   Widget _buildAppBar(BuildContext context) {
     final canGoBack = context.canPop();
+    final palette = context.palette;
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
@@ -530,14 +538,14 @@ class _LoginScreenState extends State<LoginScreen> with RouteAware {
         children: [
           if (canGoBack)
             IconButton(
-              icon: const Icon(
+              icon: Icon(
                 Icons.arrow_back_rounded,
-                color: AppColors.textSecondary,
+                color: palette.textSecondary,
               ),
               tooltip: 'Back',
               onPressed: () => context.pop(),
               style: IconButton.styleFrom(
-                backgroundColor: AppColors.backgroundSecondary,
+                backgroundColor: palette.surface,
                 padding: const EdgeInsets.all(12),
               ),
             ),
@@ -547,6 +555,7 @@ class _LoginScreenState extends State<LoginScreen> with RouteAware {
   }
 
   Widget _buildTitle() {
+    final palette = context.palette;
     return Column(
       children: [
         // Decorative line
@@ -554,7 +563,7 @@ class _LoginScreenState extends State<LoginScreen> with RouteAware {
           width: 40,
           height: 3,
           decoration: BoxDecoration(
-            color: AppColors.coral,
+            color: palette.accent,
             borderRadius: BorderRadius.circular(2),
           ),
         ),
@@ -564,7 +573,7 @@ class _LoginScreenState extends State<LoginScreen> with RouteAware {
           'Welcome back',
           style: AppTypography.display.copyWith(
             fontSize: 28,
-            color: AppColors.textPrimary,
+            color: palette.textPrimary,
             height: 1.2,
           ),
           textAlign: TextAlign.center,
@@ -573,14 +582,14 @@ class _LoginScreenState extends State<LoginScreen> with RouteAware {
         const SizedBox(height: 12),
 
         // Provider logos
-        const Row(
+        Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Text(
               'Sign in with your atproto identity',
               style: TextStyle(
                 fontSize: 15,
-                color: AppColors.textSecondary,
+                color: palette.textSecondary,
                 fontWeight: FontWeight.w500,
               ),
             ),
@@ -602,11 +611,11 @@ class _LoginScreenState extends State<LoginScreen> with RouteAware {
                   ..setTag('screen', 'login');
               },
             );
-            return const Text(
+            return Text(
               'Bluesky \u2022 ATProto',
               style: TextStyle(
                 fontSize: 12,
-                color: AppColors.textMuted,
+                color: context.palette.textMuted,
                 fontWeight: FontWeight.w500,
               ),
             );
@@ -617,17 +626,18 @@ class _LoginScreenState extends State<LoginScreen> with RouteAware {
   }
 
   Widget _buildHandleInput() {
+    final palette = context.palette;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         // Label
-        const Padding(
-          padding: EdgeInsets.only(left: 4, bottom: 8),
+        Padding(
+          padding: const EdgeInsets.only(left: 4, bottom: 8),
           child: Text(
             'YOUR HANDLE',
             style: TextStyle(
               fontSize: 11,
-              color: AppColors.textMeta,
+              color: palette.textMeta,
               fontWeight: FontWeight.w700,
               letterSpacing: 1.2,
             ),
@@ -642,7 +652,7 @@ class _LoginScreenState extends State<LoginScreen> with RouteAware {
             boxShadow: _isFocused
                 ? [
                     BoxShadow(
-                      color: AppColors.coral.withValues(alpha: 0.2),
+                      color: palette.accent.withValues(alpha: 0.2),
                       blurRadius: 12,
                     ),
                   ]
@@ -652,50 +662,47 @@ class _LoginScreenState extends State<LoginScreen> with RouteAware {
             controller: _handleController,
             focusNode: _focusNode,
             enabled: !_isLoading,
-            style: const TextStyle(
-              color: AppColors.textPrimary,
+            style: TextStyle(
+              color: palette.textPrimary,
               fontSize: 16,
               fontWeight: FontWeight.w500,
             ),
             decoration: InputDecoration(
               hintText: 'alice.bsky.social',
-              hintStyle: const TextStyle(
-                color: AppColors.textMuted,
-                fontSize: 16,
-              ),
+              hintStyle: TextStyle(color: palette.textMuted, fontSize: 16),
               filled: true,
-              fillColor: AppColors.backgroundTertiary,
+              fillColor: palette.recessed,
               contentPadding: const EdgeInsets.symmetric(
                 horizontal: 20,
                 vertical: 18,
               ),
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(16),
-                borderSide: const BorderSide(color: AppColors.border, width: 2),
+                borderSide: BorderSide(color: palette.border, width: 2),
               ),
               enabledBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(16),
-                borderSide: const BorderSide(color: AppColors.border, width: 2),
+                borderSide: BorderSide(color: palette.border, width: 2),
               ),
               focusedBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(16),
-                borderSide: const BorderSide(color: AppColors.coral, width: 2),
+                borderSide: BorderSide(color: palette.accent, width: 2),
               ),
               errorBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(16),
-                borderSide: const BorderSide(color: AppColors.error, width: 2),
+                borderSide: BorderSide(color: palette.error, width: 2),
               ),
               focusedErrorBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(16),
-                borderSide: const BorderSide(color: AppColors.error, width: 2),
+                borderSide: BorderSide(color: palette.error, width: 2),
               ),
-              errorStyle: const TextStyle(color: AppColors.error, fontSize: 12),
+              errorStyle: TextStyle(color: palette.error, fontSize: 12),
               prefixIcon: Padding(
                 padding: const EdgeInsets.only(left: 20, right: 4),
                 child: Text(
                   '@',
                   style: TextStyle(
-                    color: _isFocused ? AppColors.coral : AppColors.textMeta,
+                    color: _isFocused ? palette.accent : palette.textMeta,
                     fontSize: 18,
                     fontWeight: FontWeight.w600,
                   ),
@@ -723,24 +730,25 @@ class _LoginScreenState extends State<LoginScreen> with RouteAware {
   }
 
   Widget _buildInfoText() {
+    final palette = context.palette;
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: AppColors.teal.withValues(alpha: 0.08),
+        color: palette.link.withValues(alpha: 0.08),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.teal.withValues(alpha: 0.2)),
+        border: Border.all(color: palette.link.withValues(alpha: 0.2)),
       ),
-      child: const Row(
+      child: Row(
         children: [
-          Icon(Icons.security_rounded, color: AppColors.teal, size: 20),
-          SizedBox(width: 12),
+          Icon(Icons.security_rounded, color: palette.link, size: 20),
+          const SizedBox(width: 12),
           Expanded(
             child: Text(
               'You\'ll be redirected to authorize securely with your '
               'atproto provider.',
               style: TextStyle(
                 fontSize: 13,
-                color: AppColors.textSecondary,
+                color: palette.textSecondary,
                 height: 1.4,
               ),
             ),
@@ -751,6 +759,7 @@ class _LoginScreenState extends State<LoginScreen> with RouteAware {
   }
 
   Widget _buildHelpLink() {
+    final palette = context.palette;
     return Center(
       child: Semantics(
         button: true,
@@ -760,19 +769,19 @@ class _LoginScreenState extends State<LoginScreen> with RouteAware {
           child: Container(
             // 14px vertical padding makes the tap area 48px tall.
             padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 16),
-            child: const Row(
+            child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
                 Icon(
                   Icons.help_outline_rounded,
-                  color: AppColors.coral,
+                  color: palette.accent,
                   size: 18,
                 ),
-                SizedBox(width: 8),
+                const SizedBox(width: 8),
                 Text(
                   'What is a handle?',
                   style: TextStyle(
-                    color: AppColors.coral,
+                    color: palette.accent,
                     fontWeight: FontWeight.w600,
                     fontSize: 14,
                   ),

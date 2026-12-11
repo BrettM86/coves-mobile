@@ -4,7 +4,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
-import '../constants/app_colors.dart';
+import '../theme/coves_palette.dart';
 import 'user_avatar.dart';
 
 /// Editable slots on [CovesProfileCard].
@@ -46,12 +46,13 @@ class CovesProfileCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     final trimmedName = displayName?.trim() ?? '';
     final trimmedBio = bio?.trim() ?? '';
     final handleText = (handle != null && handle!.isNotEmpty)
         ? '@$handle'
         : null;
-    const cardBg = AppColors.backgroundSecondary;
+    final cardBg = palette.surface;
     const bannerHeight = 84.0;
     const avatarSize = 64.0;
     const avatarOverlap = 32.0;
@@ -60,7 +61,7 @@ class CovesProfileCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: cardBg,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.border, width: 1.5),
+        border: Border.all(color: palette.border, width: 1.5),
       ),
       clipBehavior: Clip.antiAlias,
       child: Column(
@@ -83,8 +84,8 @@ class CovesProfileCard extends StatelessWidget {
                     label,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: AppColors.textPrimary,
+                    style: TextStyle(
+                      color: palette.textPrimary,
                       fontSize: 13,
                       fontWeight: FontWeight.w600,
                     ),
@@ -105,12 +106,12 @@ class CovesProfileCard extends StatelessWidget {
                   left: 0,
                   right: 0,
                   height: bannerHeight,
-                  child: _buildBannerSlot(),
+                  child: _buildBannerSlot(palette),
                 ),
                 Positioned(
                   left: 12,
                   top: bannerHeight - avatarOverlap,
-                  child: _buildAvatarSlot(cardBg, avatarSize),
+                  child: _buildAvatarSlot(palette, cardBg, avatarSize),
                 ),
               ],
             ),
@@ -122,7 +123,7 @@ class CovesProfileCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _buildDisplayNameSlot(trimmedName, handleText),
+                _buildDisplayNameSlot(palette, trimmedName, handleText),
                 if (handleText != null &&
                     (trimmedName.isNotEmpty || _interactive))
                   Padding(
@@ -131,14 +132,14 @@ class CovesProfileCard extends StatelessWidget {
                       handleText,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: AppColors.textSecondary,
+                      style: TextStyle(
+                        color: palette.textSecondary,
                         fontSize: 14,
                       ),
                     ),
                   ),
                 const SizedBox(height: 8),
-                _buildBioSlot(trimmedBio),
+                _buildBioSlot(palette, trimmedBio),
               ],
             ),
           ),
@@ -147,7 +148,7 @@ class CovesProfileCard extends StatelessWidget {
     );
   }
 
-  Widget _buildBannerSlot() {
+  Widget _buildBannerSlot(CovesPalette palette) {
     final hasBanner = bannerBytes != null || (bannerUrl?.isNotEmpty ?? false);
     final isActive = activeField == ProfileCardField.banner;
 
@@ -158,10 +159,10 @@ class CovesProfileCard extends StatelessWidget {
       content = CachedNetworkImage(
         imageUrl: bannerUrl!,
         fit: BoxFit.cover,
-        errorWidget: (_, _, _) => _defaultBanner(),
+        errorWidget: (_, _, _) => _defaultBanner(palette),
       );
     } else {
-      content = _defaultBanner();
+      content = _defaultBanner(palette);
     }
 
     content = Stack(
@@ -172,13 +173,13 @@ class CovesProfileCard extends StatelessWidget {
           Positioned(
             right: 8,
             bottom: 8,
-            child: _imageBadge(existing: hasBanner),
+            child: _imageBadge(palette, existing: hasBanner),
           ),
         if (isActive)
           IgnorePointer(
             child: DecoratedBox(
               decoration: BoxDecoration(
-                border: Border.all(color: AppColors.coral, width: 2),
+                border: Border.all(color: palette.accent, width: 2),
               ),
             ),
           ),
@@ -200,11 +201,10 @@ class CovesProfileCard extends StatelessWidget {
     );
   }
 
-  Widget _defaultBanner() {
-    // Soft ocean-inspired gradient matching Coves dark theme
+  Widget _defaultBanner(CovesPalette palette) {
     final seed = (handle ?? did).hashCode.abs();
-    final start = seed.isEven ? AppColors.tealDark : AppColors.coralDark;
-    final end = seed.isEven ? AppColors.backgroundTertiary : AppColors.tealDark;
+    final start = seed.isEven ? palette.link : palette.accent;
+    final end = seed.isEven ? palette.recessed : palette.link;
     return DecoratedBox(
       decoration: BoxDecoration(
         gradient: LinearGradient(
@@ -213,14 +213,14 @@ class CovesProfileCard extends StatelessWidget {
           colors: [
             start.withValues(alpha: 0.45),
             end.withValues(alpha: 0.35),
-            AppColors.background,
+            palette.canvas,
           ],
         ),
       ),
     );
   }
 
-  Widget _buildAvatarSlot(Color cardBg, double size) {
+  Widget _buildAvatarSlot(CovesPalette palette, Color cardBg, double size) {
     final hasAvatar =
         avatarBytes != null || (accountAvatarUrl?.isNotEmpty ?? false);
     final isActive = activeField == ProfileCardField.avatar;
@@ -248,7 +248,7 @@ class CovesProfileCard extends StatelessWidget {
       decoration: BoxDecoration(
         shape: BoxShape.circle,
         border: Border.all(
-          color: isActive ? AppColors.coral : cardBg,
+          color: isActive ? palette.accent : cardBg,
           width: 3,
         ),
       ),
@@ -260,7 +260,7 @@ class CovesProfileCard extends StatelessWidget {
             Positioned(
               right: -2,
               bottom: -2,
-              child: _imageBadge(existing: hasAvatar),
+              child: _imageBadge(palette, existing: hasAvatar),
             ),
         ],
       ),
@@ -282,7 +282,11 @@ class CovesProfileCard extends StatelessWidget {
     );
   }
 
-  Widget _buildDisplayNameSlot(String trimmedName, String? handleText) {
+  Widget _buildDisplayNameSlot(
+    CovesPalette palette,
+    String trimmedName,
+    String? handleText,
+  ) {
     final isActive = activeField == ProfileCardField.displayName;
     Widget child;
     if (trimmedName.isNotEmpty) {
@@ -290,21 +294,21 @@ class CovesProfileCard extends StatelessWidget {
         trimmedName,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
-        style: const TextStyle(
-          color: AppColors.textPrimary,
+        style: TextStyle(
+          color: palette.textPrimary,
           fontSize: 19,
           fontWeight: FontWeight.w700,
         ),
       );
     } else if (_interactive) {
-      child = _addPrompt('Add display name');
+      child = _addPrompt(palette, 'Add display name');
     } else if (handleText != null) {
       child = Text(
         handleText,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
-        style: const TextStyle(
-          color: AppColors.textPrimary,
+        style: TextStyle(
+          color: palette.textPrimary,
           fontSize: 16,
           fontWeight: FontWeight.w600,
         ),
@@ -331,7 +335,7 @@ class CovesProfileCard extends StatelessWidget {
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(8),
             border: isActive
-                ? Border.all(color: AppColors.coral, width: 1.5)
+                ? Border.all(color: palette.accent, width: 1.5)
                 : null,
           ),
           child: child,
@@ -340,7 +344,7 @@ class CovesProfileCard extends StatelessWidget {
     );
   }
 
-  Widget _buildBioSlot(String trimmedBio) {
+  Widget _buildBioSlot(CovesPalette palette, String trimmedBio) {
     final isActive = activeField == ProfileCardField.bio;
     Widget child;
     if (trimmedBio.isNotEmpty) {
@@ -349,18 +353,18 @@ class CovesProfileCard extends StatelessWidget {
         collapsed,
         maxLines: 3,
         overflow: TextOverflow.ellipsis,
-        style: const TextStyle(
-          color: AppColors.textPrimary,
+        style: TextStyle(
+          color: palette.textPrimary,
           fontSize: 14,
           height: 1.35,
         ),
       );
     } else if (_interactive) {
-      child = _addPrompt('Add bio');
+      child = _addPrompt(palette, 'Add bio');
     } else if (showEmptyBio) {
-      child = const Text(
+      child = Text(
         'No bio yet',
-        style: TextStyle(color: AppColors.textMeta, fontSize: 14),
+        style: TextStyle(color: palette.textMeta, fontSize: 14),
       );
     } else {
       child = const SizedBox.shrink();
@@ -382,7 +386,7 @@ class CovesProfileCard extends StatelessWidget {
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(8),
             border: isActive
-                ? Border.all(color: AppColors.coral, width: 1.5)
+                ? Border.all(color: palette.accent, width: 1.5)
                 : null,
           ),
           child: child,
@@ -391,16 +395,16 @@ class CovesProfileCard extends StatelessWidget {
     );
   }
 
-  Widget _addPrompt(String text) {
+  Widget _addPrompt(CovesPalette palette, String text) {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        const Icon(Icons.add, size: 16, color: AppColors.textSecondary),
+        Icon(Icons.add, size: 16, color: palette.textSecondary),
         const SizedBox(width: 4),
         Text(
           text,
-          style: const TextStyle(
-            color: AppColors.textSecondary,
+          style: TextStyle(
+            color: palette.textSecondary,
             fontSize: 14,
             fontWeight: FontWeight.w600,
           ),
@@ -409,19 +413,19 @@ class CovesProfileCard extends StatelessWidget {
     );
   }
 
-  Widget _imageBadge({required bool existing}) {
+  Widget _imageBadge(CovesPalette palette, {required bool existing}) {
     return Container(
       width: 22,
       height: 22,
       decoration: BoxDecoration(
-        color: AppColors.textPrimary,
+        color: palette.textPrimary,
         shape: BoxShape.circle,
-        border: Border.all(color: AppColors.background, width: 1.5),
+        border: Border.all(color: palette.canvas, width: 1.5),
       ),
       child: Icon(
         existing ? Icons.edit : Icons.add,
         size: 12,
-        color: AppColors.background,
+        color: palette.canvas,
       ),
     );
   }

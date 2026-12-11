@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
-import '../../constants/app_colors.dart';
 import '../../models/post.dart';
+import '../../theme/coves_palette.dart';
 import '../../utils/removal_copy.dart';
 
 /// Tells a post's author that the community's moderators removed it: the
@@ -15,31 +15,32 @@ class CommunityRemovalNotice extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     final reason = removal.reason;
     return MergeSemantics(
       child: Container(
         width: double.infinity,
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
-          color: AppColors.coral.withValues(alpha: 0.08),
-          border: Border.all(color: AppColors.coral.withValues(alpha: 0.4)),
+          color: palette.accent.withValues(alpha: 0.08),
+          border: Border.all(color: palette.accent.withValues(alpha: 0.4)),
           borderRadius: BorderRadius.circular(8),
         ),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const ExcludeSemantics(
-              child: Icon(Icons.gavel, size: 18, color: AppColors.coral),
+            ExcludeSemantics(
+              child: Icon(Icons.gavel, size: 18, color: palette.accent),
             ),
             const SizedBox(width: 10),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
+                  Text(
                     title,
                     style: TextStyle(
-                      color: AppColors.textPrimary,
+                      color: palette.textPrimary,
                       fontSize: 14,
                       fontWeight: FontWeight.w600,
                     ),
@@ -47,8 +48,8 @@ class CommunityRemovalNotice extends StatelessWidget {
                   const SizedBox(height: 2),
                   Text(
                     RemovalCopy.forCommunityRemovalCode(removal.code),
-                    style: const TextStyle(
-                      color: AppColors.textSecondary,
+                    style: TextStyle(
+                      color: palette.textSecondary,
                       fontSize: 13,
                     ),
                   ),
@@ -57,8 +58,8 @@ class CommunityRemovalNotice extends StatelessWidget {
                     Text(
                       reason,
                       key: const Key('community-removal-message'),
-                      style: const TextStyle(
-                        color: AppColors.textPrimary,
+                      style: TextStyle(
+                        color: palette.textPrimary,
                         fontSize: 13,
                       ),
                     ),

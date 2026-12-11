@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
-import '../constants/app_colors.dart';
 import '../models/community_moderation.dart';
 import '../models/moderation.dart';
 import '../models/post.dart';
@@ -16,6 +15,7 @@ import '../providers/viewer_authority_provider.dart';
 import '../services/admin_tools_gate.dart';
 import '../services/coves_api_service.dart';
 import '../services/post_change_broadcast.dart';
+import '../theme/coves_palette.dart';
 import '../utils/error_messages.dart';
 import 'block_action_helpers.dart';
 import 'moderation/edited_version_hold.dart';
@@ -288,7 +288,7 @@ class _PostOptionsMenuState extends State<PostOptionsMenu> {
           ),
           TextButton(
             onPressed: () => Navigator.of(context).pop(true),
-            style: TextButton.styleFrom(foregroundColor: Colors.red),
+            style: TextButton.styleFrom(foregroundColor: context.palette.error),
             child: const Text('Delete'),
           ),
         ],
@@ -450,6 +450,7 @@ class _PostOptionsMenuState extends State<PostOptionsMenu> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     final communityDid = _post.community.did;
     final communityName = _post.community.name;
     final authorDid = _post.author.did;
@@ -457,9 +458,7 @@ class _PostOptionsMenuState extends State<PostOptionsMenu> {
 
     return MenuAnchor(
       style: MenuStyle(
-        backgroundColor: const WidgetStatePropertyAll(
-          AppColors.backgroundSecondary,
-        ),
+        backgroundColor: WidgetStatePropertyAll(palette.surface),
         shape: WidgetStatePropertyAll(
           RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         ),
@@ -486,7 +485,7 @@ class _PostOptionsMenuState extends State<PostOptionsMenu> {
                       size: 20,
                     ),
               trailingIcon: isSubscribed && !isPending
-                  ? const Icon(Icons.check, color: AppColors.primary, size: 20)
+                  ? Icon(Icons.check, color: palette.accent, size: 20)
                   : null,
               child: Text(
                 isPending
@@ -543,14 +542,14 @@ class _PostOptionsMenuState extends State<PostOptionsMenu> {
           builder: (context) => _watchIsPostAuthor(context)
               ? MenuItemButton(
                   onPressed: _delete,
-                  leadingIcon: const Icon(
+                  leadingIcon: Icon(
                     Icons.delete_outline,
                     size: 20,
-                    color: Colors.red,
+                    color: palette.error,
                   ),
-                  child: const Text(
+                  child: Text(
                     'Delete post',
-                    style: TextStyle(color: Colors.red),
+                    style: TextStyle(color: palette.error),
                   ),
                 )
               : MenuItemButton(
@@ -595,12 +594,12 @@ class _PostOptionsMenuState extends State<PostOptionsMenu> {
                     leadingIcon: Icon(
                       tool.icon,
                       size: 20,
-                      color: tool.destructive ? Colors.red : null,
+                      color: tool.destructive ? palette.error : null,
                     ),
                     child: Text(
                       tool.label,
                       style: tool.destructive
-                          ? const TextStyle(color: Colors.red)
+                          ? TextStyle(color: palette.error)
                           : null,
                     ),
                   ),
@@ -622,14 +621,14 @@ class _PostOptionsMenuState extends State<PostOptionsMenu> {
                 if (communityRemoval)
                   MenuItemButton(
                     onPressed: _runCommunityRemoval,
-                    leadingIcon: const Icon(
+                    leadingIcon: Icon(
                       Icons.delete_outline,
                       size: 20,
-                      color: Colors.red,
+                      color: palette.error,
                     ),
-                    child: const Text(
+                    child: Text(
                       'Remove',
-                      style: TextStyle(color: Colors.red),
+                      style: TextStyle(color: palette.error),
                     ),
                   ),
                 if (restore)
@@ -641,14 +640,14 @@ class _PostOptionsMenuState extends State<PostOptionsMenu> {
                 if (ban)
                   MenuItemButton(
                     onPressed: _runCommunityBan,
-                    leadingIcon: const Icon(
+                    leadingIcon: Icon(
                       Icons.block,
                       size: 20,
-                      color: Colors.red,
+                      color: palette.error,
                     ),
-                    child: const Text(
+                    child: Text(
                       'Ban from community',
-                      style: TextStyle(color: Colors.red),
+                      style: TextStyle(color: palette.error),
                     ),
                   ),
               ],

@@ -5,8 +5,8 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 
-import '../constants/app_colors.dart';
 import '../constants/app_typography.dart';
+import '../theme/coves_palette.dart';
 import '../widgets/bluesky_sign_in_button.dart';
 import '../widgets/primary_button.dart';
 import 'auth/signup_screen.dart';
@@ -18,13 +18,14 @@ class LandingScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final screenHeight = MediaQuery.of(context).size.height;
+    final palette = context.palette;
 
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: palette.canvas,
       body: Stack(
         children: [
           // Ocean gradient background
-          _buildOceanGradient(screenHeight),
+          _buildOceanGradient(screenHeight, palette),
 
           // Main content
           SafeArea(
@@ -37,7 +38,7 @@ class LandingScreen extends StatelessWidget {
                     const SizedBox(height: 60),
 
                     // Brand lockup: Mascot + Logo
-                    _buildBrandLockup(),
+                    _buildBrandLockup(palette),
 
                     const SizedBox(height: 56),
 
@@ -55,7 +56,7 @@ class LandingScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildOceanGradient(double screenHeight) {
+  Widget _buildOceanGradient(double screenHeight, CovesPalette palette) {
     return Positioned(
       bottom: 0,
       left: 0,
@@ -68,8 +69,8 @@ class LandingScreen extends StatelessWidget {
             end: Alignment.bottomCenter,
             colors: [
               Colors.transparent,
-              AppColors.teal.withValues(alpha: 0.08),
-              AppColors.teal.withValues(alpha: 0.15),
+              palette.link.withValues(alpha: 0.08),
+              palette.link.withValues(alpha: 0.15),
             ],
             stops: const [0.0, 0.5, 1.0],
           ),
@@ -78,7 +79,7 @@ class LandingScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildBrandLockup() {
+  Widget _buildBrandLockup(CovesPalette palette) {
     return Column(
       children: [
         // Mascot
@@ -103,12 +104,12 @@ class LandingScreen extends StatelessWidget {
               height: 110,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: AppColors.teal.withValues(alpha: 0.15),
+                color: palette.link.withValues(alpha: 0.15),
               ),
-              child: const Icon(
+              child: Icon(
                 Icons.water_drop_rounded,
                 size: 48,
-                color: AppColors.teal,
+                color: palette.link,
               ),
             );
           },
@@ -136,7 +137,7 @@ class LandingScreen extends StatelessWidget {
               'Coves',
               style: AppTypography.display.copyWith(
                 fontSize: 48,
-                color: AppColors.textPrimary,
+                color: palette.textPrimary,
               ),
             );
           },
@@ -146,17 +147,19 @@ class LandingScreen extends StatelessWidget {
   }
 
   Widget _buildButtons(BuildContext context) {
+    final palette = context.palette;
+
     return Column(
       children: [
         // Bring your handle text with provider logos
         Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            const Text(
+            Text(
               'Bring your atproto handle',
               style: TextStyle(
                 fontSize: 15,
-                color: AppColors.textSecondary,
+                color: palette.textSecondary,
                 fontWeight: FontWeight.w500,
               ),
             ),
@@ -176,19 +179,19 @@ class LandingScreen extends StatelessWidget {
                     },
                   ),
                 );
-                return const Row(
+                return Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Icon(
                       Icons.cloud_outlined,
                       size: 16,
-                      color: AppColors.textSecondary,
+                      color: palette.textSecondary,
                     ),
-                    SizedBox(width: 4),
+                    const SizedBox(width: 4),
                     Icon(
                       Icons.cloud_outlined,
                       size: 16,
-                      color: AppColors.textSecondary,
+                      color: palette.textSecondary,
                     ),
                   ],
                 );
@@ -237,22 +240,22 @@ class LandingScreen extends StatelessWidget {
                 ),
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(20),
-                  color: AppColors.teal.withValues(alpha: 0.1),
+                  color: palette.link.withValues(alpha: 0.1),
                 ),
-                child: const Row(
+                child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Icon(
                       Icons.explore_outlined,
                       size: 18,
-                      color: AppColors.teal,
+                      color: palette.link,
                     ),
-                    SizedBox(width: 8),
+                    const SizedBox(width: 8),
                     Text(
                       'Explore communities',
                       style: TextStyle(
                         fontSize: 14,
-                        color: AppColors.teal,
+                        color: palette.link,
                         fontWeight: FontWeight.w600,
                       ),
                     ),

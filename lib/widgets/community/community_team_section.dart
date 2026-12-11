@@ -4,7 +4,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../../constants/app_colors.dart';
 import '../../models/community.dart';
 import '../../models/community_moderation.dart';
 import '../../providers/viewer_authority_provider.dart';
@@ -13,6 +12,7 @@ import '../../services/community_moderation_flow.dart';
 import '../../services/community_roster.dart';
 import '../../services/coves_api_service.dart';
 import '../../services/moderation_errors.dart';
+import '../../theme/coves_palette.dart';
 import '../community_ban_notice.dart';
 import '../community_role_badge.dart';
 import '../moderation/community_restore_sheet.dart';
@@ -26,11 +26,6 @@ const Set<ModerationErrorCode> _rosterChangedCodes = {
   ModerationErrorCode.roleNotFound,
   ModerationErrorCode.ownerMustTransfer,
 };
-
-const TextStyle _noteStyle = TextStyle(
-  fontSize: 14,
-  color: AppColors.textSecondary,
-);
 
 /// A failed team action: its message, whether the identical request can be
 /// sent again, and whether the viewer was refused (Forbidden).
@@ -435,6 +430,7 @@ class _CommunityTeamSectionState extends State<CommunityTeamSection> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     final isInstanceAdmin = context.select<ViewerAuthorityProvider, bool>(
       (authority) => authority.isInstanceAdmin,
     );
@@ -443,7 +439,7 @@ class _CommunityTeamSectionState extends State<CommunityTeamSection> {
       icon: Icons.people_outline_rounded,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        ..._buildRoster(),
+        ..._buildRoster(context, palette),
         if (widget.viewerRole != null) ...[
           const SizedBox(height: 10),
           Align(
@@ -451,7 +447,7 @@ class _CommunityTeamSectionState extends State<CommunityTeamSection> {
             child: TextButton.icon(
               icon: const Icon(Icons.logout_rounded, size: 16),
               style: TextButton.styleFrom(
-                foregroundColor: AppColors.textSecondary,
+                foregroundColor: palette.textSecondary,
                 padding: const EdgeInsets.symmetric(
                   horizontal: 10,
                   vertical: 6,
@@ -479,7 +475,7 @@ class _CommunityTeamSectionState extends State<CommunityTeamSection> {
             label: 'Offer ownership to an account',
             buttonLabel: 'Offer',
             prefixIcon: Icons.workspace_premium_outlined,
-            accentColor: AppColors.coral,
+            accentColor: palette.accent,
             onSubmit: () {
               final subject = _typedAccount(_offerText);
               if (subject.isNotEmpty) {
@@ -502,31 +498,32 @@ class _CommunityTeamSectionState extends State<CommunityTeamSection> {
                 ? null
                 : _invite,
           ),
-          ..._buildInviteFailure(),
+          ..._buildInviteFailure(palette),
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 16),
             child: Divider(
               height: 1,
               thickness: 1,
-              color: AppColors.border.withValues(alpha: 0.7),
+              color: palette.border.withValues(alpha: 0.7),
             ),
           ),
-          ..._buildInvitations(),
+          ..._buildInvitations(context, palette),
         ],
       ],
     );
   }
 
-  List<Widget> _buildRoster() {
+  List<Widget> _buildRoster(BuildContext context, CovesPalette palette) {
+    final noteStyle = TextStyle(fontSize: 14, color: palette.textSecondary);
     final rows = _rows;
     if (_rosterFailed) {
       return [
-        const Text('The team could not load.', style: _noteStyle),
+        Text('The team could not load.', style: noteStyle),
         const SizedBox(height: 10),
         Align(
           alignment: Alignment.centerLeft,
           child: OutlinedButton(
-            style: modToolsOutlinedButtonStyle(),
+            style: modToolsOutlinedButtonStyle(context),
             onPressed: _retryRoster,
             child: const Text('Retry'),
           ),
@@ -534,11 +531,11 @@ class _CommunityTeamSectionState extends State<CommunityTeamSection> {
       ];
     }
     if (rows == null) {
-      return const [
+      return [
         Padding(
-          padding: EdgeInsets.symmetric(vertical: 24),
+          padding: const EdgeInsets.symmetric(vertical: 24),
           child: Center(
-            child: CircularProgressIndicator(color: AppColors.primary),
+            child: CircularProgressIndicator(color: palette.primary),
           ),
         ),
       ];
@@ -549,31 +546,29 @@ class _CommunityTeamSectionState extends State<CommunityTeamSection> {
           margin: const EdgeInsets.only(bottom: 12),
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
           decoration: BoxDecoration(
-            color: AppColors.warning.withValues(alpha: 0.12),
+            color: palette.warning.withValues(alpha: 0.12),
             borderRadius: BorderRadius.circular(10),
-            border: Border.all(
-              color: AppColors.warning.withValues(alpha: 0.35),
-            ),
+            border: Border.all(color: palette.warning.withValues(alpha: 0.35)),
           ),
-          child: const Row(
+          child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               ExcludeSemantics(
                 child: Padding(
-                  padding: EdgeInsets.only(top: 1),
+                  padding: const EdgeInsets.only(top: 1),
                   child: Icon(
                     Icons.warning_amber_rounded,
                     size: 16,
-                    color: AppColors.warning,
+                    color: palette.warning,
                   ),
                 ),
               ),
-              SizedBox(width: 8),
+              const SizedBox(width: 8),
               Expanded(
                 child: Text(
                   'This community has no owner. '
                   'An instance admin must assign one.',
-                  style: TextStyle(fontSize: 13, color: AppColors.textPrimary),
+                  style: TextStyle(fontSize: 13, color: palette.textPrimary),
                 ),
               ),
             ],
@@ -581,6 +576,7 @@ class _CommunityTeamSectionState extends State<CommunityTeamSection> {
         ),
       for (var i = 0; i < rows.length; i++)
         _buildRow(
+          palette,
           key: ValueKey(rows[i].did),
           label: rows[i].label,
           role: rows[i].role,
@@ -588,13 +584,13 @@ class _CommunityTeamSectionState extends State<CommunityTeamSection> {
           actions: [
             if (rows[i].role != CommunityRole.owner && widget.canOfferOwnership)
               TextButton(
-                style: modToolsActionButtonStyle(foreground: AppColors.teal),
+                style: modToolsActionButtonStyle(foreground: palette.link),
                 onPressed: () => _offerOwnership(rows[i].did, rows[i].label),
                 child: const Text('Offer ownership'),
               ),
             if (rows[i].role != CommunityRole.owner && widget.canRemove)
               TextButton(
-                style: modToolsActionButtonStyle(foreground: AppColors.error),
+                style: modToolsActionButtonStyle(foreground: palette.error),
                 onPressed: () => _remove(rows[i]),
                 child: const Text('Remove'),
               ),
@@ -603,7 +599,7 @@ class _CommunityTeamSectionState extends State<CommunityTeamSection> {
     ];
   }
 
-  List<Widget> _buildInviteFailure() {
+  List<Widget> _buildInviteFailure(CovesPalette palette) {
     final failure = _inviteFailure;
     if (failure == null) {
       return const [];
@@ -616,7 +612,7 @@ class _CommunityTeamSectionState extends State<CommunityTeamSection> {
           child: Align(
             alignment: Alignment.centerLeft,
             child: TextButton(
-              style: modToolsActionButtonStyle(foreground: AppColors.teal),
+              style: modToolsActionButtonStyle(foreground: palette.link),
               onPressed: _inviting ? null : () => _invite(retry: true),
               child: const Text('Retry'),
             ),
@@ -625,23 +621,24 @@ class _CommunityTeamSectionState extends State<CommunityTeamSection> {
     ];
   }
 
-  List<Widget> _buildInvitations() {
-    const heading = Row(
+  List<Widget> _buildInvitations(BuildContext context, CovesPalette palette) {
+    final noteStyle = TextStyle(fontSize: 14, color: palette.textSecondary);
+    final heading = Row(
       children: [
         ExcludeSemantics(
           child: Icon(
             Icons.mail_outline_rounded,
             size: 16,
-            color: AppColors.textMeta,
+            color: palette.textMeta,
           ),
         ),
-        SizedBox(width: 7),
+        const SizedBox(width: 7),
         Text(
           'Pending invitations',
           style: TextStyle(
             fontSize: 14,
             fontWeight: FontWeight.w600,
-            color: AppColors.textSecondary,
+            color: palette.textSecondary,
           ),
         ),
       ],
@@ -651,21 +648,21 @@ class _CommunityTeamSectionState extends State<CommunityTeamSection> {
       Semantics(container: true, header: true, child: heading),
       const SizedBox(height: 10),
       if (_invitationsFailed) ...[
-        const Text('Pending invitations could not load.', style: _noteStyle),
+        Text('Pending invitations could not load.', style: noteStyle),
         const SizedBox(height: 10),
         Align(
           alignment: Alignment.centerLeft,
           child: OutlinedButton(
-            style: modToolsOutlinedButtonStyle(),
+            style: modToolsOutlinedButtonStyle(context),
             onPressed: _loadInvitations,
             child: const Text('Retry'),
           ),
         ),
       ] else if (invitations == null)
-        const Padding(
-          padding: EdgeInsets.symmetric(vertical: 16),
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 16),
           child: Center(
-            child: CircularProgressIndicator(color: AppColors.primary),
+            child: CircularProgressIndicator(color: palette.primary),
           ),
         )
       else if (invitations.isEmpty)
@@ -676,6 +673,7 @@ class _CommunityTeamSectionState extends State<CommunityTeamSection> {
       else
         for (var i = 0; i < invitations.length; i++)
           _buildRow(
+            palette,
             key: ValueKey(invitations[i].id),
             label: _handles[invitations[i].subject] ?? invitations[i].subject,
             role: invitations[i].role,
@@ -696,7 +694,8 @@ class _CommunityTeamSectionState extends State<CommunityTeamSection> {
 
   /// One roster or pending invitation row: one semantics node reading its
   /// texts, with its buttons as child nodes.
-  Widget _buildRow({
+  Widget _buildRow(
+    CovesPalette palette, {
     required Key key,
     required String label,
     required CommunityRole role,
@@ -705,8 +704,8 @@ class _CommunityTeamSectionState extends State<CommunityTeamSection> {
     bool isLast = false,
   }) {
     final avatarAccent = role == CommunityRole.owner
-        ? AppColors.coral
-        : AppColors.teal;
+        ? palette.accent
+        : palette.link;
     return Semantics(
       key: key,
       container: true,
@@ -745,10 +744,10 @@ class _CommunityTeamSectionState extends State<CommunityTeamSection> {
                     label,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 15,
                       fontWeight: FontWeight.w600,
-                      color: AppColors.textPrimary,
+                      color: palette.textPrimary,
                     ),
                   ),
                 ),
@@ -760,21 +759,18 @@ class _CommunityTeamSectionState extends State<CommunityTeamSection> {
               const SizedBox(height: 8),
               Row(
                 children: [
-                  const ExcludeSemantics(
+                  ExcludeSemantics(
                     child: Icon(
                       Icons.schedule_rounded,
                       size: 14,
-                      color: AppColors.textMeta,
+                      color: palette.textMeta,
                     ),
                   ),
                   const SizedBox(width: 5),
                   Expanded(
                     child: Text(
                       detail,
-                      style: const TextStyle(
-                        fontSize: 12.5,
-                        color: AppColors.textMeta,
-                      ),
+                      style: TextStyle(fontSize: 12.5, color: palette.textMeta),
                     ),
                   ),
                 ],

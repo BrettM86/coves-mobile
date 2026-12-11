@@ -2,7 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-import '../../constants/app_colors.dart';
+import '../../theme/coves_palette.dart';
 import 'lucide_icon_painter.dart';
 import 'lucide_paths.dart';
 
@@ -165,11 +165,12 @@ class _AnimatedHeartIconState extends State<AnimatedHeartIcon>
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     final effectiveColor =
-        widget.color ?? Theme.of(context).iconTheme.color ?? Colors.grey;
+        widget.color ?? Theme.of(context).iconTheme.color ?? palette.textMuted;
     // The palette's vote-liked red, not Material's `Colors.red` (0xFFF44336)
-    // - a third red that matches neither this nor AppColors.error.
-    final effectiveLikedColor = widget.likedColor ?? AppColors.voteLiked;
+    // - a third red that matches neither this nor palette.error.
+    final effectiveLikedColor = widget.likedColor ?? palette.voteLiked;
 
     // Use 2.5x size for animation overflow space (for 1.3x scale + particles)
     final containerSize = widget.size * 2.5;

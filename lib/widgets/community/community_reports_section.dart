@@ -5,13 +5,13 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 
-import '../../constants/app_colors.dart';
 import '../../models/community_moderation.dart';
 import '../../providers/viewer_authority_provider.dart';
 import '../../services/api_exceptions.dart';
 import '../../services/community_moderation_flow.dart';
 import '../../services/coves_api_service.dart';
 import '../../services/moderation_errors.dart';
+import '../../theme/coves_palette.dart';
 import '../../utils/cursor_pagination_controller.dart';
 import '../../utils/date_time_utils.dart';
 import '../moderation/community_failure_decision.dart';
@@ -334,19 +334,20 @@ class _CommunityReportsSectionState extends State<CommunityReportsSection>
   @override
   Widget build(BuildContext context) {
     super.build(context);
+    final palette = context.palette;
     return ModToolsPanel(
       title: 'Reports',
       icon: Icons.outlined_flag_rounded,
-      accentColor: AppColors.coral,
-      children: [..._buildList()],
+      accentColor: palette.accent,
+      children: [..._buildList(context, palette)],
     );
   }
 
-  List<Widget> _buildList() {
-    const noteStyle = TextStyle(fontSize: 14, color: AppColors.textSecondary);
-    const spinner = Padding(
-      padding: EdgeInsets.symmetric(vertical: 24),
-      child: Center(child: CircularProgressIndicator(color: AppColors.primary)),
+  List<Widget> _buildList(BuildContext context, CovesPalette palette) {
+    final noteStyle = TextStyle(fontSize: 14, color: palette.textSecondary);
+    final spinner = Padding(
+      padding: const EdgeInsets.symmetric(vertical: 24),
+      child: Center(child: CircularProgressIndicator(color: palette.primary)),
     );
     if (_forbiddenRead != null) {
       return const [
@@ -357,14 +358,14 @@ class _CommunityReportsSectionState extends State<CommunityReportsSection>
       ];
     }
     if (_reports.isLoading) {
-      return const [spinner];
+      return [spinner];
     }
     if (_reports.error != null) {
       return [
-        const Text(_reportsUnavailable, style: noteStyle),
+        Text(_reportsUnavailable, style: noteStyle),
         const SizedBox(height: 10),
         OutlinedButton(
-          style: modToolsOutlinedButtonStyle(),
+          style: modToolsOutlinedButtonStyle(context),
           onPressed: _reports.retry,
           child: const Text('Retry'),
         ),
@@ -373,9 +374,9 @@ class _CommunityReportsSectionState extends State<CommunityReportsSection>
     final entries = _reports.items;
     return [
       if (entries.isEmpty && !_reports.hasMore)
-        const ModToolsEmptyState(
+        ModToolsEmptyState(
           icon: Icons.verified_outlined,
-          iconColor: AppColors.teal,
+          iconColor: palette.link,
           message: 'No open reports.',
         ),
       for (final (i, entry) in entries.indexed)
@@ -385,7 +386,7 @@ class _CommunityReportsSectionState extends State<CommunityReportsSection>
             entry: entry,
             subject: _QueueSubject(
               entry: entry,
-              accentColor: AppColors.nsfwLabel,
+              accentColor: palette.warning,
             ),
             isLast: i == entries.length - 1,
             onGrant: () => _grant(entry),
@@ -408,7 +409,7 @@ class _CommunityReportsSectionState extends State<CommunityReportsSection>
       else if (_reports.loadMoreError != null) ...[
         const SizedBox(height: 12),
         OutlinedButton(
-          style: modToolsOutlinedButtonStyle(),
+          style: modToolsOutlinedButtonStyle(context),
           onPressed: _reports.retryLoadMore,
           child: const Text('Retry'),
         ),
@@ -416,7 +417,7 @@ class _CommunityReportsSectionState extends State<CommunityReportsSection>
         const SizedBox(height: 12),
         Center(
           child: OutlinedButton(
-            style: modToolsOutlinedButtonStyle(),
+            style: modToolsOutlinedButtonStyle(context),
             onPressed: _reports.loadMore,
             child: const Text('Load more'),
           ),
@@ -429,15 +430,12 @@ class _CommunityReportsSectionState extends State<CommunityReportsSection>
 /// The subject of a queue entry: its preview text and author in an inset
 /// card that opens the item when tapped, or why it cannot be shown.
 class _QueueSubject extends StatelessWidget {
-  const _QueueSubject({
-    required this.entry,
-    this.accentColor = AppColors.coral,
-  });
+  const _QueueSubject({required this.entry, this.accentColor});
 
   final ReportQueueEntry entry;
 
   /// The stripe on the preview card's leading edge.
-  final Color accentColor;
+  final Color? accentColor;
 
   /// The item's preview text, author handle and route; null when the server
   /// served no showable view.
@@ -482,24 +480,26 @@ class _QueueSubject extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const detailStyle = TextStyle(fontSize: 13, color: AppColors.textSecondary);
+    final palette = context.palette;
+    final effectiveAccent = accentColor ?? palette.accent;
+    final detailStyle = TextStyle(fontSize: 13, color: palette.textSecondary);
     final item = _item;
     if (item == null) {
       return Container(
         width: double.infinity,
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         decoration: BoxDecoration(
-          color: AppColors.insetSurface,
+          color: palette.recessed,
           borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: AppColors.insetBorder),
+          border: Border.all(color: palette.hairline),
         ),
         child: Row(
           children: [
-            const ExcludeSemantics(
+            ExcludeSemantics(
               child: Icon(
                 Icons.visibility_off_outlined,
                 size: 16,
-                color: AppColors.textMeta,
+                color: palette.textMeta,
               ),
             ),
             const SizedBox(width: 8),
@@ -509,10 +509,10 @@ class _QueueSubject extends StatelessWidget {
       );
     }
     return Material(
-      color: AppColors.insetSurface,
+      color: palette.recessed,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(10),
-        side: const BorderSide(color: AppColors.insetBorder),
+        side: BorderSide(color: palette.hairline),
       ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -525,7 +525,7 @@ class _QueueSubject extends StatelessWidget {
           decoration: BoxDecoration(
             border: Border(
               left: BorderSide(
-                color: accentColor.withValues(alpha: 0.65),
+                color: effectiveAccent.withValues(alpha: 0.65),
                 width: 3,
               ),
             ),
@@ -541,20 +541,20 @@ class _QueueSubject extends StatelessWidget {
                       item.text,
                       maxLines: 3,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 15,
                         fontWeight: FontWeight.w600,
                         height: 1.3,
-                        color: AppColors.textPrimary,
+                        color: palette.textPrimary,
                       ),
                     ),
                     if (item.handle != null) ...[
                       const SizedBox(height: 4),
                       Text(
                         '@${item.handle}',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 12.5,
-                          color: AppColors.textMeta,
+                          color: palette.textMeta,
                         ),
                       ),
                     ],
@@ -562,11 +562,11 @@ class _QueueSubject extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 6),
-              const ExcludeSemantics(
+              ExcludeSemantics(
                 child: Icon(
                   Icons.chevron_right_rounded,
                   size: 18,
-                  color: AppColors.textMeta,
+                  color: palette.textMeta,
                 ),
               ),
             ],
@@ -607,6 +607,7 @@ class _ReportEntry extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     final reasons = {
       for (final reason in entry.reasons)
         _reasonLabels[reason] ?? 'Other reason',
@@ -630,9 +631,9 @@ class _ReportEntry extends StatelessWidget {
                 for (final reason in reasons)
                   ModToolsBadge(
                     label: reason,
-                    color: AppColors.coralLight,
-                    backgroundColor: AppColors.coral.withValues(alpha: 0.12),
-                    borderColor: AppColors.coral.withValues(alpha: 0.28),
+                    color: palette.accent,
+                    backgroundColor: palette.accent.withValues(alpha: 0.12),
+                    borderColor: palette.accent.withValues(alpha: 0.28),
                   ),
               ],
             ),
@@ -645,20 +646,20 @@ class _ReportEntry extends StatelessWidget {
                 Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const ExcludeSemantics(
+                    ExcludeSemantics(
                       child: Icon(
                         Icons.flag_outlined,
                         size: 14,
-                        color: AppColors.coral,
+                        color: palette.accent,
                       ),
                     ),
                     const SizedBox(width: 4),
                     Text(
                       count == 1 ? '1 report' : '$count reports',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12.5,
                         fontWeight: FontWeight.w600,
-                        color: AppColors.textSecondary,
+                        color: palette.textSecondary,
                       ),
                     ),
                   ],
@@ -666,10 +667,7 @@ class _ReportEntry extends StatelessWidget {
                 Text(
                   'Last reported '
                   '${DateTimeUtils.formatTimeAgo(entry.lastReportedAt)}',
-                  style: const TextStyle(
-                    fontSize: 12,
-                    color: AppColors.textMeta,
-                  ),
+                  style: TextStyle(fontSize: 12, color: palette.textMeta),
                 ),
               ],
             ),
@@ -678,7 +676,7 @@ class _ReportEntry extends StatelessWidget {
               child: Divider(
                 height: 1,
                 thickness: 1,
-                color: AppColors.border.withValues(alpha: 0.6),
+                color: palette.border.withValues(alpha: 0.6),
               ),
             ),
             Align(
@@ -690,9 +688,9 @@ class _ReportEntry extends StatelessWidget {
                   TextButton(
                     onPressed: onDismiss,
                     style: modToolsActionButtonStyle(
-                      foreground: AppColors.textSecondary,
-                      background: AppColors.insetSurface,
-                      borderColor: AppColors.border,
+                      foreground: palette.textSecondary,
+                      background: palette.recessed,
+                      borderColor: palette.border,
                     ),
                     child: const Text('Dismiss'),
                   ),
@@ -700,7 +698,7 @@ class _ReportEntry extends StatelessWidget {
                     TextButton(
                       onPressed: onRemove,
                       style: modToolsActionButtonStyle(
-                        foreground: AppColors.error,
+                        foreground: palette.error,
                       ),
                       child: const Text('Remove'),
                     ),

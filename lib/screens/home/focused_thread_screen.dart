@@ -4,13 +4,13 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../../constants/app_colors.dart';
 import '../../models/comment.dart';
 import '../../models/post.dart';
 import '../../models/post_embed_input.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/comments_provider.dart';
 import '../../services/comments_provider_cache.dart';
+import '../../theme/coves_palette.dart';
 import '../../utils/error_messages.dart';
 import '../../widgets/comment_card.dart';
 import '../../widgets/comment_thread.dart';
@@ -125,7 +125,7 @@ class _FocusedThreadScreenState extends State<FocusedThreadScreen> {
     return ChangeNotifierProvider.value(
       value: _commentsProvider,
       child: Scaffold(
-        backgroundColor: AppColors.background,
+        backgroundColor: context.palette.canvas,
         body: _FocusedThreadBody(
           thread: widget.thread,
           ancestors: widget.ancestors,
@@ -510,6 +510,7 @@ class _FocusedThreadBodyState extends State<_FocusedThreadBody> {
     required bool isNsfw,
   }) async {
     final messenger = ScaffoldMessenger.of(context);
+    final palette = context.palette;
     try {
       await widget.commentsProvider.createComment(
         content: content,
@@ -522,9 +523,12 @@ class _FocusedThreadBodyState extends State<_FocusedThreadBody> {
       if (messenger.mounted) {
         messenger.showSnackBar(
           SnackBar(
-            content: Text(ErrorMessage.comment(e)),
+            content: Text(
+              ErrorMessage.comment(e),
+              style: TextStyle(color: palette.onPrimary),
+            ),
             behavior: SnackBarBehavior.floating,
-            backgroundColor: AppColors.primary,
+            backgroundColor: palette.error,
           ),
         );
       }
@@ -568,6 +572,7 @@ class _FocusedThreadBodyState extends State<_FocusedThreadBody> {
     required bool isNsfw,
   }) async {
     final messenger = ScaffoldMessenger.of(context);
+    final palette = context.palette;
     final CommentView updated;
     try {
       updated = await widget.commentsProvider.updateComment(
@@ -580,9 +585,12 @@ class _FocusedThreadBodyState extends State<_FocusedThreadBody> {
       if (messenger.mounted) {
         messenger.showSnackBar(
           SnackBar(
-            content: Text(ErrorMessage.updateComment(e)),
+            content: Text(
+              ErrorMessage.updateComment(e),
+              style: TextStyle(color: palette.onPrimary),
+            ),
             behavior: SnackBarBehavior.floating,
-            backgroundColor: AppColors.primary,
+            backgroundColor: palette.error,
           ),
         );
       }
@@ -710,17 +718,19 @@ class _FocusedThreadBodyState extends State<_FocusedThreadBody> {
     final postGone =
         commentsProvider.errorCode == CommentsProvider.rootNotFoundErrorCode;
 
+    final palette = context.palette;
+
     return Stack(
       children: [
         CustomScrollView(
           controller: _scrollController,
           slivers: [
             // App bar
-            const SliverAppBar(
-              backgroundColor: AppColors.background,
+            SliverAppBar(
+              backgroundColor: palette.canvas,
               surfaceTintColor: Colors.transparent,
-              foregroundColor: AppColors.textPrimary,
-              title: Text(
+              foregroundColor: palette.textPrimary,
+              title: const Text(
                 'Thread',
                 style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
               ),
@@ -897,14 +907,15 @@ class _FocusedThreadBodyState extends State<_FocusedThreadBody> {
 
   /// Build the anchor comment (the focused comment) with prominent styling
   Widget _buildAnchorComment(ThreadViewComment thread, Object? sessionStamp) {
+    final palette = context.palette;
     // Note: CommentCard has its own Consumer<VoteProvider> for vote state
     return Container(
       decoration: BoxDecoration(
         // Subtle highlight to distinguish anchor from ancestors
-        color: AppColors.primary.withValues(alpha: 0.05),
+        color: palette.highlightSurface,
         border: Border(
           left: BorderSide(
-            color: AppColors.primary.withValues(alpha: 0.6),
+            color: palette.accent.withValues(alpha: 0.6),
             width: 3,
           ),
         ),
@@ -928,6 +939,7 @@ class _FocusedThreadBodyState extends State<_FocusedThreadBody> {
 
   /// Build empty state when there are no replies
   Widget _buildNoReplies() {
+    final palette = context.palette;
     return Container(
       padding: const EdgeInsets.all(32),
       alignment: Alignment.center,
@@ -936,13 +948,13 @@ class _FocusedThreadBodyState extends State<_FocusedThreadBody> {
           Icon(
             Icons.chat_bubble_outline_rounded,
             size: 48,
-            color: AppColors.textSecondary.withValues(alpha: 0.5),
+            color: palette.textSecondary.withValues(alpha: 0.5),
           ),
           const SizedBox(height: 16),
           Text(
             'No replies yet',
             style: TextStyle(
-              color: AppColors.textSecondary.withValues(alpha: 0.7),
+              color: palette.textSecondary.withValues(alpha: 0.7),
               fontSize: 15,
             ),
           ),
@@ -950,7 +962,7 @@ class _FocusedThreadBodyState extends State<_FocusedThreadBody> {
           Text(
             'Be the first to reply to this comment',
             style: TextStyle(
-              color: AppColors.textSecondary.withValues(alpha: 0.5),
+              color: palette.textSecondary.withValues(alpha: 0.5),
               fontSize: 13,
             ),
           ),

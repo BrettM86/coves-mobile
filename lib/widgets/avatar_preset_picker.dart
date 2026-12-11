@@ -6,8 +6,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 
-import '../constants/app_colors.dart';
 import '../constants/default_avatars.dart';
+import '../theme/coves_palette.dart';
 import '../utils/default_avatar.dart';
 
 /// Result returned when the user confirms a preset avatar in
@@ -68,7 +68,7 @@ class AvatarPresetPicker extends StatefulWidget {
     return showModalBottomSheet<AvatarPresetResult>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: AppColors.background,
+      backgroundColor: context.palette.canvas,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
@@ -183,6 +183,7 @@ class _AvatarPresetPickerState extends State<AvatarPresetPicker> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     final maxHeight = MediaQuery.sizeOf(context).height * 0.85;
     return SafeArea(
       child: ConstrainedBox(
@@ -200,16 +201,16 @@ class _AvatarPresetPickerState extends State<AvatarPresetPicker> {
                   width: 36,
                   height: 4,
                   decoration: BoxDecoration(
-                    color: AppColors.border,
+                    color: palette.border,
                     borderRadius: BorderRadius.circular(2),
                   ),
                 ),
               ),
               const SizedBox(height: 14),
-              const Text(
+              Text(
                 'Choose an avatar',
                 style: TextStyle(
-                  color: AppColors.textPrimary,
+                  color: palette.textPrimary,
                   fontSize: 20,
                   fontWeight: FontWeight.w600,
                 ),
@@ -220,7 +221,7 @@ class _AvatarPresetPickerState extends State<AvatarPresetPicker> {
               Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: AppColors.backgroundSecondary,
+                  color: palette.surface,
                   borderRadius: BorderRadius.circular(14),
                 ),
                 child: Row(
@@ -233,17 +234,17 @@ class _AvatarPresetPickerState extends State<AvatarPresetPicker> {
                         children: [
                           Text(
                             _formatSlug(_slug),
-                            style: const TextStyle(
-                              color: AppColors.textPrimary,
+                            style: TextStyle(
+                              color: palette.textPrimary,
                               fontSize: 16,
                               fontWeight: FontWeight.w600,
                             ),
                           ),
                           const SizedBox(height: 6),
-                          const Text(
+                          Text(
                             'Background color',
                             style: TextStyle(
-                              color: AppColors.textSecondary,
+                              color: palette.textSecondary,
                               fontSize: 13,
                             ),
                           ),
@@ -305,7 +306,7 @@ class _AvatarPresetPickerState extends State<AvatarPresetPicker> {
                                 shape: BoxShape.circle,
                                 border: selected
                                     ? Border.all(
-                                        color: AppColors.coral,
+                                        color: palette.accent,
                                         width: 2,
                                       )
                                     : null,
@@ -323,14 +324,14 @@ class _AvatarPresetPickerState extends State<AvatarPresetPicker> {
                                 child: Container(
                                   width: 18,
                                   height: 18,
-                                  decoration: const BoxDecoration(
-                                    color: AppColors.textPrimary,
+                                  decoration: BoxDecoration(
+                                    color: palette.textPrimary,
                                     shape: BoxShape.circle,
                                   ),
-                                  child: const Icon(
+                                  child: Icon(
                                     Icons.check,
                                     size: 12,
-                                    color: AppColors.background,
+                                    color: palette.canvas,
                                   ),
                                 ),
                               ),
@@ -344,9 +345,9 @@ class _AvatarPresetPickerState extends State<AvatarPresetPicker> {
 
               if (_failed) ...[
                 const SizedBox(height: 10),
-                const Text(
+                Text(
                   'Couldn’t prepare this avatar. Try again.',
-                  style: TextStyle(color: AppColors.error, fontSize: 14),
+                  style: TextStyle(color: palette.error, fontSize: 14),
                 ),
               ],
               const SizedBox(height: 16),
@@ -395,6 +396,7 @@ class _AvatarPresetPickerState extends State<AvatarPresetPicker> {
 
   Widget _tintSwatch({required Color color, required String name}) {
     final selected = color == _tint;
+    final palette = context.palette;
     return Semantics(
       button: true,
       selected: selected,
@@ -411,7 +413,7 @@ class _AvatarPresetPickerState extends State<AvatarPresetPicker> {
             shape: BoxShape.circle,
             border: Border.all(
               color: selected
-                  ? AppColors.coral
+                  ? palette.accent
                   : Colors.black.withValues(alpha: 0.2),
               width: selected ? 2 : 1,
             ),

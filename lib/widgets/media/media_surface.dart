@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../constants/app_colors.dart';
+import '../../theme/coves_palette.dart';
 
 /// Icon treatment for a [MediaFill]. The feed card and the detail view use
 /// different weights because they render media at different sizes.
@@ -23,7 +24,7 @@ const MediaFillStyle kDetailMediaFill = (
 class MediaFill extends StatelessWidget {
   const MediaFill({
     this.icon,
-    this.iconColor = AppColors.textSecondary,
+    this.iconColor,
     this.iconSize = 32,
     super.key,
   });
@@ -31,17 +32,32 @@ class MediaFill extends StatelessWidget {
   /// Optional glyph centred in the fill. A bare fill (no icon) is what a
   /// still-loading thumbnail shows, so it reads as space rather than error.
   final IconData? icon;
-  final Color iconColor;
+  final Color? iconColor;
   final double iconSize;
+
+  Color _resolveIconColor(CovesPalette palette) {
+    if (iconColor == null || iconColor == AppColors.textSecondary) {
+      return palette.textSecondary;
+    }
+    if (iconColor == AppColors.textMuted) {
+      return palette.textMuted;
+    }
+    return iconColor!;
+  }
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     return ColoredBox(
-      color: AppColors.backgroundSecondary,
+      color: palette.surface,
       child: icon == null
           ? null
           : Center(
-              child: Icon(icon, color: iconColor, size: iconSize),
+              child: Icon(
+                icon,
+                color: _resolveIconColor(palette),
+                size: iconSize,
+              ),
             ),
     );
   }

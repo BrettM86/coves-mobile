@@ -245,7 +245,7 @@ class _CreateCommunityFormState extends State<CreateCommunityForm> {
               onPressed: _isFormValid && !widget.isSubmitting ? _submit : null,
               style: ElevatedButton.styleFrom(
                 backgroundColor: palette.accent,
-                foregroundColor: Colors.white,
+                foregroundColor: palette.onPrimary,
                 padding: const EdgeInsets.symmetric(vertical: 16),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(8),
@@ -253,12 +253,14 @@ class _CreateCommunityFormState extends State<CreateCommunityForm> {
                 disabledBackgroundColor: palette.surface,
               ),
               child: widget.isSubmitting
-                  ? const SizedBox(
+                  ? SizedBox(
                       height: 20,
                       width: 20,
                       child: CircularProgressIndicator(
                         strokeWidth: 2,
-                        valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                        valueColor: AlwaysStoppedAnimation<Color>(
+                          palette.onPrimary,
+                        ),
                       ),
                     )
                   : const Text(

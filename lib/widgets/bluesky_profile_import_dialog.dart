@@ -9,6 +9,7 @@ import '../constants/app_colors.dart';
 import '../models/bluesky_profile_import.dart';
 import '../providers/viewer_authority_provider.dart';
 import '../services/api_exceptions.dart';
+import '../theme/coves_palette.dart';
 import '../utils/bluesky_import_motion.dart';
 import '../utils/error_messages.dart';
 import 'bluesky_import/import_card_style.dart';
@@ -736,6 +737,7 @@ class _BlueskyProfileImportDialogState
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final palette = context.palette;
     final screen = MediaQuery.sizeOf(context);
     final wide = screen.width >= importWideBreakpoint;
     final geometry = _geometryFor(screen);
@@ -758,13 +760,13 @@ class _BlueskyProfileImportDialogState
         }
       },
       child: Dialog(
-        backgroundColor: AppColors.backgroundSecondary,
+        backgroundColor: palette.surface,
         insetPadding: wide
             ? const EdgeInsets.symmetric(horizontal: 32, vertical: 24)
             : const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(20),
-          side: const BorderSide(color: AppColors.border),
+          side: BorderSide(color: palette.border),
         ),
         child: ConstrainedBox(
           constraints: BoxConstraints(maxWidth: wide ? 1024 : 448),
@@ -795,7 +797,7 @@ class _BlueskyProfileImportDialogState
                               child: Text(
                                 'Import your Bluesky profile',
                                 style: theme.textTheme.titleLarge?.copyWith(
-                                  color: AppColors.textPrimary,
+                                  color: palette.textPrimary,
                                   fontWeight: FontWeight.w700,
                                   fontSize: wide ? 20 : 18,
                                   height: 1.2,
@@ -810,7 +812,7 @@ class _BlueskyProfileImportDialogState
                                 ? _requestClose
                                 : null,
                             icon: const Icon(Icons.close, size: 20),
-                            color: AppColors.textSecondary,
+                            color: palette.textSecondary,
                             style: IconButton.styleFrom(
                               minimumSize: const Size(32, 32),
                               padding: EdgeInsets.zero,
@@ -823,7 +825,7 @@ class _BlueskyProfileImportDialogState
                       Text(
                         _description,
                         style: TextStyle(
-                          color: AppColors.textSecondary,
+                          color: palette.textSecondary,
                           fontSize: wide ? 14 : 12,
                           height: wide ? 1.4 : 1.33,
                         ),
@@ -852,11 +854,11 @@ class _BlueskyProfileImportDialogState
                             ? () => _close(null)
                             : null,
                         style: TextButton.styleFrom(
-                          foregroundColor: AppColors.textPrimary,
-                          backgroundColor: AppColors.backgroundTertiary,
+                          foregroundColor: palette.textPrimary,
+                          backgroundColor: palette.recessed,
                           minimumSize: const Size.fromHeight(44),
-                          shape: const StadiumBorder(
-                            side: BorderSide(color: AppColors.border),
+                          shape: StadiumBorder(
+                            side: BorderSide(color: palette.border),
                           ),
                         ),
                         child: const Text('No thanks'),
@@ -918,19 +920,20 @@ class _BlueskyProfileImportDialogState
   }
 
   Widget _buildWideStage(ImportCardGeometry geometry) {
+    final palette = context.palette;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Row(
           children: [
             Expanded(child: _buildBlueskySlot(geometry)),
-            const SizedBox(
+            SizedBox(
               width: 40,
               child: ExcludeSemantics(
                 child: Text(
                   '→',
                   textAlign: TextAlign.center,
-                  style: TextStyle(color: AppColors.textMeta, fontSize: 18),
+                  style: TextStyle(color: palette.textMeta, fontSize: 18),
                 ),
               ),
             ),
@@ -946,6 +949,7 @@ class _BlueskyProfileImportDialogState
   /// The hint, or an error in its place. The slot is two lines tall whatever
   /// it holds, so the cards don't move.
   Widget _buildMessage() {
+    final palette = context.palette;
     final errorText = _errorText;
     final slotHeight =
         2 *
@@ -958,13 +962,13 @@ class _BlueskyProfileImportDialogState
         children: [
           Opacity(
             opacity: errorText == null ? 1 : 0,
-            child: const Text(
+            child: Text(
               _hint,
               textAlign: TextAlign.center,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                color: AppColors.textMeta,
+                color: palette.textMeta,
                 fontSize: _hintFontSize,
                 height: _hintLineHeight,
               ),
@@ -978,8 +982,8 @@ class _BlueskyProfileImportDialogState
                 textAlign: TextAlign.center,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: AppColors.error,
+                style: TextStyle(
+                  color: palette.error,
                   fontSize: _hintFontSize,
                   height: _hintLineHeight,
                 ),

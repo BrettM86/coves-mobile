@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../constants/app_colors.dart';
+import '../theme/coves_palette.dart';
 
 /// A labelled dark-theme text field for the admin forms.
 ///
@@ -61,14 +61,15 @@ class AdminTextField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     final hasError = errorText != null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
           label,
-          style: const TextStyle(
-            color: Colors.white,
+          style: TextStyle(
+            color: palette.textPrimary,
             fontSize: 14,
             fontWeight: FontWeight.w500,
           ),
@@ -82,34 +83,34 @@ class AdminTextField extends StatelessWidget {
           autocorrect: autocorrect,
           enableSuggestions: autocorrect,
           textInputAction: textInputAction,
-          style: const TextStyle(color: Colors.white),
+          style: TextStyle(color: palette.textPrimary),
           decoration: InputDecoration(
             hintText: hint,
-            hintStyle: TextStyle(color: Colors.white.withValues(alpha: 0.4)),
+            hintStyle: TextStyle(color: palette.textMuted),
             helperText: hasError ? null : helperText,
-            helperStyle: const TextStyle(color: AppColors.textSecondary),
+            helperStyle: TextStyle(color: palette.textSecondary),
             helperMaxLines: 3,
-            counterStyle: const TextStyle(color: AppColors.textSecondary),
+            counterStyle: TextStyle(color: palette.textSecondary),
             errorText: errorText,
             errorMaxLines: 3,
-            errorStyle: const TextStyle(color: Colors.red),
+            errorStyle: TextStyle(color: palette.error),
             suffixIcon: suffixIcon,
             filled: true,
-            fillColor: AppColors.backgroundSecondary,
+            fillColor: palette.surface,
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(8),
-              borderSide: const BorderSide(color: AppColors.border),
+              borderSide: BorderSide(color: palette.border),
             ),
             enabledBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(8),
               borderSide: BorderSide(
-                color: hasError ? Colors.red : AppColors.border,
+                color: hasError ? palette.error : palette.border,
               ),
             ),
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(8),
               borderSide: BorderSide(
-                color: hasError ? Colors.red : AppColors.primary,
+                color: hasError ? palette.error : palette.accent,
               ),
             ),
           ),
