@@ -34,7 +34,7 @@ class BlueskyPostCard extends StatelessWidget {
 
   /// Loading and error fill for hydrated media, in the embed's own chrome
   /// rather than the Coves feed's.
-  static const MediaFillStyle _mediaFill = (
+  static const MediaFillStyle _mediaFill = MediaFillStyle(
     iconColor: BlueskyColors.textSecondary,
     iconSize: 32,
   );

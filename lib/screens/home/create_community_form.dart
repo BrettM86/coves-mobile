@@ -259,7 +259,7 @@ class _CreateCommunityFormState extends State<CreateCommunityForm> {
                       child: CircularProgressIndicator(
                         strokeWidth: 2,
                         valueColor: AlwaysStoppedAnimation<Color>(
-                          palette.onPrimary,
+                          palette.textSecondary,
                         ),
                       ),
                     )

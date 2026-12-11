@@ -62,10 +62,14 @@ class _EulaScreenState extends State<EulaScreen> {
       return;
     }
     if (eulaProvider.error != null) {
+      final palette = context.palette;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(eulaProvider.error!),
-          backgroundColor: context.palette.error,
+          content: Text(
+            eulaProvider.error!,
+            style: TextStyle(color: palette.onPrimary),
+          ),
+          backgroundColor: palette.error,
         ),
       );
     }
@@ -160,10 +164,14 @@ class _EulaScreenState extends State<EulaScreen> {
     }
     final uri = Uri.tryParse(href);
     if (uri == null) {
+      final palette = context.palette;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Invalid link: $href'),
-          backgroundColor: context.palette.error,
+          content: Text(
+            'Invalid link: $href',
+            style: TextStyle(color: palette.onPrimary),
+          ),
+          backgroundColor: palette.error,
         ),
       );
       return;
@@ -174,10 +182,14 @@ class _EulaScreenState extends State<EulaScreen> {
         mode: LaunchMode.externalApplication,
       );
       if (!launched && mounted) {
+        final palette = context.palette;
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Could not open link: $href'),
-            backgroundColor: context.palette.error,
+            content: Text(
+              'Could not open link: $href',
+              style: TextStyle(color: palette.onPrimary),
+            ),
+            backgroundColor: palette.error,
           ),
         );
       }
@@ -185,10 +197,14 @@ class _EulaScreenState extends State<EulaScreen> {
       if (!mounted) {
         return;
       }
+      final palette = context.palette;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Could not open link: $href'),
-          backgroundColor: context.palette.error,
+          content: Text(
+            'Could not open link: $href',
+            style: TextStyle(color: palette.onPrimary),
+          ),
+          backgroundColor: palette.error,
         ),
       );
     }

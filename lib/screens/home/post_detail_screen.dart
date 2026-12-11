@@ -1065,6 +1065,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
     required bool isNsfw,
   }) async {
     final messenger = ScaffoldMessenger.of(context);
+    final palette = context.palette;
 
     try {
       await _commentsProvider.createComment(
@@ -1085,7 +1086,6 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
       }
     } on Exception catch (e) {
       if (messenger.mounted) {
-        final palette = CovesPalette.of(messenger.context);
         messenger.showSnackBar(
           SnackBar(
             content: Text(
@@ -1093,7 +1093,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
               style: TextStyle(color: palette.onPrimary),
             ),
             behavior: SnackBarBehavior.floating,
-            backgroundColor: palette.primary,
+            backgroundColor: palette.error,
           ),
         );
       }
@@ -1110,6 +1110,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
     required bool isNsfw,
   }) async {
     final messenger = ScaffoldMessenger.of(context);
+    final palette = context.palette;
 
     try {
       await _commentsProvider.createComment(
@@ -1131,7 +1132,6 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
       }
     } on Exception catch (e) {
       if (messenger.mounted) {
-        final palette = CovesPalette.of(messenger.context);
         messenger.showSnackBar(
           SnackBar(
             content: Text(
@@ -1139,7 +1139,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
               style: TextStyle(color: palette.onPrimary),
             ),
             behavior: SnackBarBehavior.floating,
-            backgroundColor: palette.primary,
+            backgroundColor: palette.error,
           ),
         );
       }
@@ -1227,6 +1227,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
     required bool isNsfw,
   }) async {
     final messenger = ScaffoldMessenger.of(context);
+    final palette = context.palette;
 
     try {
       await _commentsProvider.updateComment(
@@ -1237,7 +1238,6 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
       );
     } on Exception catch (e) {
       if (messenger.mounted) {
-        final palette = CovesPalette.of(messenger.context);
         messenger.showSnackBar(
           SnackBar(
             content: Text(
@@ -1245,7 +1245,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
               style: TextStyle(color: palette.onPrimary),
             ),
             behavior: SnackBarBehavior.floating,
-            backgroundColor: palette.primary,
+            backgroundColor: palette.error,
           ),
         );
       }

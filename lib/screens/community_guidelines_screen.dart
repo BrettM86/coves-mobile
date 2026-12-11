@@ -64,10 +64,14 @@ class _CommunityGuidelinesScreenState extends State<CommunityGuidelinesScreen> {
       return;
     }
     if (provider.error != null) {
+      final palette = context.palette;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(provider.error!),
-          backgroundColor: context.palette.error,
+          content: Text(
+            provider.error!,
+            style: TextStyle(color: palette.onPrimary),
+          ),
+          backgroundColor: palette.error,
         ),
       );
     }
@@ -164,10 +168,14 @@ class _CommunityGuidelinesScreenState extends State<CommunityGuidelinesScreen> {
     }
     final uri = Uri.tryParse(href);
     if (uri == null) {
+      final palette = context.palette;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Invalid link: $href'),
-          backgroundColor: context.palette.error,
+          content: Text(
+            'Invalid link: $href',
+            style: TextStyle(color: palette.onPrimary),
+          ),
+          backgroundColor: palette.error,
         ),
       );
       return;
@@ -178,10 +186,14 @@ class _CommunityGuidelinesScreenState extends State<CommunityGuidelinesScreen> {
         mode: LaunchMode.externalApplication,
       );
       if (!launched && mounted) {
+        final palette = context.palette;
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Could not open link: $href'),
-            backgroundColor: context.palette.error,
+            content: Text(
+              'Could not open link: $href',
+              style: TextStyle(color: palette.onPrimary),
+            ),
+            backgroundColor: palette.error,
           ),
         );
       }
@@ -189,10 +201,14 @@ class _CommunityGuidelinesScreenState extends State<CommunityGuidelinesScreen> {
       if (!mounted) {
         return;
       }
+      final palette = context.palette;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Could not open link: $href'),
-          backgroundColor: context.palette.error,
+          content: Text(
+            'Could not open link: $href',
+            style: TextStyle(color: palette.onPrimary),
+          ),
+          backgroundColor: palette.error,
         ),
       );
     }

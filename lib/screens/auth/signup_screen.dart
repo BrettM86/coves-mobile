@@ -321,12 +321,14 @@ class _SignupScreenState extends State<SignupScreen> {
       }
     });
     if (failed && current) {
+      final palette = context.palette;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: const Text(
+          content: Text(
             'The verification check couldn’t be completed. Try again.',
+            style: TextStyle(color: palette.onPrimary),
           ),
-          backgroundColor: context.palette.error,
+          backgroundColor: palette.error,
         ),
       );
     }
@@ -367,10 +369,14 @@ class _SignupScreenState extends State<SignupScreen> {
       }
     }
     if (!launched && mounted) {
+      final palette = context.palette;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: const Text('Couldn’t open the page. Try again.'),
-          backgroundColor: context.palette.error,
+          content: Text(
+            'Couldn’t open the page. Try again.',
+            style: TextStyle(color: palette.onPrimary),
+          ),
+          backgroundColor: palette.error,
         ),
       );
     }

@@ -358,7 +358,7 @@ class _MediaImage extends StatelessWidget {
         // A local GIF's still is its first frame, decoded by the player;
         // this fill only covers the decode.
         still: localFile != null
-            ? MediaFill(iconColor: fill.iconColor, iconSize: fill.iconSize)
+            ? MediaFill(style: fill)
             : _networkImage(context, image.thumb),
       );
     }
@@ -368,11 +368,8 @@ class _MediaImage extends StatelessWidget {
             localFile,
             width: double.infinity,
             fit: fit,
-            errorBuilder: (context, error, stackTrace) => MediaFill(
-              icon: Icons.broken_image,
-              iconColor: fill.iconColor,
-              iconSize: fill.iconSize,
-            ),
+            errorBuilder: (context, error, stackTrace) =>
+                MediaFill(icon: Icons.broken_image, style: fill),
           )
         : _networkImage(context, switch (source) {
             MediaImageSource.thumb => image.thumb,
@@ -391,7 +388,7 @@ class _MediaImage extends StatelessWidget {
   /// picture instead of a blank fill. The thumb itself shows the fill.
   Widget _networkImage(BuildContext context, String url) {
     final cacheManager = ImageCacheScope.of(context);
-    final blank = MediaFill(iconColor: fill.iconColor, iconSize: fill.iconSize);
+    final blank = MediaFill(style: fill);
     return CachedNetworkImage(
       cacheManager: cacheManager,
       imageUrl: url,
@@ -416,11 +413,7 @@ class _MediaImage extends StatelessWidget {
         url: url,
         error: error,
         cacheManager: cacheManager,
-        fallback: MediaFill(
-          icon: Icons.broken_image,
-          iconColor: fill.iconColor,
-          iconSize: fill.iconSize,
-        ),
+        fallback: MediaFill(icon: Icons.broken_image, style: fill),
       ),
     );
   }

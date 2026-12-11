@@ -69,7 +69,8 @@ class CovesPalette extends ThemeExtension<CovesPalette> {
   /// Primary brand emphasis (deep ink in light, luminous sea glass in dark).
   final Color primary;
 
-  /// Foreground ink drawn on top of [primary].
+  /// Foreground ink drawn on top of [primary] and saturated semantic fills
+  /// ([accent], [error], [success]).
   final Color onPrimary;
 
   /// Warm California Poppy accent (active tabs, active nav, unread dot,
