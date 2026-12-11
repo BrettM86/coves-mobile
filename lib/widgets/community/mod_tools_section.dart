@@ -28,9 +28,7 @@ ButtonStyle modToolsActionButtonStyle({
   return TextButton.styleFrom(
     foregroundColor: foreground,
     backgroundColor: background ?? foreground.withValues(alpha: 0.12),
-    side: BorderSide(
-      color: borderColor ?? foreground.withValues(alpha: 0.28),
-    ),
+    side: BorderSide(color: borderColor ?? foreground.withValues(alpha: 0.28)),
     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
     minimumSize: const Size(0, 34),
     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -386,9 +384,7 @@ class ModToolsBadge extends StatelessWidget {
       decoration: BoxDecoration(
         color: backgroundColor ?? color.withValues(alpha: 0.14),
         borderRadius: BorderRadius.circular(999),
-        border: Border.all(
-          color: borderColor ?? color.withValues(alpha: 0.32),
-        ),
+        border: Border.all(color: borderColor ?? color.withValues(alpha: 0.32)),
       ),
       child: Text(
         label,

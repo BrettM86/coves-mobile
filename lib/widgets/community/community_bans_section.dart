@@ -51,6 +51,7 @@ class _CommunityBansSectionState extends State<CommunityBansSection> {
   late final CovesApiService _apiService;
   late final ViewerAuthorityProvider _authority;
   late final Object? _sessionKey;
+
   /// One flow per banned account, so an unban left uncertain by an
   /// ambiguous failure is sent again, unchanged, on the next Unban.
   final Map<String, CommunityModerationFlow> _unbanFlows = {};
@@ -590,9 +591,7 @@ class _UnbanDialogState extends State<_UnbanDialog> {
       ),
       actions: [
         TextButton(
-          style: TextButton.styleFrom(
-            foregroundColor: AppColors.textSecondary,
-          ),
+          style: TextButton.styleFrom(foregroundColor: AppColors.textSecondary),
           onPressed: () => Navigator.of(context).pop(false),
           child: const Text('Cancel'),
         ),

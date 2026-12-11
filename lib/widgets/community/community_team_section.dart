@@ -586,8 +586,7 @@ class _CommunityTeamSectionState extends State<CommunityTeamSection> {
           role: rows[i].role,
           isLast: i == rows.length - 1,
           actions: [
-            if (rows[i].role != CommunityRole.owner &&
-                widget.canOfferOwnership)
+            if (rows[i].role != CommunityRole.owner && widget.canOfferOwnership)
               TextButton(
                 style: modToolsActionButtonStyle(foreground: AppColors.teal),
                 onPressed: () => _offerOwnership(rows[i].did, rows[i].label),
