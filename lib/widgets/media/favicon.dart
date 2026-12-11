@@ -1,7 +1,7 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
-import '../../constants/app_colors.dart';
+import '../../theme/coves_palette.dart';
 import '../../utils/url_display.dart';
 import '../../utils/url_policy.dart';
 
@@ -24,7 +24,7 @@ class Favicon extends StatelessWidget {
   Widget build(BuildContext context) {
     final host = isAllowedWebUrl(url) ? domainOf(url) : null;
     if (host == null) {
-      return _fallback;
+      return _fallback(context);
     }
 
     return ClipRRect(
@@ -40,15 +40,15 @@ class Favicon extends StatelessWidget {
         width: size,
         height: size,
         fit: BoxFit.cover,
-        placeholder: (context, url) => _fallback,
-        errorWidget: (context, url, error) => _fallback,
+        placeholder: (context, url) => _fallback(context),
+        errorWidget: (context, url, error) => _fallback(context),
       ),
     );
   }
 
-  Widget get _fallback => Icon(
+  Widget _fallback(BuildContext context) => Icon(
     Icons.link,
     size: size,
-    color: AppColors.textPrimary.withValues(alpha: 0.7),
+    color: context.palette.textPrimary.withValues(alpha: 0.7),
   );
 }

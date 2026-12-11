@@ -104,19 +104,27 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       }
     } on ImageValidationException catch (e) {
       if (mounted) {
+        final palette = context.palette;
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(e.message),
-            backgroundColor: Colors.red.shade700,
+            content: Text(
+              e.message,
+              style: TextStyle(color: palette.onPrimary),
+            ),
+            backgroundColor: palette.error,
           ),
         );
       }
     } on Exception catch (e) {
       if (mounted) {
+        final palette = context.palette;
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Failed to process image: $e'),
-            backgroundColor: Colors.red.shade700,
+            content: Text(
+              'Failed to process image: $e',
+              style: TextStyle(color: palette.onPrimary),
+            ),
+            backgroundColor: palette.error,
           ),
         );
       }
@@ -142,19 +150,27 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       }
     } on ImageValidationException catch (e) {
       if (mounted) {
+        final palette = context.palette;
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(e.message),
-            backgroundColor: Colors.red.shade700,
+            content: Text(
+              e.message,
+              style: TextStyle(color: palette.onPrimary),
+            ),
+            backgroundColor: palette.error,
           ),
         );
       }
     } on Exception catch (e) {
       if (mounted) {
+        final palette = context.palette;
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Failed to process image: $e'),
-            backgroundColor: Colors.red.shade700,
+            content: Text(
+              'Failed to process image: $e',
+              style: TextStyle(color: palette.onPrimary),
+            ),
+            backgroundColor: palette.error,
           ),
         );
       }
@@ -195,10 +211,14 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
         return;
       }
 
+      final palette = context.palette;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: const Text('Profile updated successfully'),
-          backgroundColor: context.palette.accent,
+          content: Text(
+            'Profile updated successfully',
+            style: TextStyle(color: palette.onPrimary),
+          ),
+          backgroundColor: palette.accent,
         ),
       );
 
@@ -208,10 +228,14 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
         return;
       }
 
+      final palette = context.palette;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(ErrorMessage.updateProfile(e)),
-          backgroundColor: Colors.red.shade700,
+          content: Text(
+            ErrorMessage.updateProfile(e),
+            style: TextStyle(color: palette.onPrimary),
+          ),
+          backgroundColor: palette.error,
         ),
       );
     } finally {
@@ -261,10 +285,14 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       profileImport = await apiService.getBlueskyProfileImport();
     } on ApiException catch (e) {
       if (mounted && isSameSession()) {
+        final palette = context.palette;
         messenger.showSnackBar(
           SnackBar(
-            content: Text(ErrorMessage.blueskyImport(e)),
-            backgroundColor: Colors.red.shade700,
+            content: Text(
+              ErrorMessage.blueskyImport(e),
+              style: TextStyle(color: palette.onPrimary),
+            ),
+            backgroundColor: palette.error,
           ),
         );
       }

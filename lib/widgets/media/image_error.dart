@@ -2,7 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 
-import '../../constants/app_colors.dart';
+import '../../theme/coves_palette.dart';
 
 /// Key on the root of the "Image removed" placeholder, the widget that fills
 /// the image's reserved area.
@@ -116,10 +116,11 @@ class ImageRemovedPlaceholder extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const SizedBox.expand(
+    final palette = context.palette;
+    return SizedBox.expand(
       key: kImageRemovedPlaceholderKey,
       child: ColoredBox(
-        color: AppColors.backgroundSecondary,
+        color: palette.surface,
         child: Center(
           // Scales down rather than overflowing a small comment tile.
           child: FittedBox(
@@ -127,12 +128,12 @@ class ImageRemovedPlaceholder extends StatelessWidget {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(Icons.hide_image_outlined, color: AppColors.textMuted),
-                SizedBox(height: 8),
+                Icon(Icons.hide_image_outlined, color: palette.textMuted),
+                const SizedBox(height: 8),
                 Text(
                   'Image removed',
                   textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 13, color: AppColors.textMuted),
+                  style: TextStyle(fontSize: 13, color: palette.textMuted),
                 ),
               ],
             ),

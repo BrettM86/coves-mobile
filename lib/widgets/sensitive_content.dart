@@ -4,8 +4,8 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 
-import '../constants/app_colors.dart';
 import '../models/post.dart';
+import '../theme/coves_palette.dart';
 import 'icons/lucide_icon_painter.dart';
 import 'icons/lucide_paths.dart';
 import 'media/image_error.dart';
@@ -33,6 +33,7 @@ class SensitiveContentBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     // explicitChildNodes keeps the banner copy from merging into the wrapper:
     // a merged node would announce "NSFW Content Show" instead of the action.
     // Because the copy stays its own node, the tap has to sit on the labelled
@@ -49,7 +50,7 @@ class SensitiveContentBanner extends StatelessWidget {
       label: concealed ? 'Show sensitive content' : 'Hide sensitive content',
       onTap: onToggle,
       child: Material(
-        color: AppColors.backgroundSecondary,
+        color: palette.surface,
         borderRadius: BorderRadius.circular(8),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
@@ -61,26 +62,26 @@ class SensitiveContentBanner extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 16),
               child: Row(
                 children: [
-                  const LucideGlyph(
+                  LucideGlyph(
                     LucidePaths.info,
                     size: 20,
-                    color: AppColors.textSecondary,
+                    color: palette.textSecondary,
                   ),
                   const SizedBox(width: 12),
-                  const Text(
+                  Text(
                     'NSFW Content',
                     style: TextStyle(
                       fontSize: 14,
-                      color: AppColors.textSecondary,
+                      color: palette.textSecondary,
                     ),
                   ),
                   const Spacer(),
                   Text(
                     concealed ? 'Show' : 'Hide',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 14,
                       fontWeight: FontWeight.w500,
-                      color: AppColors.textPrimary,
+                      color: palette.textPrimary,
                     ),
                   ),
                 ],
@@ -234,14 +235,16 @@ class _SensitiveImagePlaceholderState extends State<SensitiveImagePlaceholder> {
                 Center(
                   child: DecoratedBox(
                     decoration: BoxDecoration(
-                      color: AppColors.background.withValues(alpha: 0.75),
+                      color: context.palette.canvas.withValues(alpha: 0.75),
                       border: Border.all(
-                        color: AppColors.textPrimary.withValues(alpha: 0.2),
+                        color: context.palette.textPrimary.withValues(
+                          alpha: 0.2,
+                        ),
                       ),
                       borderRadius: BorderRadius.circular(12),
                     ),
-                    child: const Padding(
-                      padding: EdgeInsets.symmetric(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
                         horizontal: 16,
                         vertical: 12,
                       ),
@@ -251,24 +254,24 @@ class _SensitiveImagePlaceholderState extends State<SensitiveImagePlaceholder> {
                           LucideGlyph(
                             LucidePaths.info,
                             size: 20,
-                            color: AppColors.textPrimary,
+                            color: context.palette.textPrimary,
                           ),
-                          SizedBox(width: 12),
+                          const SizedBox(width: 12),
                           Text(
                             'NSFW Content',
                             style: TextStyle(
                               fontSize: 15,
                               fontWeight: FontWeight.w500,
-                              color: AppColors.textPrimary,
+                              color: context.palette.textPrimary,
                             ),
                           ),
-                          SizedBox(width: 12),
+                          const SizedBox(width: 12),
                           Text(
                             'Show',
                             style: TextStyle(
                               fontSize: 15,
                               fontWeight: FontWeight.w500,
-                              color: AppColors.textPrimary,
+                              color: context.palette.textPrimary,
                             ),
                           ),
                         ],

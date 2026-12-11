@@ -4,7 +4,6 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../../constants/app_colors.dart';
 import '../../constants/moderation_constants.dart';
 import '../../models/community.dart';
 import '../../models/moderation_action.dart';
@@ -14,6 +13,7 @@ import '../../services/api_exceptions.dart';
 import '../../services/coves_api_service.dart';
 import '../../services/moderation_errors.dart';
 import '../../services/profile_cache.dart';
+import '../../theme/coves_palette.dart';
 import '../../utils/community_handle_utils.dart';
 import '../../utils/cursor_pagination_controller.dart';
 import '../../utils/error_messages.dart';
@@ -613,17 +613,17 @@ class _ModlogScreenState extends State<ModlogScreen> {
     ],
   ];
 
-  Widget _buildFilters() {
+  Widget _buildFilters(CovesPalette palette) {
     final textTheme = Theme.of(context).textTheme;
     final noticeStyle = textTheme.bodyMedium?.copyWith(
-      color: AppColors.textSecondary,
+      color: palette.textSecondary,
     );
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
         DecoratedBox(
-          decoration: const BoxDecoration(
-            border: Border(bottom: BorderSide(color: AppColors.navDivider)),
+          decoration: BoxDecoration(
+            border: Border(bottom: BorderSide(color: palette.hairline)),
           ),
           child: Padding(
             // Each control draws its outline 2px inside its 48px-tall hit
@@ -636,7 +636,10 @@ class _ModlogScreenState extends State<ModlogScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     // With each control's 2px inset, outlines sit 8px apart.
                     spacing: 4,
-                    children: [_buildActionFilter(), _buildCommunityFilter()],
+                    children: [
+                      _buildActionFilter(palette),
+                      _buildCommunityFilter(palette),
+                    ],
                   )
                 : LayoutBuilder(
                     builder: (context, constraints) => Row(
@@ -654,9 +657,9 @@ class _ModlogScreenState extends State<ModlogScreen> {
                                   _communityFilterMinWidth,
                             ),
                           ),
-                          child: _buildActionFilter(),
+                          child: _buildActionFilter(palette),
                         ),
-                        Flexible(child: _buildCommunityFilter()),
+                        Flexible(child: _buildCommunityFilter(palette)),
                       ],
                     ),
                   ),
@@ -702,28 +705,29 @@ class _ModlogScreenState extends State<ModlogScreen> {
   );
 
   /// The outline of a filter control: teal-tinted while it narrows the log.
-  static ShapeDecoration _filterDecoration({required bool active}) =>
-      ShapeDecoration(
-        color: active ? AppColors.teal.withValues(alpha: 0.10) : null,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
-          side: BorderSide(
-            color: active
-                ? AppColors.teal.withValues(alpha: 0.45)
-                : AppColors.border,
-          ),
-        ),
-      );
+  static ShapeDecoration _filterDecoration(
+    CovesPalette palette, {
+    required bool active,
+  }) => ShapeDecoration(
+    color: active ? palette.link.withValues(alpha: 0.10) : null,
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(12),
+      side: BorderSide(
+        color: active ? palette.link.withValues(alpha: 0.45) : palette.border,
+      ),
+    ),
+  );
 
   /// A filter button with a 48px-tall hit area whose outline is drawn 2px
   /// inside it: [label] and a chevron that says it opens a choice. The label
   /// ellipsizes to fit a bounded width.
-  Widget _filterButton({
+  Widget _filterButton(
+    CovesPalette palette, {
     required String label,
     required bool active,
     required VoidCallback onPressed,
   }) {
-    final color = active ? AppColors.teal : AppColors.textPrimary;
+    final color = active ? palette.link : palette.textPrimary;
     return Semantics(
       button: true,
       child: Material(
@@ -738,7 +742,7 @@ class _ModlogScreenState extends State<ModlogScreen> {
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 2),
               child: Ink(
-                decoration: _filterDecoration(active: active),
+                decoration: _filterDecoration(palette, active: active),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 12),
                   child: Row(
@@ -771,18 +775,18 @@ class _ModlogScreenState extends State<ModlogScreen> {
     );
   }
 
-  Widget _buildActionFilter() {
+  Widget _buildActionFilter(CovesPalette palette) {
     final selected = _actionChoices.firstWhere(
       (choice) => choice.$2 == _action,
       orElse: () => _actionChoices.first,
     );
     return MenuAnchor(
-      style: const MenuStyle(
-        backgroundColor: WidgetStatePropertyAll(AppColors.backgroundSecondary),
+      style: MenuStyle(
+        backgroundColor: WidgetStatePropertyAll(palette.surface),
         shape: WidgetStatePropertyAll(
           RoundedRectangleBorder(
-            borderRadius: BorderRadius.all(Radius.circular(12)),
-            side: BorderSide(color: AppColors.border),
+            borderRadius: const BorderRadius.all(Radius.circular(12)),
+            side: BorderSide(color: palette.border),
           ),
         ),
       ),
@@ -792,21 +796,22 @@ class _ModlogScreenState extends State<ModlogScreen> {
             onPressed: () => _selectAction(action),
             style: MenuItemButton.styleFrom(
               minimumSize: const Size(180, 48),
-              foregroundColor: AppColors.textPrimary,
+              foregroundColor: palette.textPrimary,
               textStyle: _filterLabelStyle,
               padding: const EdgeInsets.symmetric(horizontal: 16),
             ),
             trailingIcon: action == _action
-                ? const LucideGlyph(
+                ? LucideGlyph(
                     LucidePaths.check,
                     size: 18,
-                    color: AppColors.coral,
+                    color: palette.accent,
                   )
                 : const SizedBox(width: 18),
             child: Semantics(selected: action == _action, child: Text(label)),
           ),
       ],
       builder: (context, controller, _) => _filterButton(
+        palette,
         label: selected.$1,
         active: _action != null,
         onPressed: () =>
@@ -815,10 +820,11 @@ class _ModlogScreenState extends State<ModlogScreen> {
     );
   }
 
-  Widget _buildCommunityFilter() {
+  Widget _buildCommunityFilter(CovesPalette palette) {
     final community = _community;
     if (community == null) {
       return _filterButton(
+        palette,
         label: 'Community',
         active: false,
         onPressed: _pickCommunity,
@@ -841,7 +847,9 @@ class _ModlogScreenState extends State<ModlogScreen> {
           Positioned.fill(
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 2),
-              child: Ink(decoration: _filterDecoration(active: true)),
+              child: Ink(
+                decoration: _filterDecoration(palette, active: true),
+              ),
             ),
           ),
           Row(
@@ -866,9 +874,7 @@ class _ModlogScreenState extends State<ModlogScreen> {
                         label,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: _filterLabelStyle.copyWith(
-                          color: AppColors.teal,
-                        ),
+                        style: _filterLabelStyle.copyWith(color: palette.link),
                       ),
                     ),
                   ),
@@ -879,10 +885,10 @@ class _ModlogScreenState extends State<ModlogScreen> {
                 onPressed: _clearCommunity,
                 padding: EdgeInsets.zero,
                 constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-                icon: const LucideGlyph(
+                icon: LucideGlyph(
                   LucidePaths.x,
                   size: 16,
-                  color: AppColors.teal,
+                  color: palette.link,
                 ),
               ),
             ],
@@ -903,6 +909,7 @@ class _ModlogScreenState extends State<ModlogScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     final items = _controller.items;
     final actionsByRef = {
       for (final entry in items) entry.action.ref: entry.action,
@@ -947,10 +954,8 @@ class _ModlogScreenState extends State<ModlogScreen> {
               ),
               itemBuilder: (context, entry, index) {
                 final row = DecoratedBox(
-                  decoration: const BoxDecoration(
-                    border: Border(
-                      bottom: BorderSide(color: AppColors.navDivider),
-                    ),
+                  decoration: BoxDecoration(
+                    border: Border(bottom: BorderSide(color: palette.hairline)),
                   ),
                   child: ModlogEntryTile(
                     action: entry.action,
@@ -995,7 +1000,7 @@ class _ModlogScreenState extends State<ModlogScreen> {
       );
     }
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: palette.canvas,
       appBar: AppBar(
         // Stays the colour of the filter bar below it while rows scroll.
         surfaceTintColor: Colors.transparent,
@@ -1013,12 +1018,12 @@ class _ModlogScreenState extends State<ModlogScreen> {
             if (_adminLog) const _AdminViewPill(),
           ],
         ),
-        backgroundColor: AppColors.background,
-        foregroundColor: AppColors.textPrimary,
+        backgroundColor: palette.canvas,
+        foregroundColor: palette.textPrimary,
       ),
       body: Column(
         children: [
-          _buildFilters(),
+          _buildFilters(palette),
           Expanded(child: body),
         ],
       ),
@@ -1034,17 +1039,18 @@ class _DayHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     return Semantics(
       header: true,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 6),
         child: Text(
           label,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 12,
             fontWeight: FontWeight.w600,
             letterSpacing: 0.7,
-            color: AppColors.textMeta,
+            color: palette.textMeta,
           ),
         ),
       ),
@@ -1058,13 +1064,14 @@ class _AdminViewPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: AppColors.coral.withValues(alpha: 0.14),
+        color: palette.accent.withValues(alpha: 0.14),
         borderRadius: BorderRadius.circular(999),
       ),
-      child: const Padding(
-        padding: EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           spacing: 4,
@@ -1073,7 +1080,7 @@ class _AdminViewPill extends StatelessWidget {
               child: LucideGlyph(
                 LucidePaths.lock,
                 size: 12,
-                color: AppColors.coralLight,
+                color: palette.accent,
               ),
             ),
             Text(
@@ -1081,7 +1088,7 @@ class _AdminViewPill extends StatelessWidget {
               style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w600,
-                color: AppColors.coralLight,
+                color: palette.accent,
               ),
             ),
           ],

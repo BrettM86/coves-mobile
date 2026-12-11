@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 
-import '../constants/app_colors.dart';
 import '../models/comment.dart';
 import '../models/post.dart';
+import '../theme/coves_palette.dart';
 import '../utils/image_layout.dart';
 import 'rich_text_renderer.dart';
 import 'separated_selection_area.dart';
@@ -16,7 +16,7 @@ Future<void> showCommentTextSheet(BuildContext context, CommentView comment) {
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
-    backgroundColor: AppColors.backgroundSecondary,
+    backgroundColor: context.palette.surface,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
     ),
@@ -36,6 +36,7 @@ class _CommentTextSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     // Comments only ever carry a plain images embed
     final images = imageLayout(
       comment.parsedEmbed is ImagesPostEmbed ? comment.parsedEmbed : null,
@@ -56,7 +57,7 @@ class _CommentTextSheet extends StatelessWidget {
               width: 40,
               height: 4,
               decoration: BoxDecoration(
-                color: AppColors.textSecondary.withValues(alpha: 0.3),
+                color: palette.textSecondary.withValues(alpha: 0.3),
                 borderRadius: BorderRadius.circular(2),
               ),
             ),
@@ -72,8 +73,8 @@ class _CommentTextSheet extends StatelessWidget {
                   text: comment.content,
                   facets: comment.contentFacets,
                   images: images,
-                  style: const TextStyle(
-                    color: AppColors.textPrimary,
+                  style: TextStyle(
+                    color: palette.textPrimary,
                     fontSize: 14,
                     height: 1.4,
                   ),

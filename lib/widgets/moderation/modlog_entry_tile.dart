@@ -2,8 +2,8 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../constants/app_colors.dart';
 import '../../models/moderation_action.dart';
+import '../../theme/coves_palette.dart';
 import '../../utils/date_time_utils.dart';
 import '../../utils/moderation_copy.dart';
 import '../icons/lucide_icon_painter.dart';
@@ -70,6 +70,7 @@ class ModlogEntryTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     final reason = moderationReasonLabel(action.reason);
     final privateNote = this.privateNote;
     final hiddenFromPublicLog =
@@ -106,17 +107,17 @@ class ModlogEntryTile extends StatelessWidget {
       actorDid: actorDid,
       reason: action.reason,
     );
-    final (tint, glyph) = _actionAppearance(action.action);
+    final (tint, glyph) = _actionAppearance(action.action, palette);
     final textTheme = Theme.of(context).textTheme;
     final headlineStyle = textTheme.bodyMedium?.copyWith(
       fontSize: 15,
       height: 20 / 15,
-      color: AppColors.textSecondary,
+      color: palette.textSecondary,
     );
     final metaStyle = textTheme.bodySmall?.copyWith(
       fontSize: 13,
       height: 18 / 13,
-      color: AppColors.textMeta,
+      color: palette.textMeta,
     );
     final onRestore = this.onRestore;
     return Padding(
@@ -184,7 +185,7 @@ class ModlogEntryTile extends StatelessWidget {
                 if (hiddenFromPublicLog || textHiddenFromPublicLog)
                   DecoratedBox(
                     decoration: BoxDecoration(
-                      color: AppColors.coral.withValues(alpha: 0.12),
+                      color: palette.accent.withValues(alpha: 0.12),
                       borderRadius: BorderRadius.circular(6),
                     ),
                     child: Padding(
@@ -205,7 +206,7 @@ class ModlogEntryTile extends StatelessWidget {
                 if (privateNote != null)
                   DecoratedBox(
                     decoration: BoxDecoration(
-                      color: AppColors.coral.withValues(alpha: 0.07),
+                      color: palette.accent.withValues(alpha: 0.07),
                       borderRadius: BorderRadius.circular(10),
                     ),
                     child: Padding(
@@ -226,7 +227,7 @@ class ModlogEntryTile extends StatelessWidget {
                             style: textTheme.bodyMedium?.copyWith(
                               fontSize: 14,
                               height: 20 / 14,
-                              color: AppColors.textPrimary,
+                              color: palette.textPrimary,
                             ),
                           ),
                         ],
@@ -253,7 +254,7 @@ class ModlogEntryTile extends StatelessWidget {
                                     vertical: 2,
                                   ),
                                   decoration: BoxDecoration(
-                                    color: AppColors.backgroundTertiary,
+                                    color: palette.recessed,
                                     borderRadius: BorderRadius.circular(6),
                                   ),
                                   child: Text(
@@ -261,7 +262,7 @@ class ModlogEntryTile extends StatelessWidget {
                                     style: textTheme.labelSmall?.copyWith(
                                       fontSize: 12,
                                       fontWeight: FontWeight.w500,
-                                      color: AppColors.textSecondary,
+                                      color: palette.textSecondary,
                                     ),
                                   ),
                                 ),
@@ -291,15 +292,15 @@ class ModlogEntryTile extends StatelessWidget {
                           LucidePaths.rotateCcw,
                           size: 15,
                           color: restoring
-                              ? AppColors.textMeta
-                              : AppColors.textPrimary,
+                              ? palette.textMeta
+                              : palette.textPrimary,
                         ),
                         label: const Text('Restore'),
                         style: OutlinedButton.styleFrom(
-                          foregroundColor: AppColors.textPrimary,
-                          backgroundColor: AppColors.insetSurface,
-                          disabledForegroundColor: AppColors.textMeta,
-                          side: const BorderSide(color: AppColors.border),
+                          foregroundColor: palette.textPrimary,
+                          backgroundColor: palette.recessed,
+                          disabledForegroundColor: palette.textMeta,
+                          side: BorderSide(color: palette.border),
                           shape: const StadiumBorder(),
                           padding: const EdgeInsets.symmetric(horizontal: 14),
                           textStyle: const TextStyle(
@@ -328,19 +329,17 @@ class ModlogEntryTile extends StatelessWidget {
     String? preview,
     TextStyle? metaStyle,
   ) {
+    final palette = context.palette;
     final textTheme = Theme.of(context).textTheme;
     final shape = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(12),
-      side: const BorderSide(color: AppColors.insetBorder),
+      side: BorderSide(color: palette.hairline),
     );
     const padding = EdgeInsets.symmetric(horizontal: 12, vertical: 10);
     final communityHandle = this.communityHandle;
     if (subject == null) {
       return DecoratedBox(
-        decoration: ShapeDecoration(
-          color: AppColors.insetSurface,
-          shape: shape,
-        ),
+        decoration: ShapeDecoration(color: palette.recessed, shape: shape),
         child: SizedBox(
           width: double.infinity,
           child: Padding(
@@ -355,7 +354,7 @@ class ModlogEntryTile extends StatelessWidget {
                     fontSize: 14,
                     height: 20 / 14,
                     fontStyle: FontStyle.italic,
-                    color: AppColors.textMeta,
+                    color: palette.textMeta,
                   ),
                 ),
                 if (communityHandle != null)
@@ -363,7 +362,7 @@ class ModlogEntryTile extends StatelessWidget {
                     communityHandle,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: metaStyle?.copyWith(color: AppColors.communityName),
+                    style: metaStyle?.copyWith(color: palette.community),
                   ),
               ],
             ),
@@ -384,7 +383,7 @@ class ModlogEntryTile extends StatelessWidget {
             style: textTheme.bodyMedium?.copyWith(
               fontSize: 15,
               height: 20 / 15,
-              color: AppColors.textPrimary,
+              color: palette.textPrimary,
             ),
           ),
         Row(
@@ -395,7 +394,7 @@ class ModlogEntryTile extends StatelessWidget {
                   communityHandle,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: metaStyle?.copyWith(color: AppColors.communityName),
+                  style: metaStyle?.copyWith(color: palette.community),
                 ),
               ),
               ExcludeSemantics(child: Text(' · ', style: metaStyle)),
@@ -418,10 +417,7 @@ class ModlogEntryTile extends StatelessWidget {
     );
     if (location == null) {
       return DecoratedBox(
-        decoration: ShapeDecoration(
-          color: AppColors.insetSurface,
-          shape: shape,
-        ),
+        decoration: ShapeDecoration(color: palette.recessed, shape: shape),
         child: box,
       );
     }
@@ -429,7 +425,7 @@ class ModlogEntryTile extends StatelessWidget {
       container: true,
       link: true,
       child: Material(
-        color: AppColors.insetSurface,
+        color: palette.recessed,
         shape: shape,
         clipBehavior: Clip.antiAlias,
         child: InkWell(onTap: () => context.push(location), child: box),
@@ -455,18 +451,16 @@ class ModlogEntryTile extends StatelessWidget {
   /// The tint and glyph of an action's icon circle.
   static (Color, List<String>) _actionAppearance(
     ModerationActionKind kind,
+    CovesPalette palette,
   ) => switch (kind) {
-    ModerationActionKind.remove => (AppColors.error, LucidePaths.ban),
-    ModerationActionKind.restore => (AppColors.success, LucidePaths.rotateCcw),
-    ModerationActionKind.label => (AppColors.nsfwLabel, LucidePaths.eyeOff),
-    ModerationActionKind.retractLabel => (AppColors.nsfwLabel, LucidePaths.eye),
+    ModerationActionKind.remove => (palette.error, LucidePaths.ban),
+    ModerationActionKind.restore => (palette.success, LucidePaths.rotateCcw),
+    ModerationActionKind.label => (palette.warning, LucidePaths.eyeOff),
+    ModerationActionKind.retractLabel => (palette.warning, LucidePaths.eye),
     ModerationActionKind.grantRole ||
     ModerationActionKind.removeRole ||
-    ModerationActionKind.transferOwnership => (
-      AppColors.teal,
-      LucidePaths.users,
-    ),
-    ModerationActionKind.unknown => (AppColors.textMeta, LucidePaths.ban),
+    ModerationActionKind.transferOwnership => (palette.link, LucidePaths.users),
+    ModerationActionKind.unknown => (palette.textMeta, LucidePaths.ban),
   };
 
   /// Where tapping the subject goes: a post opens its thread, and a comment
@@ -535,6 +529,7 @@ class _ActorHeadlineState extends State<_ActorHeadline> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     final isMention = widget.profileDid != null;
     return Text.rich(
       TextSpan(
@@ -542,9 +537,7 @@ class _ActorHeadlineState extends State<_ActorHeadline> {
           TextSpan(
             text: widget.actorLabel,
             style: TextStyle(
-              color: isMention
-                  ? AppColors.textSecondary
-                  : AppColors.textPrimary,
+              color: isMention ? palette.textSecondary : palette.textPrimary,
               fontWeight: FontWeight.w600,
             ),
             recognizer: isMention ? _profileTap : null,
@@ -566,25 +559,24 @@ class _AdminOnlyLabel extends StatelessWidget {
   final FontWeight fontWeight;
 
   @override
-  Widget build(BuildContext context) => Row(
-    mainAxisSize: MainAxisSize.min,
-    spacing: 5,
-    children: [
-      const LucideGlyph(
-        LucidePaths.lock,
-        size: 12,
-        color: AppColors.coralLight,
-      ),
-      Flexible(
-        child: Text(
-          label,
-          style: Theme.of(context).textTheme.labelSmall?.copyWith(
-            fontSize: 12,
-            fontWeight: fontWeight,
-            color: AppColors.coralLight,
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: 5,
+      children: [
+        LucideGlyph(LucidePaths.lock, size: 12, color: palette.accent),
+        Flexible(
+          child: Text(
+            label,
+            style: Theme.of(context).textTheme.labelSmall?.copyWith(
+              fontSize: 12,
+              fontWeight: fontWeight,
+              color: palette.accent,
+            ),
           ),
         ),
-      ),
-    ],
-  );
+      ],
+    );
+  }
 }

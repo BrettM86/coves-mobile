@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../../constants/app_colors.dart';
+import '../../theme/coves_palette.dart';
 
 /// The composers' NSFW switch: a bordered box with the visible 'NSFW' text
 /// and a switch announced as 'NSFW'.
@@ -18,11 +18,12 @@ class NsfwToggle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12),
       decoration: BoxDecoration(
-        color: AppColors.backgroundSecondary,
-        border: Border.all(color: AppColors.border),
+        color: palette.surface,
+        border: Border.all(color: palette.border),
         borderRadius: BorderRadius.circular(12),
       ),
       child: Row(
@@ -32,13 +33,13 @@ class NsfwToggle extends StatelessWidget {
           // announced a second time.
           // Shrinks only when large text would not fit beside the switch
           // in a narrow box, such as the reply composer's.
-          const Flexible(
+          Flexible(
             child: ExcludeSemantics(
               child: FittedBox(
                 fit: BoxFit.scaleDown,
                 child: Text(
                   'NSFW',
-                  style: TextStyle(color: AppColors.textPrimary, fontSize: 16),
+                  style: TextStyle(color: palette.textPrimary, fontSize: 16),
                 ),
               ),
             ),
@@ -53,7 +54,7 @@ class NsfwToggle extends StatelessWidget {
               child: Switch.adaptive(
                 padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 7),
                 value: value,
-                activeTrackColor: AppColors.primary,
+                activeTrackColor: palette.accent,
                 onChanged: onChanged,
               ),
             ),

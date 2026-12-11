@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 
-import '../constants/app_colors.dart';
 import '../models/email_verification.dart';
 import '../providers/email_verification_controller.dart';
+import '../theme/coves_palette.dart';
 
 /// Why verify, shown on the email step and the verify-email banner.
 const String emailVerificationDescription =
@@ -49,16 +49,17 @@ class EmailVerificationCodeStep extends StatelessWidget {
     return ListenableBuilder(
       listenable: controller,
       builder: (context, _) {
+        final palette = context.palette;
         final footer = this.footer;
         final doneAction = this.doneAction;
         if (controller.step == EmailVerificationStep.done) {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Text(
+              Text(
                 'Your email is verified.',
-                key: Key('email-verification-done'),
-                style: TextStyle(color: AppColors.textPrimary, fontSize: 16),
+                key: const Key('email-verification-done'),
+                style: TextStyle(color: palette.textPrimary, fontSize: 16),
               ),
               if (doneAction != null) ...[
                 const SizedBox(height: 24),
@@ -72,9 +73,9 @@ class EmailVerificationCodeStep extends StatelessWidget {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Text(
+            Text(
               emailVerificationDescription,
-              style: TextStyle(color: AppColors.textSecondary, fontSize: 15),
+              style: TextStyle(color: palette.textSecondary, fontSize: 15),
             ),
             const SizedBox(height: 24),
             if (controller.step == EmailVerificationStep.start)
@@ -90,11 +91,11 @@ class EmailVerificationCodeStep extends StatelessWidget {
                 onChanged: controller.updateCode,
                 keyboardType: TextInputType.number,
                 autofillHints: const [AutofillHints.oneTimeCode],
-                style: const TextStyle(color: AppColors.textPrimary),
+                style: TextStyle(color: palette.textPrimary),
                 decoration: InputDecoration(
                   labelText: 'Code from the email',
                   filled: true,
-                  fillColor: AppColors.backgroundSecondary,
+                  fillColor: palette.surface,
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
                     borderSide: BorderSide.none,
@@ -122,7 +123,7 @@ class EmailVerificationCodeStep extends StatelessWidget {
               Text(
                 emailVerificationErrorMessage(error),
                 key: const Key('email-verification-error'),
-                style: const TextStyle(color: AppColors.error),
+                style: TextStyle(color: palette.error),
               ),
             ],
             if (footer != null) ...[const SizedBox(height: 8), footer],

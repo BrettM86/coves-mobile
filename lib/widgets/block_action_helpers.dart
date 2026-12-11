@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 
 import '../providers/auth_provider.dart';
 import '../providers/block_provider.dart';
+import '../theme/coves_palette.dart';
 import '../utils/error_messages.dart';
 import 'sign_in_dialog.dart';
 
@@ -80,7 +81,7 @@ Future<void> handleBlockUser({
           ),
           TextButton(
             onPressed: () => Navigator.of(context).pop(true),
-            style: TextButton.styleFrom(foregroundColor: Colors.red),
+            style: TextButton.styleFrom(foregroundColor: context.palette.error),
             child: const Text('Block'),
           ),
         ],
@@ -169,7 +170,7 @@ Future<void> handleBlockCommunity({
           ),
           TextButton(
             onPressed: () => Navigator.of(context).pop(true),
-            style: TextButton.styleFrom(foregroundColor: Colors.red),
+            style: TextButton.styleFrom(foregroundColor: context.palette.error),
             child: const Text('Block'),
           ),
         ],

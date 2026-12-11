@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../constants/app_colors.dart';
 import '../models/community_moderation.dart';
 import '../models/moderation.dart';
 import '../models/post_get_result.dart';
 import '../providers/viewer_authority_provider.dart';
 import '../services/admin_tools_gate.dart';
+import '../theme/coves_palette.dart';
 import '../utils/removal_copy.dart';
 import 'moderation/post_restore.dart';
 
@@ -65,41 +65,42 @@ class PostTombstoneCard extends StatelessWidget {
         authority: authority,
       );
     }
+    final palette = context.palette;
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
-      decoration: const BoxDecoration(
-        color: AppColors.background,
+      decoration: BoxDecoration(
+        color: palette.canvas,
         border: Border(
-          bottom: BorderSide(color: AppColors.borderWarm, width: 0.5),
+          bottom: BorderSide(color: palette.hairline, width: 0.5),
         ),
       ),
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         decoration: BoxDecoration(
-          color: AppColors.insetSurface,
+          color: palette.recessed,
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: AppColors.insetBorder),
+          border: Border.all(color: palette.hairline),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
               children: [
-                const ExcludeSemantics(
+                ExcludeSemantics(
                   child: Icon(
                     Icons.remove_circle_outline_rounded,
                     size: 18,
-                    color: AppColors.textMeta,
+                    color: palette.textMeta,
                   ),
                 ),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
                     RemovalCopy.forTombstone(tombstone),
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 14,
-                      color: AppColors.textSecondary,
+                      color: palette.textSecondary,
                     ),
                   ),
                 ),
@@ -111,10 +112,10 @@ class PostTombstoneCard extends StatelessWidget {
                 alignment: Alignment.centerLeft,
                 child: TextButton(
                   style: TextButton.styleFrom(
-                    foregroundColor: AppColors.teal,
-                    backgroundColor: AppColors.teal.withValues(alpha: 0.12),
+                    foregroundColor: palette.link,
+                    backgroundColor: palette.link.withValues(alpha: 0.12),
                     side: BorderSide(
-                      color: AppColors.teal.withValues(alpha: 0.28),
+                      color: palette.link.withValues(alpha: 0.28),
                     ),
                     padding: const EdgeInsets.symmetric(
                       horizontal: 12,

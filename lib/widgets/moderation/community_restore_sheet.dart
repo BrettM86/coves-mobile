@@ -2,10 +2,10 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-import '../../constants/app_colors.dart';
 import '../../providers/viewer_authority_provider.dart';
 import '../../services/api_exceptions.dart';
 import '../../services/community_moderation_flow.dart';
+import '../../theme/coves_palette.dart';
 import 'acting_authority_sheet.dart';
 import 'moderation_action_sheet.dart';
 
@@ -238,6 +238,7 @@ class _CommunityRestoreSheetState extends State<CommunityRestoreSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     final sheetHeight = math
         .max(0, 0.8 * MediaQuery.sizeOf(context).height)
         .toDouble();
@@ -263,17 +264,17 @@ class _CommunityRestoreSheetState extends State<CommunityRestoreSheet> {
                       Expanded(
                         child: Text(
                           widget.title,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 18,
                             fontWeight: FontWeight.w700,
                             letterSpacing: -0.3,
-                            color: AppColors.textPrimary,
+                            color: palette.textPrimary,
                           ),
                         ),
                       ),
                       IconButton(
                         tooltip: 'Close',
-                        color: AppColors.textSecondary,
+                        color: palette.textSecondary,
                         constraints: BoxConstraints(
                           minWidth: 40,
                           maxWidth: 48,
@@ -286,7 +287,7 @@ class _CommunityRestoreSheetState extends State<CommunityRestoreSheet> {
                   ),
                 ),
               ),
-              const Divider(height: 1, thickness: 1, color: AppColors.border),
+              Divider(height: 1, thickness: 1, color: palette.border),
               Flexible(
                 child: SingleChildScrollView(
                   child: Padding(
@@ -301,10 +302,10 @@ class _CommunityRestoreSheetState extends State<CommunityRestoreSheet> {
                         if (widget.body case final body?)
                           Text(
                             body,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 14,
                               height: 1.4,
-                              color: AppColors.textSecondary,
+                              color: palette.textSecondary,
                             ),
                           ),
                         if (_failureMessage != null) ...[
@@ -315,17 +316,17 @@ class _CommunityRestoreSheetState extends State<CommunityRestoreSheet> {
                               vertical: 10,
                             ),
                             decoration: BoxDecoration(
-                              color: AppColors.error.withValues(alpha: 0.12),
+                              color: palette.error.withValues(alpha: 0.12),
                               borderRadius: BorderRadius.circular(10),
                               border: Border.all(
-                                color: AppColors.error.withValues(alpha: 0.35),
+                                color: palette.error.withValues(alpha: 0.35),
                               ),
                             ),
                             child: Text(
                               _failureMessage!,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 13,
-                                color: AppColors.error,
+                                color: palette.error,
                               ),
                             ),
                           ),
@@ -346,11 +347,11 @@ class _CommunityRestoreSheetState extends State<CommunityRestoreSheet> {
                               ? null
                               : _submit,
                           child: _submitting
-                              ? const SizedBox.square(
+                              ? SizedBox.square(
                                   dimension: 20,
                                   child: CircularProgressIndicator(
                                     strokeWidth: 2,
-                                    color: Colors.black,
+                                    color: palette.onPrimary,
                                   ),
                                 )
                               : Text(

@@ -2,11 +2,11 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-import '../../constants/app_colors.dart';
 import '../../models/community_moderation.dart';
 import '../../providers/viewer_authority_provider.dart';
 import '../../services/api_exceptions.dart';
 import '../../services/community_moderation_flow.dart';
+import '../../theme/coves_palette.dart';
 import '../../utils/removal_copy.dart';
 import 'acting_authority_sheet.dart';
 import 'moderation_action_sheet.dart';
@@ -188,6 +188,7 @@ class _CommunityRemovalSheetState extends State<CommunityRemovalSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     final tooLong = _tooLong;
     final fieldRadius = BorderRadius.circular(12);
     final form = Column(
@@ -197,14 +198,14 @@ class _CommunityRemovalSheetState extends State<CommunityRemovalSheet> {
         ?widget.actingAuthority?.call(locked: _locked),
         Text(
           'This ${widget.contentKind.noun} will be removed from the community.',
-          style: const TextStyle(fontSize: 14, color: AppColors.textSecondary),
+          style: TextStyle(fontSize: 14, color: palette.textSecondary),
         ),
         const SizedBox(height: 12),
         Material(
-          color: AppColors.insetSurface,
+          color: palette.recessed,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
-            side: const BorderSide(color: AppColors.insetBorder),
+            side: BorderSide(color: palette.hairline),
           ),
           clipBehavior: Clip.hardEdge,
           child: RadioGroup<CommunityRemovalCode>(
@@ -219,15 +220,15 @@ class _CommunityRemovalSheetState extends State<CommunityRemovalSheet> {
                   RadioListTile<CommunityRemovalCode>(
                     title: Text(
                       communityRemovalCodeLabel(code),
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 14,
-                        color: AppColors.textPrimary,
+                        color: palette.textPrimary,
                       ),
                     ),
                     value: code,
                     enabled: !_locked,
                     dense: true,
-                    activeColor: AppColors.coral,
+                    activeColor: palette.accent,
                     contentPadding: const EdgeInsets.symmetric(horizontal: 10),
                   ),
               ],
@@ -241,42 +242,36 @@ class _CommunityRemovalSheetState extends State<CommunityRemovalSheet> {
           maxLines: 3,
           minLines: 1,
           onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
-          style: const TextStyle(fontSize: 14, color: AppColors.textPrimary),
+          style: TextStyle(fontSize: 14, color: palette.textPrimary),
           decoration: InputDecoration(
             labelText: 'Message to the author (optional)',
             helperText: 'The author sees this message.',
             errorText: tooLong ? communityMessageTooLong : null,
             filled: true,
-            fillColor: AppColors.insetSurface,
-            labelStyle: const TextStyle(
-              fontSize: 14,
-              color: AppColors.textSecondary,
-            ),
-            floatingLabelStyle: const TextStyle(
+            fillColor: palette.recessed,
+            labelStyle: TextStyle(fontSize: 14, color: palette.textSecondary),
+            floatingLabelStyle: TextStyle(
               fontSize: 13,
               fontWeight: FontWeight.w600,
-              color: AppColors.coral,
+              color: palette.accent,
             ),
-            helperStyle: const TextStyle(
-              fontSize: 12,
-              color: AppColors.textMeta,
-            ),
-            errorStyle: const TextStyle(fontSize: 12, color: AppColors.error),
+            helperStyle: TextStyle(fontSize: 12, color: palette.textMeta),
+            errorStyle: TextStyle(fontSize: 12, color: palette.error),
             contentPadding: const EdgeInsets.symmetric(
               horizontal: 14,
               vertical: 12,
             ),
             border: OutlineInputBorder(
               borderRadius: fieldRadius,
-              borderSide: const BorderSide(color: AppColors.inputBorder),
+              borderSide: BorderSide(color: palette.border),
             ),
             enabledBorder: OutlineInputBorder(
               borderRadius: fieldRadius,
-              borderSide: const BorderSide(color: AppColors.inputBorder),
+              borderSide: BorderSide(color: palette.border),
             ),
             focusedBorder: OutlineInputBorder(
               borderRadius: fieldRadius,
-              borderSide: const BorderSide(color: AppColors.coral, width: 1.5),
+              borderSide: BorderSide(color: palette.accent, width: 1.5),
             ),
           ),
         ),
@@ -291,23 +286,21 @@ class _CommunityRemovalSheetState extends State<CommunityRemovalSheet> {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
             decoration: BoxDecoration(
-              color: AppColors.error.withValues(alpha: 0.12),
+              color: palette.error.withValues(alpha: 0.12),
               borderRadius: BorderRadius.circular(10),
-              border: Border.all(
-                color: AppColors.error.withValues(alpha: 0.35),
-              ),
+              border: Border.all(color: palette.error.withValues(alpha: 0.35)),
             ),
             child: Text(
               _failureMessage!,
-              style: const TextStyle(fontSize: 13, color: AppColors.error),
+              style: TextStyle(fontSize: 13, color: palette.error),
             ),
           ),
         ],
         const SizedBox(height: 16),
         FilledButton(
           style: FilledButton.styleFrom(
-            backgroundColor: AppColors.error,
-            foregroundColor: Colors.black,
+            backgroundColor: palette.error,
+            foregroundColor: palette.onPrimary,
             minimumSize: const Size.fromHeight(46),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(12),
@@ -325,11 +318,11 @@ class _CommunityRemovalSheetState extends State<CommunityRemovalSheet> {
               ? null
               : _submit,
           child: _submitting
-              ? const SizedBox.square(
+              ? SizedBox.square(
                   dimension: 20,
                   child: CircularProgressIndicator(
                     strokeWidth: 2,
-                    color: Colors.black,
+                    color: palette.onPrimary,
                   ),
                 )
               : Text(_retryLocked ? 'Try again' : 'Remove'),
@@ -345,20 +338,20 @@ class _CommunityRemovalSheetState extends State<CommunityRemovalSheet> {
             padding: const EdgeInsets.fromLTRB(20, 6, 10, 0),
             child: Row(
               children: [
-                const Expanded(
+                Expanded(
                   child: Text(
                     'Remove from community',
                     style: TextStyle(
                       fontSize: 18,
                       fontWeight: FontWeight.w700,
                       letterSpacing: -0.3,
-                      color: AppColors.textPrimary,
+                      color: palette.textPrimary,
                     ),
                   ),
                 ),
                 IconButton(
                   tooltip: 'Close',
-                  color: AppColors.textSecondary,
+                  color: palette.textSecondary,
                   constraints: BoxConstraints(
                     minWidth: 40,
                     maxWidth: 48,

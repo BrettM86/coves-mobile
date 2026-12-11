@@ -4,7 +4,6 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../../constants/app_colors.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/bluesky_profile_import_offer_provider.dart';
 import '../../providers/email_verification_controller.dart';
@@ -12,6 +11,7 @@ import '../../providers/first_sign_in_provider.dart';
 import '../../services/coves_api_service.dart';
 import '../../services/own_profile_refresher.dart';
 import '../../services/profile_cache.dart';
+import '../../theme/coves_palette.dart';
 import '../../utils/default_avatar.dart';
 import '../../utils/error_messages.dart';
 import '../../utils/image_crop_utils.dart';
@@ -347,6 +347,7 @@ class _FirstSignInScreenState extends State<FirstSignInScreen> {
   @override
   Widget build(BuildContext context) {
     final emailController = _emailController;
+    final palette = context.palette;
     final title = _step == _FirstSignInStep.profile
         ? 'Customize profile'
         : 'You’re signed in';
@@ -360,12 +361,12 @@ class _FirstSignInScreenState extends State<FirstSignInScreen> {
       },
       child: Dialog(
         key: const Key('first-sign-in-screen'),
-        backgroundColor: AppColors.background,
+        backgroundColor: palette.canvas,
         surfaceTintColor: Colors.transparent,
         insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(20),
-          side: const BorderSide(color: AppColors.border),
+          side: BorderSide(color: palette.border),
         ),
         child: ConstrainedBox(
           constraints: BoxConstraints(maxWidth: 440, maxHeight: maxHeight),
@@ -384,8 +385,8 @@ class _FirstSignInScreenState extends State<FirstSignInScreen> {
                       Expanded(
                         child: Text(
                           title,
-                          style: const TextStyle(
-                            color: AppColors.textPrimary,
+                          style: TextStyle(
+                            color: palette.textPrimary,
                             fontSize: 20,
                             fontWeight: FontWeight.w600,
                           ),
@@ -393,10 +394,7 @@ class _FirstSignInScreenState extends State<FirstSignInScreen> {
                       ),
                       IconButton(
                         key: const Key('first-sign-in-close'),
-                        icon: const Icon(
-                          Icons.close,
-                          color: AppColors.textSecondary,
-                        ),
+                        icon: Icon(Icons.close, color: palette.textSecondary),
                         tooltip: 'Close',
                         onPressed: _busy ? null : _finish,
                       ),
@@ -438,13 +436,14 @@ class _FirstSignInScreenState extends State<FirstSignInScreen> {
     final authProvider = context.watch<AuthProvider>();
     final cached = context.read<ProfileCache>().get(widget.flow.did);
     final imported = widget.imported;
+    final palette = context.palette;
     return Column(
       key: const Key('first-sign-in-welcome-step'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Text(
+        Text(
           'Add to your profile now, or edit it later in Settings.',
-          style: TextStyle(color: AppColors.textSecondary, fontSize: 14),
+          style: TextStyle(color: palette.textSecondary, fontSize: 14),
         ),
         const SizedBox(height: 16),
         CovesProfileCard(
@@ -494,6 +493,7 @@ class _FirstSignInScreenState extends State<FirstSignInScreen> {
     final authProvider = context.watch<AuthProvider>();
     final cached = context.read<ProfileCache>().get(widget.flow.did);
     final imported = widget.imported;
+    final palette = context.palette;
     final saveError = _saveError;
     final imageError = _imageError;
     final typedName = _displayNameController.text.trim();
@@ -502,9 +502,9 @@ class _FirstSignInScreenState extends State<FirstSignInScreen> {
       key: const Key('first-sign-in-profile-step'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Text(
+        Text(
           'Select your avatar, banner, display name, or bio to edit it.',
-          style: TextStyle(color: AppColors.textSecondary, fontSize: 14),
+          style: TextStyle(color: palette.textSecondary, fontSize: 14),
         ),
         const SizedBox(height: 16),
         CovesProfileCard(
@@ -532,7 +532,7 @@ class _FirstSignInScreenState extends State<FirstSignInScreen> {
           Text(
             imageError,
             key: const Key('first-sign-in-image-error'),
-            style: const TextStyle(color: AppColors.error, fontSize: 14),
+            style: TextStyle(color: palette.error, fontSize: 14),
           ),
         ],
         if (saveError != null) ...[
@@ -540,7 +540,7 @@ class _FirstSignInScreenState extends State<FirstSignInScreen> {
           Text(
             saveError,
             key: const Key('first-sign-in-error'),
-            style: const TextStyle(color: AppColors.error, fontSize: 14),
+            style: TextStyle(color: palette.error, fontSize: 14),
           ),
         ],
         const SizedBox(height: 20),
@@ -551,7 +551,7 @@ class _FirstSignInScreenState extends State<FirstSignInScreen> {
               onPressed: _busy ? null : _finish,
               style: TextButton.styleFrom(
                 minimumSize: const Size(0, 48),
-                foregroundColor: AppColors.textSecondary,
+                foregroundColor: palette.textSecondary,
               ),
               child: Text(_hasEdits ? 'Discard changes' : 'Do this later'),
             ),
@@ -602,7 +602,7 @@ class _FirstSignInScreenState extends State<FirstSignInScreen> {
             style: TextButton.styleFrom(
               minimumSize: const Size.fromHeight(48),
               shape: const StadiumBorder(),
-              foregroundColor: AppColors.textSecondary,
+              foregroundColor: context.palette.textSecondary,
             ),
           ),
         ],
@@ -648,14 +648,15 @@ class _FirstSignInScreenState extends State<FirstSignInScreen> {
     required int maxLength,
     bool multiline = false,
   }) {
+    final palette = context.palette;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         ExcludeSemantics(
           child: Text(
             label,
-            style: const TextStyle(
-              color: AppColors.textSecondary,
+            style: TextStyle(
+              color: palette.textSecondary,
               fontSize: 14,
               fontWeight: FontWeight.w500,
             ),
@@ -675,18 +676,18 @@ class _FirstSignInScreenState extends State<FirstSignInScreen> {
             minLines: multiline ? 3 : 1,
             maxLines: multiline ? 4 : 1,
             onChanged: (_) => setState(() {}),
-            style: const TextStyle(color: AppColors.textPrimary, fontSize: 16),
+            style: TextStyle(color: palette.textPrimary, fontSize: 16),
             decoration: InputDecoration(
               hintText: 'Optional',
-              hintStyle: const TextStyle(color: AppColors.textMeta),
-              prefixIcon: Icon(icon, size: 20, color: AppColors.textSecondary),
-              enabledBorder: const UnderlineInputBorder(
-                borderSide: BorderSide(color: AppColors.textMeta),
+              hintStyle: TextStyle(color: palette.textMeta),
+              prefixIcon: Icon(icon, size: 20, color: palette.textSecondary),
+              enabledBorder: UnderlineInputBorder(
+                borderSide: BorderSide(color: palette.textMeta),
               ),
-              focusedBorder: const UnderlineInputBorder(
-                borderSide: BorderSide(color: AppColors.coral, width: 2),
+              focusedBorder: UnderlineInputBorder(
+                borderSide: BorderSide(color: palette.accent, width: 2),
               ),
-              counterStyle: const TextStyle(color: AppColors.textSecondary),
+              counterStyle: TextStyle(color: palette.textSecondary),
             ),
           ),
         ),

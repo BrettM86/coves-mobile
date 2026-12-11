@@ -5,12 +5,12 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
-import '../../constants/app_colors.dart';
 import '../../models/community.dart';
 import '../../providers/viewer_authority_provider.dart';
 import '../../services/api_exceptions.dart';
 import '../../services/community_gate.dart';
 import '../../services/coves_api_service.dart';
+import '../../theme/coves_palette.dart';
 import '../../utils/error_messages.dart';
 import '../../widgets/community/community_bans_section.dart';
 import '../../widgets/community/community_reports_section.dart';
@@ -167,20 +167,21 @@ class _ModToolsScreenState extends State<ModToolsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     final toolsCommunity = _toolsCommunity();
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: palette.canvas,
       appBar: AppBar(
-        backgroundColor: AppColors.background,
-        foregroundColor: AppColors.textPrimary,
+        backgroundColor: palette.canvas,
+        foregroundColor: palette.textPrimary,
         surfaceTintColor: Colors.transparent,
         scrolledUnderElevation: 0,
         centerTitle: false,
         titleSpacing: 4,
         toolbarHeight: 68,
-        bottom: const PreferredSize(
-          preferredSize: Size.fromHeight(1),
-          child: Divider(height: 1, thickness: 1, color: AppColors.navDivider),
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(1),
+          child: Divider(height: 1, thickness: 1, color: palette.hairline),
         ),
         title: Row(
           children: [
@@ -189,7 +190,7 @@ class _ModToolsScreenState extends State<ModToolsScreen> {
                 child: Container(
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(11),
-                    border: Border.all(color: AppColors.border),
+                    border: Border.all(color: palette.border),
                   ),
                   child: CommunityAvatar(
                     name: toolsCommunity.name,
@@ -220,9 +221,9 @@ class _ModToolsScreenState extends State<ModToolsScreen> {
                       toolsCommunity.displayName ?? toolsCommunity.name,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 13,
-                        color: AppColors.textSecondary,
+                        color: palette.textSecondary,
                       ),
                     ),
                 ],
@@ -237,11 +238,9 @@ class _ModToolsScreenState extends State<ModToolsScreen> {
               child: TextButton.icon(
                 icon: const Icon(Icons.history_rounded, size: 17),
                 style: TextButton.styleFrom(
-                  foregroundColor: AppColors.teal,
-                  backgroundColor: AppColors.teal.withValues(alpha: 0.12),
-                  side: BorderSide(
-                    color: AppColors.teal.withValues(alpha: 0.28),
-                  ),
+                  foregroundColor: palette.link,
+                  backgroundColor: palette.link.withValues(alpha: 0.12),
+                  side: BorderSide(color: palette.link.withValues(alpha: 0.28)),
                   padding: const EdgeInsets.symmetric(
                     horizontal: 12,
                     vertical: 7,

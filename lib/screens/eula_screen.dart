@@ -6,8 +6,8 @@ import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import '../constants/app_colors.dart';
 import '../providers/eula_provider.dart';
+import '../theme/coves_palette.dart';
 import '../widgets/icons/back_icon.dart';
 
 class EulaScreen extends StatefulWidget {
@@ -65,7 +65,7 @@ class _EulaScreenState extends State<EulaScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(eulaProvider.error!),
-          backgroundColor: AppColors.error,
+          backgroundColor: context.palette.error,
         ),
       );
     }
@@ -74,22 +74,23 @@ class _EulaScreenState extends State<EulaScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: palette.canvas,
       appBar: widget.viewOnly
           ? AppBar(
-              backgroundColor: AppColors.background,
+              backgroundColor: palette.canvas,
               surfaceTintColor: Colors.transparent,
-              title: const Text(
+              title: Text(
                 'End User License Agreement',
                 style: TextStyle(
-                  color: AppColors.textPrimary,
+                  color: palette.textPrimary,
                   fontSize: 18,
                   fontWeight: FontWeight.w700,
                 ),
               ),
               leading: IconButton(
-                icon: const BackIcon(color: AppColors.textPrimary),
+                icon: BackIcon(color: palette.textPrimary),
                 onPressed: () => Navigator.pop(context),
               ),
             )
@@ -107,6 +108,7 @@ class _EulaScreenState extends State<EulaScreen> {
   }
 
   Widget _buildHeader() {
+    final palette = context.palette;
     return Container(
       padding: const EdgeInsets.fromLTRB(24, 24, 24, 20),
       child: Row(
@@ -115,17 +117,13 @@ class _EulaScreenState extends State<EulaScreen> {
             width: 44,
             height: 44,
             decoration: BoxDecoration(
-              color: AppColors.teal.withValues(alpha: 0.12),
+              color: palette.link.withValues(alpha: 0.12),
               borderRadius: BorderRadius.circular(10),
             ),
-            child: const Icon(
-              Icons.gavel_rounded,
-              color: AppColors.teal,
-              size: 22,
-            ),
+            child: Icon(Icons.gavel_rounded, color: palette.link, size: 22),
           ),
           const SizedBox(width: 14),
-          const Expanded(
+          Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -134,16 +132,13 @@ class _EulaScreenState extends State<EulaScreen> {
                   style: TextStyle(
                     fontSize: 18,
                     fontWeight: FontWeight.w800,
-                    color: AppColors.textPrimary,
+                    color: palette.textPrimary,
                   ),
                 ),
-                SizedBox(height: 2),
+                const SizedBox(height: 2),
                 Text(
                   'Please read the agreement before continuing',
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: AppColors.textSecondary,
-                  ),
+                  style: TextStyle(fontSize: 13, color: palette.textSecondary),
                 ),
               ],
             ),
@@ -168,7 +163,7 @@ class _EulaScreenState extends State<EulaScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('Invalid link: $href'),
-          backgroundColor: AppColors.error,
+          backgroundColor: context.palette.error,
         ),
       );
       return;
@@ -182,7 +177,7 @@ class _EulaScreenState extends State<EulaScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('Could not open link: $href'),
-            backgroundColor: AppColors.error,
+            backgroundColor: context.palette.error,
           ),
         );
       }
@@ -193,19 +188,20 @@ class _EulaScreenState extends State<EulaScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('Could not open link: $href'),
-          backgroundColor: AppColors.error,
+          backgroundColor: context.palette.error,
         ),
       );
     }
   }
 
   Widget _buildAgreementBody() {
+    final palette = context.palette;
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 16),
       decoration: BoxDecoration(
-        color: AppColors.backgroundSecondary,
+        color: palette.surface,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.border),
+        border: Border.all(color: palette.border),
       ),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(12),
@@ -213,9 +209,9 @@ class _EulaScreenState extends State<EulaScreen> {
           future: _eulaFuture,
           builder: (context, snapshot) {
             if (snapshot.connectionState == ConnectionState.waiting) {
-              return const Center(
+              return Center(
                 child: CircularProgressIndicator(
-                  color: AppColors.teal,
+                  color: palette.link,
                   strokeWidth: 2,
                 ),
               );
@@ -227,9 +223,9 @@ class _EulaScreenState extends State<EulaScreen> {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Text(
+                    Text(
                       'Error loading agreement',
-                      style: TextStyle(color: AppColors.error),
+                      style: TextStyle(color: palette.error),
                     ),
                     const SizedBox(height: 12),
                     TextButton.icon(
@@ -251,9 +247,9 @@ class _EulaScreenState extends State<EulaScreen> {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Text(
+                    Text(
                       'Agreement content unavailable',
-                      style: TextStyle(color: AppColors.error),
+                      style: TextStyle(color: palette.error),
                     ),
                     const SizedBox(height: 12),
                     TextButton.icon(
@@ -273,7 +269,7 @@ class _EulaScreenState extends State<EulaScreen> {
                 Markdown(
                   controller: _scrollController,
                   data: content,
-                  styleSheet: _buildMarkdownStyle(),
+                  styleSheet: _buildMarkdownStyle(palette),
                   padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
                   onTapLink: (text, href, title) => _handleLinkTap(href),
                 ),
@@ -294,6 +290,7 @@ class _EulaScreenState extends State<EulaScreen> {
   }
 
   Widget _buildScrollHint() {
+    final palette = context.palette;
     return Container(
       padding: const EdgeInsets.only(bottom: 10, top: 24),
       decoration: BoxDecoration(
@@ -301,27 +298,27 @@ class _EulaScreenState extends State<EulaScreen> {
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
           colors: [
-            AppColors.backgroundSecondary.withValues(alpha: 0),
-            AppColors.backgroundSecondary.withValues(alpha: 0.95),
-            AppColors.backgroundSecondary,
+            palette.surface.withValues(alpha: 0),
+            palette.surface.withValues(alpha: 0.95),
+            palette.surface,
           ],
           stops: const [0.0, 0.5, 1.0],
         ),
       ),
-      child: const Row(
+      child: Row(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           Icon(
             Icons.keyboard_double_arrow_down_rounded,
-            color: AppColors.textMuted,
+            color: palette.textMuted,
             size: 16,
           ),
-          SizedBox(width: 6),
+          const SizedBox(width: 6),
           Text(
             'Scroll to read full agreement',
             style: TextStyle(
               fontSize: 12,
-              color: AppColors.textMuted,
+              color: palette.textMuted,
               fontWeight: FontWeight.w600,
             ),
           ),
@@ -332,6 +329,7 @@ class _EulaScreenState extends State<EulaScreen> {
 
   Widget _buildBottomBar() {
     final canAccept = _hasScrolledToBottom && _hasAgreed && !_isAccepting;
+    final palette = context.palette;
 
     return ClipRect(
       child: BackdropFilter(
@@ -339,8 +337,8 @@ class _EulaScreenState extends State<EulaScreen> {
         child: Container(
           padding: const EdgeInsets.fromLTRB(24, 16, 24, 20),
           decoration: BoxDecoration(
-            color: AppColors.background.withValues(alpha: 0.85),
-            border: const Border(top: BorderSide(color: AppColors.border)),
+            color: palette.canvas.withValues(alpha: 0.85),
+            border: Border(top: BorderSide(color: palette.border)),
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -364,8 +362,8 @@ class _EulaScreenState extends State<EulaScreen> {
                           style: TextStyle(
                             fontSize: 13,
                             color: _hasScrolledToBottom
-                                ? AppColors.textPrimary
-                                : AppColors.textMuted,
+                                ? palette.textPrimary
+                                : palette.textMuted,
                             fontWeight: FontWeight.w600,
                             height: 1.4,
                           ),
@@ -384,8 +382,8 @@ class _EulaScreenState extends State<EulaScreen> {
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(10),
                     color: canAccept
-                        ? AppColors.coral
-                        : AppColors.coral.withValues(alpha: 0.2),
+                        ? palette.accent
+                        : palette.accent.withValues(alpha: 0.2),
                   ),
                   child: Material(
                     color: Colors.transparent,
@@ -396,11 +394,11 @@ class _EulaScreenState extends State<EulaScreen> {
                       highlightColor: Colors.transparent,
                       child: Center(
                         child: _isAccepting
-                            ? const SizedBox(
+                            ? SizedBox(
                                 width: 22,
                                 height: 22,
                                 child: CircularProgressIndicator(
-                                  color: AppColors.background,
+                                  color: palette.onPrimary,
                                   strokeWidth: 2,
                                 ),
                               )
@@ -410,8 +408,8 @@ class _EulaScreenState extends State<EulaScreen> {
                                   fontSize: 15,
                                   fontWeight: FontWeight.w700,
                                   color: canAccept
-                                      ? AppColors.background
-                                      : AppColors.textMuted,
+                                      ? palette.onPrimary
+                                      : palette.textMuted,
                                 ),
                               ),
                       ),
@@ -428,6 +426,7 @@ class _EulaScreenState extends State<EulaScreen> {
 
   Widget _buildCheckbox() {
     final enabled = _hasScrolledToBottom;
+    final palette = context.palette;
 
     return AnimatedContainer(
       duration: const Duration(milliseconds: 150),
@@ -435,66 +434,58 @@ class _EulaScreenState extends State<EulaScreen> {
       height: 22,
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(6),
-        color: _hasAgreed ? AppColors.coral : Colors.transparent,
+        color: _hasAgreed ? palette.accent : Colors.transparent,
         border: Border.all(
           color: _hasAgreed
-              ? AppColors.coral
+              ? palette.accent
               : enabled
-              ? AppColors.textSecondary
-              : AppColors.textMuted.withValues(alpha: 0.4),
+              ? palette.textSecondary
+              : palette.textMuted.withValues(alpha: 0.4),
           width: 2,
         ),
       ),
       child: _hasAgreed
-          ? const Icon(
-              Icons.check_rounded,
-              size: 16,
-              color: AppColors.background,
-            )
+          ? Icon(Icons.check_rounded, size: 16, color: palette.onPrimary)
           : null,
     );
   }
 
-  MarkdownStyleSheet _buildMarkdownStyle() {
+  MarkdownStyleSheet _buildMarkdownStyle(CovesPalette palette) {
     return MarkdownStyleSheet(
-      h1: const TextStyle(
+      h1: TextStyle(
         fontSize: 20,
         fontWeight: FontWeight.w800,
-        color: AppColors.textPrimary,
+        color: palette.textPrimary,
         height: 1.3,
       ),
-      h2: const TextStyle(
+      h2: TextStyle(
         fontSize: 16,
         fontWeight: FontWeight.w700,
-        color: AppColors.coral,
+        color: palette.accent,
         height: 1.3,
       ),
-      h3: const TextStyle(
+      h3: TextStyle(
         fontSize: 14,
         fontWeight: FontWeight.w700,
-        color: AppColors.textPrimary,
+        color: palette.textPrimary,
         height: 1.4,
       ),
-      p: const TextStyle(
+      p: TextStyle(fontSize: 13, color: palette.textSecondary, height: 1.6),
+      a: TextStyle(
         fontSize: 13,
-        color: AppColors.textSecondary,
-        height: 1.6,
-      ),
-      a: const TextStyle(
-        fontSize: 13,
-        color: AppColors.teal,
+        color: palette.link,
         decoration: TextDecoration.underline,
       ),
-      listBullet: const TextStyle(fontSize: 13, color: AppColors.textSecondary),
-      strong: const TextStyle(
+      listBullet: TextStyle(fontSize: 13, color: palette.textSecondary),
+      strong: TextStyle(
         fontSize: 13,
         fontWeight: FontWeight.w700,
-        color: AppColors.textPrimary,
+        color: palette.textPrimary,
       ),
       blockSpacing: 10,
       listIndent: 16,
-      horizontalRuleDecoration: const BoxDecoration(
-        border: Border(top: BorderSide(color: AppColors.border)),
+      horizontalRuleDecoration: BoxDecoration(
+        border: Border(top: BorderSide(color: palette.border)),
       ),
     );
   }

@@ -3,9 +3,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
-import '../constants/app_colors.dart';
 import '../services/api_exceptions.dart';
 import '../services/coves_api_service.dart';
+import '../theme/coves_palette.dart';
 import '../utils/error_messages.dart';
 
 /// Report reason categories matching backend enum.
@@ -146,12 +146,13 @@ class _ReportDialogState extends State<ReportDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     return AlertDialog(
-      backgroundColor: AppColors.background,
+      backgroundColor: palette.surface,
       title: Text(
         'Report ${widget.contentType}',
-        style: const TextStyle(
-          color: AppColors.textPrimary,
+        style: TextStyle(
+          color: palette.textPrimary,
           fontSize: 18,
           fontWeight: FontWeight.bold,
         ),
@@ -166,40 +167,37 @@ class _ReportDialogState extends State<ReportDialog> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
+              Text(
                 'Why are you reporting this?',
-                style: TextStyle(color: AppColors.textSecondary, fontSize: 14),
+                style: TextStyle(color: palette.textSecondary, fontSize: 14),
               ),
               const SizedBox(height: 16),
               // Reason selection list
-              ...ReportReason.values.map(_buildReasonTile),
+              ...ReportReason.values.map(
+                (reason) => _buildReasonTile(reason, palette),
+              ),
               const SizedBox(height: 16),
               // Explanation field
               TextField(
                 controller: _explanationController,
                 maxLines: 3,
                 maxLength: _maxExplanationLength,
-                style: const TextStyle(
-                  color: AppColors.textPrimary,
-                  fontSize: 14,
-                ),
+                style: TextStyle(color: palette.textPrimary, fontSize: 14),
                 decoration: InputDecoration(
                   hintText: 'Additional details (optional)',
-                  hintStyle: TextStyle(
-                    color: AppColors.textPrimary.withValues(alpha: 0.4),
-                  ),
+                  hintStyle: TextStyle(color: palette.textMuted),
                   filled: true,
-                  fillColor: AppColors.backgroundSecondary,
+                  fillColor: palette.recessed,
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(8),
                     borderSide: BorderSide.none,
                   ),
                   focusedBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(8),
-                    borderSide: const BorderSide(color: AppColors.primary),
+                    borderSide: BorderSide(color: palette.accent),
                   ),
-                  counterStyle: const TextStyle(
-                    color: AppColors.textSecondary,
+                  counterStyle: TextStyle(
+                    color: palette.textSecondary,
                     fontSize: 12,
                   ),
                 ),
@@ -209,7 +207,7 @@ class _ReportDialogState extends State<ReportDialog> {
                 const SizedBox(height: 8),
                 Text(
                   _error!,
-                  style: const TextStyle(color: AppColors.error, fontSize: 13),
+                  style: TextStyle(color: palette.error, fontSize: 13),
                 ),
               ],
             ],
@@ -225,8 +223,8 @@ class _ReportDialogState extends State<ReportDialog> {
             'Cancel',
             style: TextStyle(
               color: _isSubmitting
-                  ? AppColors.textSecondary.withValues(alpha: 0.5)
-                  : AppColors.textSecondary,
+                  ? palette.textSecondary.withValues(alpha: 0.5)
+                  : palette.textSecondary,
             ),
           ),
         ),
@@ -235,20 +233,18 @@ class _ReportDialogState extends State<ReportDialog> {
               ? null
               : _submitReport,
           style: ElevatedButton.styleFrom(
-            backgroundColor: AppColors.error,
-            foregroundColor: AppColors.textPrimary,
-            disabledBackgroundColor: AppColors.error.withValues(alpha: 0.3),
-            disabledForegroundColor: AppColors.textPrimary.withValues(
-              alpha: 0.5,
-            ),
+            backgroundColor: palette.error,
+            foregroundColor: palette.onPrimary,
+            disabledBackgroundColor: palette.error.withValues(alpha: 0.3),
+            disabledForegroundColor: palette.onPrimary.withValues(alpha: 0.5),
           ),
           child: _isSubmitting
-              ? const SizedBox(
+              ? SizedBox(
                   width: 16,
                   height: 16,
                   child: CircularProgressIndicator(
                     strokeWidth: 2,
-                    color: AppColors.textPrimary,
+                    color: palette.onPrimary,
                   ),
                 )
               : const Text('Submit Report'),
@@ -257,7 +253,7 @@ class _ReportDialogState extends State<ReportDialog> {
     );
   }
 
-  Widget _buildReasonTile(ReportReason reason) {
+  Widget _buildReasonTile(ReportReason reason, CovesPalette palette) {
     final isSelected = _selectedReason == reason;
 
     return GestureDetector(
@@ -274,11 +270,11 @@ class _ReportDialogState extends State<ReportDialog> {
         margin: const EdgeInsets.only(bottom: 4),
         decoration: BoxDecoration(
           color: isSelected
-              ? AppColors.error.withValues(alpha: 0.15)
+              ? palette.error.withValues(alpha: 0.15)
               : Colors.transparent,
           borderRadius: BorderRadius.circular(8),
           border: Border.all(
-            color: isSelected ? AppColors.error : AppColors.border,
+            color: isSelected ? palette.error : palette.border,
             width: isSelected ? 1.5 : 1,
           ),
         ),
@@ -291,7 +287,7 @@ class _ReportDialogState extends State<ReportDialog> {
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 border: Border.all(
-                  color: isSelected ? AppColors.error : AppColors.textSecondary,
+                  color: isSelected ? palette.error : palette.textSecondary,
                   width: 2,
                 ),
               ),
@@ -300,9 +296,9 @@ class _ReportDialogState extends State<ReportDialog> {
                       child: Container(
                         width: 10,
                         height: 10,
-                        decoration: const BoxDecoration(
+                        decoration: BoxDecoration(
                           shape: BoxShape.circle,
-                          color: AppColors.error,
+                          color: palette.error,
                         ),
                       ),
                     )
@@ -318,8 +314,8 @@ class _ReportDialogState extends State<ReportDialog> {
                     reason.label,
                     style: TextStyle(
                       color: isSelected
-                          ? AppColors.textPrimary
-                          : AppColors.textSecondary,
+                          ? palette.textPrimary
+                          : palette.textSecondary,
                       fontSize: 14,
                       fontWeight: isSelected
                           ? FontWeight.w600
@@ -329,10 +325,7 @@ class _ReportDialogState extends State<ReportDialog> {
                   const SizedBox(height: 2),
                   Text(
                     reason.description,
-                    style: TextStyle(
-                      color: AppColors.textPrimary.withValues(alpha: 0.5),
-                      fontSize: 12,
-                    ),
+                    style: TextStyle(color: palette.textMeta, fontSize: 12),
                   ),
                 ],
               ),

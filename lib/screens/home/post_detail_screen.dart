@@ -7,7 +7,6 @@ import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
-import '../../constants/app_colors.dart';
 import '../../models/comment.dart';
 import '../../models/post.dart';
 import '../../models/post_embed_input.dart';
@@ -381,18 +380,22 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
   /// Keep voting disabled and offer Retry, which fetches the post again.
   void _showPostVoteRefreshFailed() {
     setState(() => _postVoteHydration = _PostVoteHydration.failed);
+    final palette = context.palette;
     // Replaces a failure shown for an earlier account change, whose Retry
     // would no longer apply.
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
         SnackBar(
-          content: const Text("Couldn't load your vote on this post."),
-          backgroundColor: AppColors.primary,
+          content: Text(
+            "Couldn't load your vote on this post.",
+            style: TextStyle(color: palette.onPrimary),
+          ),
+          backgroundColor: palette.primary,
           behavior: SnackBarBehavior.floating,
           action: SnackBarAction(
             label: 'Retry',
-            textColor: AppColors.textPrimary,
+            textColor: palette.onPrimary,
             onPressed: _retryPostVoteRefresh,
           ),
         ),
@@ -756,15 +759,19 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
     // Show error snackbar if sort change failed. A post that is gone shows
     // its unavailable state instead: retrying the sort cannot help.
     if (!success && mounted && !_isPostUnavailable(_commentsProvider)) {
+      final palette = context.palette;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: const Text('Failed to change sort order. Please try again.'),
-          backgroundColor: AppColors.primary,
+          content: Text(
+            'Failed to change sort order. Please try again.',
+            style: TextStyle(color: palette.onPrimary),
+          ),
+          backgroundColor: palette.primary,
           behavior: SnackBarBehavior.floating,
           duration: const Duration(seconds: 3),
           action: SnackBarAction(
             label: 'Retry',
-            textColor: AppColors.textPrimary,
+            textColor: palette.onPrimary,
             onPressed: () {
               _onSortChanged(newSort);
             },
@@ -1078,11 +1085,15 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
       }
     } on Exception catch (e) {
       if (messenger.mounted) {
+        final palette = CovesPalette.of(messenger.context);
         messenger.showSnackBar(
           SnackBar(
-            content: Text(ErrorMessage.comment(e)),
+            content: Text(
+              ErrorMessage.comment(e),
+              style: TextStyle(color: palette.onPrimary),
+            ),
             behavior: SnackBarBehavior.floating,
-            backgroundColor: AppColors.primary,
+            backgroundColor: palette.primary,
           ),
         );
       }
@@ -1120,11 +1131,15 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
       }
     } on Exception catch (e) {
       if (messenger.mounted) {
+        final palette = CovesPalette.of(messenger.context);
         messenger.showSnackBar(
           SnackBar(
-            content: Text(ErrorMessage.comment(e)),
+            content: Text(
+              ErrorMessage.comment(e),
+              style: TextStyle(color: palette.onPrimary),
+            ),
             behavior: SnackBarBehavior.floating,
-            backgroundColor: AppColors.primary,
+            backgroundColor: palette.primary,
           ),
         );
       }
@@ -1222,11 +1237,15 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
       );
     } on Exception catch (e) {
       if (messenger.mounted) {
+        final palette = CovesPalette.of(messenger.context);
         messenger.showSnackBar(
           SnackBar(
-            content: Text(ErrorMessage.updateComment(e)),
+            content: Text(
+              ErrorMessage.updateComment(e),
+              style: TextStyle(color: palette.onPrimary),
+            ),
             behavior: SnackBarBehavior.floating,
-            backgroundColor: AppColors.primary,
+            backgroundColor: palette.primary,
           ),
         );
       }

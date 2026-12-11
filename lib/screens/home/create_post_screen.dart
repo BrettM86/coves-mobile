@@ -316,10 +316,11 @@ class _CreatePostScreenState extends State<CreatePostScreen>
     if (!mounted) {
       return;
     }
+    final palette = context.palette;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text(message),
-        backgroundColor: Colors.red[700],
+        content: Text(message, style: TextStyle(color: palette.onPrimary)),
+        backgroundColor: palette.error,
         behavior: SnackBarBehavior.floating,
       ),
     );
@@ -341,12 +342,14 @@ class _CreatePostScreenState extends State<CreatePostScreen>
         featureRanges: _bodyController.featureRanges,
       );
     } on FacetLimitExceededException {
+      final palette = context.palette;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: const Text(
+          content: Text(
             'Too much formatting to send. Remove some and try again.',
+            style: TextStyle(color: palette.onPrimary),
           ),
-          backgroundColor: context.palette.accent,
+          backgroundColor: palette.accent,
           behavior: SnackBarBehavior.floating,
         ),
       );
@@ -383,10 +386,14 @@ class _CreatePostScreenState extends State<CreatePostScreen>
         // Validate URL
         if (!isAllowedWebUrl(url)) {
           if (mounted) {
+            final palette = context.palette;
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
-                content: const Text('Please enter a valid URL (http or https)'),
-                backgroundColor: Colors.red[700],
+                content: Text(
+                  'Please enter a valid URL (http or https)',
+                  style: TextStyle(color: palette.onPrimary),
+                ),
+                backgroundColor: palette.error,
                 behavior: SnackBarBehavior.floating,
               ),
             );
@@ -513,10 +520,14 @@ class _CreatePostScreenState extends State<CreatePostScreen>
       }
     } on Exception catch (e) {
       if (mounted) {
+        final palette = context.palette;
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(ErrorMessage.createPost(e)),
-            backgroundColor: Colors.red[700],
+            content: Text(
+              ErrorMessage.createPost(e),
+              style: TextStyle(color: palette.onPrimary),
+            ),
+            backgroundColor: palette.error,
             behavior: SnackBarBehavior.floating,
           ),
         );

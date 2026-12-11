@@ -3,11 +3,11 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-import '../../constants/app_colors.dart';
 import '../../constants/moderation_constants.dart';
 import '../../models/moderation_action.dart';
 import '../../providers/viewer_authority_provider.dart';
 import '../../services/api_exceptions.dart';
+import '../../theme/coves_palette.dart';
 import '../../utils/moderation_copy.dart';
 import 'acting_authority_sheet.dart';
 
@@ -33,24 +33,27 @@ class ModerationSheetDecision {
 Future<R?> showModerationSheet<R>(
   BuildContext context,
   WidgetBuilder builder,
-) => showModalBottomSheet<R>(
-  context: context,
-  isScrollControlled: true,
-  isDismissible: false,
-  enableDrag: false,
-  backgroundColor: AppColors.backgroundSecondary,
-  shape: const RoundedRectangleBorder(
-    borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-    side: BorderSide(color: AppColors.border),
-  ),
-  builder: (sheetContext) => Theme(
-    data: Theme.of(sheetContext).copyWith(
-      splashFactory: NoSplash.splashFactory,
-      splashColor: Colors.transparent,
+) {
+  final palette = context.palette;
+  return showModalBottomSheet<R>(
+    context: context,
+    isScrollControlled: true,
+    isDismissible: false,
+    enableDrag: false,
+    backgroundColor: palette.surface,
+    shape: RoundedRectangleBorder(
+      borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+      side: BorderSide(color: palette.border),
     ),
-    child: builder(sheetContext),
-  ),
-);
+    builder: (sheetContext) => Theme(
+      data: Theme.of(sheetContext).copyWith(
+        splashFactory: NoSplash.splashFactory,
+        splashColor: Colors.transparent,
+      ),
+      child: builder(sheetContext),
+    ),
+  );
+}
 
 /// Isolates keyboard-inset resizing from a moderation sheet's form subtree so
 /// animating the soft keyboard does not rebuild radio lists, chips, or inputs
@@ -70,6 +73,7 @@ class ModerationSheetFrame extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     final keyboardInset = MediaQuery.viewInsetsOf(context).bottom;
     final sheetHeight = math
         .max(0, 0.8 * (MediaQuery.sizeOf(context).height - keyboardInset))
@@ -85,7 +89,7 @@ class ModerationSheetFrame extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               headerBuilder(sheetHeight),
-              const Divider(height: 1, thickness: 1, color: AppColors.border),
+              Divider(height: 1, thickness: 1, color: palette.border),
               Flexible(child: body),
             ],
           ),

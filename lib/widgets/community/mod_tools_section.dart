@@ -1,16 +1,18 @@
 import 'package:flutter/material.dart';
 
-import '../../constants/app_colors.dart';
+import '../../theme/coves_palette.dart';
 
 /// Shared styling for secondary pagination and retry [OutlinedButton]s on the
 /// Mod tools screen.
-ButtonStyle modToolsOutlinedButtonStyle({
-  Color foreground = AppColors.textPrimary,
+ButtonStyle modToolsOutlinedButtonStyle(
+  BuildContext context, {
+  Color? foreground,
 }) {
+  final palette = context.palette;
   return OutlinedButton.styleFrom(
-    foregroundColor: foreground,
-    side: const BorderSide(color: AppColors.border),
-    backgroundColor: AppColors.backgroundSecondary,
+    foregroundColor: foreground ?? palette.textPrimary,
+    side: BorderSide(color: palette.border),
+    backgroundColor: palette.surface,
     padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
     minimumSize: const Size(0, 40),
     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
@@ -45,23 +47,25 @@ class ModToolsPanel extends StatelessWidget {
     required this.title,
     required this.icon,
     required this.children,
-    this.accentColor = AppColors.teal,
+    this.accentColor,
     this.crossAxisAlignment = CrossAxisAlignment.start,
   });
 
   final String title;
   final IconData icon;
-  final Color accentColor;
+  final Color? accentColor;
   final List<Widget> children;
   final CrossAxisAlignment crossAxisAlignment;
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
+    final effectiveAccent = accentColor ?? palette.link;
     return Container(
       margin: const EdgeInsets.fromLTRB(16, 6, 16, 10),
       decoration: BoxDecoration(
-        color: AppColors.insetSurface,
-        border: Border.all(color: AppColors.insetBorder),
+        color: palette.recessed,
+        border: Border.all(color: palette.hairline),
         borderRadius: BorderRadius.circular(16),
       ),
       padding: const EdgeInsets.all(16),
@@ -79,21 +83,21 @@ class ModToolsPanel extends StatelessWidget {
                     height: 34,
                     alignment: Alignment.center,
                     decoration: BoxDecoration(
-                      color: accentColor.withValues(alpha: 0.14),
+                      color: effectiveAccent.withValues(alpha: 0.14),
                       borderRadius: BorderRadius.circular(10),
                       border: Border.all(
-                        color: accentColor.withValues(alpha: 0.28),
+                        color: effectiveAccent.withValues(alpha: 0.28),
                       ),
                     ),
-                    child: Icon(icon, size: 18, color: accentColor),
+                    child: Icon(icon, size: 18, color: effectiveAccent),
                   ),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Text(
                     title,
-                    style: const TextStyle(
-                      color: AppColors.textPrimary,
+                    style: TextStyle(
+                      color: palette.textPrimary,
                       fontSize: 17,
                       letterSpacing: -0.3,
                       fontWeight: FontWeight.w700,
@@ -108,7 +112,7 @@ class ModToolsPanel extends StatelessWidget {
             child: Divider(
               height: 1,
               thickness: 1,
-              color: AppColors.border.withValues(alpha: 0.7),
+              color: palette.border.withValues(alpha: 0.7),
             ),
           ),
           ...children,
@@ -130,7 +134,7 @@ class ModToolsAccountInput extends StatelessWidget {
     this.hintText,
     this.prefixIcon = Icons.alternate_email_rounded,
     this.textInputAction = TextInputAction.send,
-    this.accentColor = AppColors.teal,
+    this.accentColor,
     this.busy = false,
   });
 
@@ -142,11 +146,13 @@ class ModToolsAccountInput extends StatelessWidget {
   final VoidCallback? onSubmit;
   final IconData prefixIcon;
   final TextInputAction textInputAction;
-  final Color accentColor;
+  final Color? accentColor;
   final bool busy;
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
+    final effectiveAccent = accentColor ?? palette.link;
     final borderRadius = BorderRadius.circular(12);
     return Row(
       children: [
@@ -161,53 +167,47 @@ class ModToolsAccountInput extends StatelessWidget {
               textInputAction: textInputAction,
               onTapOutside: (_) => focusNode.unfocus(),
               onSubmitted: (_) => onSubmit?.call(),
-              style: const TextStyle(
-                fontSize: 14,
-                color: AppColors.textPrimary,
-              ),
+              style: TextStyle(fontSize: 14, color: palette.textPrimary),
               decoration: InputDecoration(
                 labelText: label,
                 hintText: hintText,
                 isDense: true,
                 filled: true,
-                fillColor: AppColors.backgroundSecondary,
+                fillColor: palette.surface,
                 prefixIcon: Icon(
                   prefixIcon,
                   size: 18,
-                  color: AppColors.textMeta,
+                  color: palette.textMeta,
                 ),
                 prefixIconConstraints: const BoxConstraints(
                   minWidth: 40,
                   minHeight: 40,
                 ),
-                labelStyle: const TextStyle(
+                labelStyle: TextStyle(
                   fontSize: 14,
-                  color: AppColors.textSecondary,
+                  color: palette.textSecondary,
                 ),
                 floatingLabelStyle: TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w600,
-                  color: accentColor,
+                  color: effectiveAccent,
                 ),
-                hintStyle: const TextStyle(
-                  fontSize: 14,
-                  color: AppColors.textPlaceholder,
-                ),
+                hintStyle: TextStyle(fontSize: 14, color: palette.textMuted),
                 contentPadding: const EdgeInsets.symmetric(
                   horizontal: 12,
                   vertical: 13,
                 ),
                 border: OutlineInputBorder(
                   borderRadius: borderRadius,
-                  borderSide: const BorderSide(color: AppColors.inputBorder),
+                  borderSide: BorderSide(color: palette.border),
                 ),
                 enabledBorder: OutlineInputBorder(
                   borderRadius: borderRadius,
-                  borderSide: const BorderSide(color: AppColors.inputBorder),
+                  borderSide: BorderSide(color: palette.border),
                 ),
                 focusedBorder: OutlineInputBorder(
                   borderRadius: borderRadius,
-                  borderSide: BorderSide(color: accentColor, width: 1.5),
+                  borderSide: BorderSide(color: effectiveAccent, width: 1.5),
                 ),
               ),
             ),
@@ -217,11 +217,11 @@ class ModToolsAccountInput extends StatelessWidget {
         FilledButton(
           onPressed: onSubmit,
           style: FilledButton.styleFrom(
-            backgroundColor: accentColor.withValues(alpha: 0.18),
-            foregroundColor: accentColor,
-            disabledBackgroundColor: AppColors.backgroundSecondary,
-            disabledForegroundColor: AppColors.textMeta,
-            side: BorderSide(color: accentColor.withValues(alpha: 0.35)),
+            backgroundColor: effectiveAccent.withValues(alpha: 0.18),
+            foregroundColor: effectiveAccent,
+            disabledBackgroundColor: palette.surface,
+            disabledForegroundColor: palette.textMeta,
+            side: BorderSide(color: effectiveAccent.withValues(alpha: 0.35)),
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
             minimumSize: const Size(0, 46),
             shape: RoundedRectangleBorder(borderRadius: borderRadius),
@@ -239,7 +239,7 @@ class ModToolsAccountInput extends StatelessWidget {
                   height: 14,
                   child: CircularProgressIndicator(
                     strokeWidth: 2,
-                    color: accentColor,
+                    color: effectiveAccent,
                   ),
                 ),
                 const SizedBox(width: 6),
@@ -268,13 +268,14 @@ class ModToolsItemCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     return Container(
       margin: margin,
       padding: padding,
       decoration: BoxDecoration(
-        color: AppColors.backgroundSecondary,
+        color: palette.surface,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.border.withValues(alpha: 0.85)),
+        border: Border.all(color: palette.border.withValues(alpha: 0.85)),
       ),
       child: child,
     );
@@ -287,34 +288,34 @@ class ModToolsEmptyState extends StatelessWidget {
     super.key,
     required this.icon,
     required this.message,
-    this.iconColor = AppColors.textMeta,
+    this.iconColor,
   });
 
   final IconData icon;
   final String message;
-  final Color iconColor;
+  final Color? iconColor;
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
       decoration: BoxDecoration(
-        color: AppColors.background.withValues(alpha: 0.55),
+        color: palette.canvas.withValues(alpha: 0.55),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.insetBorder),
+        border: Border.all(color: palette.hairline),
       ),
       child: Row(
         children: [
-          ExcludeSemantics(child: Icon(icon, size: 18, color: iconColor)),
+          ExcludeSemantics(
+            child: Icon(icon, size: 18, color: iconColor ?? palette.textMeta),
+          ),
           const SizedBox(width: 10),
           Expanded(
             child: Text(
               message,
-              style: const TextStyle(
-                fontSize: 14,
-                color: AppColors.textSecondary,
-              ),
+              style: TextStyle(fontSize: 14, color: palette.textSecondary),
             ),
           ),
         ],
@@ -331,6 +332,7 @@ class ModToolsInlineError extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     return Padding(
       padding: const EdgeInsets.only(top: 8),
       child: Semantics(
@@ -338,13 +340,13 @@ class ModToolsInlineError extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const ExcludeSemantics(
+            ExcludeSemantics(
               child: Padding(
-                padding: EdgeInsets.only(top: 1),
+                padding: const EdgeInsets.only(top: 1),
                 child: Icon(
                   Icons.error_outline_rounded,
                   size: 15,
-                  color: AppColors.error,
+                  color: palette.error,
                 ),
               ),
             ),
@@ -352,7 +354,7 @@ class ModToolsInlineError extends StatelessWidget {
             Expanded(
               child: Text(
                 message,
-                style: const TextStyle(fontSize: 13, color: AppColors.error),
+                style: TextStyle(fontSize: 13, color: palette.error),
               ),
             ),
           ],

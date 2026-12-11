@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../../constants/app_colors.dart';
+import '../../theme/coves_palette.dart';
 
 /// Stands in for the tiles of [count] images still being prepared.
 class PreparingImagesTile extends StatelessWidget {
@@ -10,6 +10,7 @@ class PreparingImagesTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     return Align(
       alignment: Alignment.centerLeft,
       child: Semantics(
@@ -22,15 +23,15 @@ class PreparingImagesTile extends StatelessWidget {
           height: 96,
           margin: const EdgeInsets.only(top: 8),
           decoration: BoxDecoration(
-            color: AppColors.backgroundTertiary,
+            color: palette.recessed,
             borderRadius: BorderRadius.circular(8),
           ),
-          child: const Center(
+          child: Center(
             child: SizedBox.square(
               dimension: 32,
               child: CircularProgressIndicator(
                 strokeWidth: 3,
-                color: AppColors.textPrimary,
+                color: palette.textPrimary,
               ),
             ),
           ),

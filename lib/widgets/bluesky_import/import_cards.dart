@@ -2,9 +2,9 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
-import '../../constants/app_colors.dart';
 import '../../constants/bluesky_icons.dart';
 import '../../models/bluesky_profile_import.dart';
+import '../../theme/coves_palette.dart';
 import '../../utils/bluesky_import_motion.dart';
 import '../media/image_error.dart';
 import 'import_card_style.dart';
@@ -660,14 +660,15 @@ class _DefaultCovesBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     return DecoratedBox(
       decoration: BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: [
-            AppColors.primary.withValues(alpha: 0.6),
-            AppColors.primary.withValues(alpha: 0.3),
+            palette.primary.withValues(alpha: 0.6),
+            palette.primary.withValues(alpha: 0.3),
           ],
         ),
       ),

@@ -5,11 +5,11 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
-import '../../constants/app_colors.dart';
 import '../../models/community.dart';
 import '../../models/picked_image.dart';
 import '../../services/api_exceptions.dart';
 import '../../services/coves_api_service.dart';
+import '../../theme/coves_palette.dart';
 import '../../utils/community_name_validator.dart';
 import '../../utils/error_messages.dart';
 import '../../widgets/icons/back_icon.dart';
@@ -135,10 +135,7 @@ class _CommunitiesAdminPanelState extends State<CommunitiesAdminPanel> {
       if (kDebugMode) {
         debugPrint('API error creating community: ${e.message}');
       }
-      _finishCreate(
-        message: ErrorMessage.createCommunity(e),
-        background: Colors.red[700],
-      );
+      _finishCreate(message: ErrorMessage.createCommunity(e));
       return;
     } on Object catch (e, stackTrace) {
       if (kDebugMode) {
@@ -147,7 +144,6 @@ class _CommunitiesAdminPanelState extends State<CommunitiesAdminPanel> {
       }
       _finishCreate(
         message: 'An unexpected error occurred. Please try again.',
-        background: Colors.red,
       );
       return;
     }
@@ -166,27 +162,32 @@ class _CommunitiesAdminPanelState extends State<CommunitiesAdminPanel> {
     _displayNameController.clear();
     _descriptionController.clear();
 
+    final palette = context.palette;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text('Community created: ${response.handle}'),
-        backgroundColor: Colors.green[700],
+        content: Text(
+          'Community created: ${response.handle}',
+          style: TextStyle(color: palette.onPrimary),
+        ),
+        backgroundColor: palette.success,
         behavior: SnackBarBehavior.floating,
       ),
     );
   }
 
   /// Clears the in-flight flag and reports a failed create.
-  void _finishCreate({required String message, required Color? background}) {
+  void _finishCreate({required String message}) {
     if (!mounted) {
       return;
     }
     setState(() {
       _isCreatingCommunity = false;
     });
+    final palette = context.palette;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text(message),
-        backgroundColor: background,
+        content: Text(message, style: TextStyle(color: palette.onPrimary)),
+        backgroundColor: palette.error,
         behavior: SnackBarBehavior.floating,
       ),
     );
@@ -230,10 +231,7 @@ class _CommunitiesAdminPanelState extends State<CommunitiesAdminPanel> {
         stackTrace: stackTrace,
         level: 1000,
       );
-      _finishUpload(
-        message: ErrorMessage.uploadAvatar(e),
-        background: Colors.red[700],
-      );
+      _finishUpload(message: ErrorMessage.uploadAvatar(e));
       return false;
     } on Object catch (e, stackTrace) {
       developer.log(
@@ -245,7 +243,6 @@ class _CommunitiesAdminPanelState extends State<CommunitiesAdminPanel> {
       );
       _finishUpload(
         message: 'An unexpected error occurred. Please try again.',
-        background: Colors.red,
       );
       return false;
     }
@@ -257,12 +254,14 @@ class _CommunitiesAdminPanelState extends State<CommunitiesAdminPanel> {
       _isUploadingAvatar = false;
     });
 
+    final palette = context.palette;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
           'Avatar updated for ${community.displayName ?? community.name}',
+          style: TextStyle(color: palette.onPrimary),
         ),
-        backgroundColor: Colors.green[700],
+        backgroundColor: palette.success,
         behavior: SnackBarBehavior.floating,
       ),
     );
@@ -273,17 +272,18 @@ class _CommunitiesAdminPanelState extends State<CommunitiesAdminPanel> {
   }
 
   /// Clears the in-flight flag and reports a failed upload.
-  void _finishUpload({required String message, required Color? background}) {
+  void _finishUpload({required String message}) {
     if (!mounted) {
       return;
     }
     setState(() {
       _isUploadingAvatar = false;
     });
+    final palette = context.palette;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text(message),
-        backgroundColor: background,
+        content: Text(message, style: TextStyle(color: palette.onPrimary)),
+        backgroundColor: palette.error,
         behavior: SnackBarBehavior.floating,
       ),
     );
@@ -355,10 +355,14 @@ class _CommunitiesAdminPanelState extends State<CommunitiesAdminPanel> {
         setState(() {
           _isLoadingCommunities = false;
         });
+        final palette = context.palette;
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(ErrorMessage.loadCommunities(e)),
-            backgroundColor: Colors.red,
+            content: Text(
+              ErrorMessage.loadCommunities(e),
+              style: TextStyle(color: palette.onPrimary),
+            ),
+            backgroundColor: palette.error,
             behavior: SnackBarBehavior.floating,
           ),
         );
@@ -368,15 +372,16 @@ class _CommunitiesAdminPanelState extends State<CommunitiesAdminPanel> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     // NOTE: the panel is pushed as the /admin/communities route, so system
     // back pops the whole panel. The pages below are deliberately NOT
     // Navigator routes; use the in-app Back arrow to return to the menu.
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: palette.canvas,
       appBar: AppBar(
-        backgroundColor: AppColors.background,
+        backgroundColor: palette.canvas,
         surfaceTintColor: Colors.transparent,
-        foregroundColor: Colors.white,
+        foregroundColor: palette.textPrimary,
         title: Text(_getAdminTitle()),
         automaticallyImplyLeading: false,
         leading: _currentPage != AdminPage.menu
@@ -429,23 +434,24 @@ class _AdminMenu extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     return Padding(
       padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
+          Text(
             'Admin Tools',
             style: TextStyle(
               fontSize: 24,
-              color: Colors.white,
+              color: palette.textPrimary,
               fontWeight: FontWeight.bold,
             ),
           ),
           const SizedBox(height: 8),
-          const Text(
+          Text(
             'Manage communities and settings',
-            style: TextStyle(fontSize: 14, color: AppColors.textSecondary),
+            style: TextStyle(fontSize: 14, color: palette.textSecondary),
           ),
           const SizedBox(height: 24),
           _AdminMenuItem(
@@ -490,25 +496,26 @@ class _AdminMenuItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(12),
       child: Container(
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
-          color: AppColors.backgroundSecondary,
+          color: palette.surface,
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: AppColors.border),
+          border: Border.all(color: palette.border),
         ),
         child: Row(
           children: [
             Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: AppColors.primary.withValues(alpha: 0.1),
+                color: palette.accent.withValues(alpha: 0.1),
                 borderRadius: BorderRadius.circular(8),
               ),
-              child: Icon(icon, color: AppColors.primary, size: 24),
+              child: Icon(icon, color: palette.accent, size: 24),
             ),
             const SizedBox(width: 16),
             Expanded(
@@ -517,8 +524,8 @@ class _AdminMenuItem extends StatelessWidget {
                 children: [
                   Text(
                     title,
-                    style: const TextStyle(
-                      color: Colors.white,
+                    style: TextStyle(
+                      color: palette.textPrimary,
                       fontSize: 16,
                       fontWeight: FontWeight.w600,
                     ),
@@ -526,15 +533,15 @@ class _AdminMenuItem extends StatelessWidget {
                   const SizedBox(height: 4),
                   Text(
                     subtitle,
-                    style: const TextStyle(
-                      color: AppColors.textSecondary,
+                    style: TextStyle(
+                      color: palette.textSecondary,
                       fontSize: 14,
                     ),
                   ),
                 ],
               ),
             ),
-            const Icon(Icons.chevron_right, color: AppColors.textSecondary),
+            Icon(Icons.chevron_right, color: palette.textSecondary),
           ],
         ),
       ),

@@ -4,10 +4,10 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../../constants/app_colors.dart';
 import '../../constants/image_upload_limits.dart';
 import '../../models/image_attachment.dart';
 import '../../providers/image_attachments_controller.dart';
+import '../../theme/coves_palette.dart';
 import '../../utils/alt_text_limits.dart';
 import '../icons/lucide_icon_painter.dart';
 import '../icons/lucide_paths.dart';
@@ -109,8 +109,8 @@ class ImageAttachmentStrip extends StatelessWidget {
                   child: Text(
                     'Image ${index + 1}: $error',
                     key: Key('image-attachment-error-$index'),
-                    style: const TextStyle(
-                      color: AppColors.error,
+                    style: TextStyle(
+                      color: context.palette.error,
                       fontSize: 13,
                     ),
                   ),
@@ -127,7 +127,7 @@ class ImageAttachmentStrip extends StatelessWidget {
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: AppColors.backgroundSecondary,
+      backgroundColor: context.palette.surface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
       ),
@@ -437,6 +437,7 @@ class _AltTextEditorState extends State<_AltTextEditor> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     return Padding(
       // Keeps the field and Save above the keyboard.
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
@@ -454,8 +455,8 @@ class _AltTextEditorState extends State<_AltTextEditor> {
                   Expanded(
                     child: Text(
                       'Alt text for image ${widget.imageNumber}',
-                      style: const TextStyle(
-                        color: AppColors.textPrimary,
+                      style: TextStyle(
+                        color: palette.textPrimary,
                         fontSize: 18,
                         fontWeight: FontWeight.w600,
                       ),
@@ -473,8 +474,8 @@ class _AltTextEditorState extends State<_AltTextEditor> {
                         key: const Key('image-alt-editor-counter'),
                         style: TextStyle(
                           color: measure.remaining > 0
-                              ? AppColors.textSecondary
-                              : AppColors.error,
+                              ? palette.textSecondary
+                              : palette.error,
                           fontSize: 13,
                         ),
                       );
@@ -492,7 +493,7 @@ class _AltTextEditorState extends State<_AltTextEditor> {
                 keyboardType: TextInputType.multiline,
                 textCapitalization: TextCapitalization.sentences,
                 inputFormatters: const [_AltTextLimitFormatter()],
-                style: const TextStyle(color: AppColors.textPrimary),
+                style: TextStyle(color: palette.textPrimary),
                 decoration: const InputDecoration(
                   hintText: 'Describe this image',
                 ),
@@ -536,6 +537,7 @@ class _AttachmentTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     final cacheWidth = (size * MediaQuery.devicePixelRatioOf(context)).round();
     final status = attachment.status;
     final hasAlt = attachment.trimmedAlt != null;
@@ -557,17 +559,17 @@ class _AttachmentTile extends StatelessWidget {
                 attachment.file,
                 cacheWidth: cacheWidth,
                 fit: BoxFit.cover,
-                errorBuilder: (context, error, stackTrace) => const ColoredBox(
-                  color: AppColors.backgroundTertiary,
+                errorBuilder: (context, error, stackTrace) => ColoredBox(
+                  color: palette.recessed,
                   child: Center(
-                    child: Icon(Icons.broken_image, color: AppColors.textMuted),
+                    child: Icon(Icons.broken_image, color: palette.textMuted),
                   ),
                 ),
               ),
             ),
             if (status == ImageAttachmentStatus.uploading)
               ColoredBox(
-                color: AppColors.background.withValues(alpha: 0.5),
+                color: palette.canvas.withValues(alpha: 0.5),
                 child: Center(
                   child: SizedBox.square(
                     dimension: 32,
@@ -577,8 +579,8 @@ class _AttachmentTile extends StatelessWidget {
                           ? attachment.progress
                           : null,
                       strokeWidth: 3,
-                      color: AppColors.textPrimary,
-                      backgroundColor: AppColors.textPrimary.withValues(
+                      color: palette.textPrimary,
+                      backgroundColor: palette.textPrimary.withValues(
                         alpha: 0.2,
                       ),
                     ),
@@ -587,19 +589,19 @@ class _AttachmentTile extends StatelessWidget {
               ),
             if (status == ImageAttachmentStatus.failed)
               ColoredBox(
-                color: AppColors.background.withValues(alpha: 0.6),
+                color: palette.canvas.withValues(alpha: 0.6),
                 child: Center(
                   child: TextButton.icon(
                     key: Key('image-attachment-retry-$index'),
                     onPressed: onRetry,
                     style: TextButton.styleFrom(
-                      foregroundColor: AppColors.textPrimary,
+                      foregroundColor: palette.textPrimary,
                       padding: const EdgeInsets.symmetric(horizontal: 8),
                     ),
-                    icon: const LucideGlyph(
+                    icon: LucideGlyph(
                       LucidePaths.rotateCcw,
                       size: 16,
-                      color: AppColors.textPrimary,
+                      color: palette.textPrimary,
                     ),
                     label: const Text('Retry'),
                   ),
@@ -622,7 +624,7 @@ class _AttachmentTile extends StatelessWidget {
                     padding: const EdgeInsets.all(6),
                     child: DecoratedBox(
                       decoration: BoxDecoration(
-                        color: AppColors.background.withValues(alpha: 0.75),
+                        color: palette.canvas.withValues(alpha: 0.75),
                         borderRadius: BorderRadius.circular(6),
                       ),
                       child: Padding(
@@ -638,14 +640,14 @@ class _AttachmentTile extends StatelessWidget {
                                 LucidePaths.check,
                                 key: Key('image-attachment-alt-set-$index'),
                                 size: 12,
-                                color: AppColors.textPrimary,
+                                color: palette.textPrimary,
                               ),
                               const SizedBox(width: 3),
                             ],
-                            const Text(
+                            Text(
                               'Alt',
                               style: TextStyle(
-                                color: AppColors.textPrimary,
+                                color: palette.textPrimary,
                                 fontSize: 12,
                                 fontWeight: FontWeight.w600,
                               ),
@@ -675,15 +677,15 @@ class _AttachmentTile extends StatelessWidget {
                     padding: const EdgeInsets.all(6),
                     child: DecoratedBox(
                       decoration: BoxDecoration(
-                        color: AppColors.background.withValues(alpha: 0.75),
+                        color: palette.canvas.withValues(alpha: 0.75),
                         shape: BoxShape.circle,
                       ),
-                      child: const Padding(
-                        padding: EdgeInsets.all(4),
+                      child: Padding(
+                        padding: const EdgeInsets.all(4),
                         child: LucideGlyph(
                           LucidePaths.x,
                           size: 16,
-                          color: AppColors.textPrimary,
+                          color: palette.textPrimary,
                         ),
                       ),
                     ),
@@ -706,6 +708,7 @@ class _AddTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     return Semantics(
       button: true,
       enabled: onAdd != null,
@@ -713,10 +716,10 @@ class _AddTile extends StatelessWidget {
       excludeSemantics: true,
       onTap: onAdd,
       child: Material(
-        color: AppColors.backgroundTertiary,
+        color: palette.recessed,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(8),
-          side: const BorderSide(color: AppColors.inputBorder),
+          side: BorderSide(color: palette.border),
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
@@ -724,10 +727,10 @@ class _AddTile extends StatelessWidget {
           onTap: onAdd,
           child: SizedBox.square(
             dimension: size,
-            child: const Center(
+            child: Center(
               child: LucideGlyph(
                 LucidePaths.imagePlus,
-                color: AppColors.textSecondary,
+                color: palette.textSecondary,
               ),
             ),
           ),

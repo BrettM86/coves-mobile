@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../../constants/app_colors.dart';
+import '../../theme/coves_palette.dart';
 import '../icons/lucide_icon_painter.dart';
 import '../icons/lucide_paths.dart';
 import 'facet_editing_controller.dart';
@@ -168,10 +168,11 @@ class _HeadingButtonState extends State<_HeadingButton> {
     ];
     final hasHeading = widget.enabled && controller.touchesHeading();
     final enabled = hasHeading || levels.any((entry) => entry.allowed);
+    final palette = context.palette;
     return MenuAnchor(
       controller: _menu,
-      style: const MenuStyle(
-        backgroundColor: WidgetStatePropertyAll(AppColors.backgroundSecondary),
+      style: MenuStyle(
+        backgroundColor: WidgetStatePropertyAll(palette.surface),
       ),
       menuChildren: [
         TextFieldTapRegion(
@@ -227,11 +228,12 @@ class _PickerEntry extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     final color = !enabled
-        ? AppColors.textMuted
+        ? palette.textMuted
         : selected
-        ? AppColors.primary
-        : AppColors.textPrimary;
+        ? palette.accent
+        : palette.textPrimary;
     final onTap = enabled ? onPressed : null;
     return Semantics(
       container: true,
@@ -272,11 +274,12 @@ class _FormatButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     final color = !enabled
-        ? AppColors.textMuted
+        ? palette.textMuted
         : active
-        ? AppColors.primary
-        : AppColors.textSecondary;
+        ? palette.accent
+        : palette.textSecondary;
     final onTap = enabled ? onPressed : null;
     return Semantics(
       container: true,

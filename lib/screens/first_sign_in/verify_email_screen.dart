@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../../constants/app_colors.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/email_verification_controller.dart';
 import '../../providers/first_sign_in_provider.dart';
 import '../../services/coves_api_service.dart';
+import '../../theme/coves_palette.dart';
 import '../../widgets/email_verification_step.dart';
 
 /// Verifies the signed-in account's email, opened from the verify-email
@@ -47,12 +47,13 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     return Scaffold(
       key: const Key('verify-email-screen'),
-      backgroundColor: AppColors.background,
+      backgroundColor: palette.canvas,
       appBar: AppBar(
-        backgroundColor: AppColors.background,
-        foregroundColor: AppColors.textPrimary,
+        backgroundColor: palette.canvas,
+        foregroundColor: palette.textPrimary,
         title: const Text('Verify your email'),
         leading: IconButton(
           key: const Key('verify-email-close'),

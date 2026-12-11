@@ -3,12 +3,12 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../../constants/app_colors.dart';
 import '../../models/community_moderation.dart';
 import '../../providers/viewer_authority_provider.dart';
 import '../../services/api_exceptions.dart';
 import '../../services/community_moderation_flow.dart';
 import '../../services/coves_api_service.dart';
+import '../../theme/coves_palette.dart';
 import 'community_failure_decision.dart';
 import 'moderation_action_sheet.dart';
 
@@ -243,6 +243,7 @@ class _CommunityBanSheetState extends State<CommunityBanSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     final tooLong = _tooLong;
     final fieldRadius = BorderRadius.circular(12);
     final form = Column(
@@ -251,15 +252,15 @@ class _CommunityBanSheetState extends State<CommunityBanSheet> {
       children: [
         Text(
           '${widget.accountLabel} will be banned from this community.',
-          style: const TextStyle(fontSize: 14, color: AppColors.textSecondary),
+          style: TextStyle(fontSize: 14, color: palette.textSecondary),
         ),
         const SizedBox(height: 16),
-        const Text(
+        Text(
           'Duration',
           style: TextStyle(
             fontSize: 13,
             fontWeight: FontWeight.w600,
-            color: AppColors.textSecondary,
+            color: palette.textSecondary,
           ),
         ),
         const SizedBox(height: 8),
@@ -273,19 +274,19 @@ class _CommunityBanSheetState extends State<CommunityBanSheet> {
                 label: Text(duration.label),
                 selected: _duration == duration,
                 showCheckmark: false,
-                backgroundColor: AppColors.insetSurface,
-                selectedColor: AppColors.error.withValues(alpha: 0.18),
+                backgroundColor: palette.recessed,
+                selectedColor: palette.error.withValues(alpha: 0.18),
                 labelStyle: TextStyle(
                   fontSize: 13,
                   fontWeight: FontWeight.w600,
                   color: _duration == duration
-                      ? AppColors.error
-                      : AppColors.textSecondary,
+                      ? palette.error
+                      : palette.textSecondary,
                 ),
                 side: BorderSide(
                   color: _duration == duration
-                      ? AppColors.error.withValues(alpha: 0.45)
-                      : AppColors.border,
+                      ? palette.error.withValues(alpha: 0.45)
+                      : palette.border,
                 ),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(10),
@@ -303,42 +304,36 @@ class _CommunityBanSheetState extends State<CommunityBanSheet> {
           maxLines: 3,
           minLines: 1,
           onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
-          style: const TextStyle(fontSize: 14, color: AppColors.textPrimary),
+          style: TextStyle(fontSize: 14, color: palette.textPrimary),
           decoration: InputDecoration(
             labelText: 'Reason (optional)',
             helperText: 'Shown to the banned account.',
             errorText: tooLong ? communityBanReasonTooLong : null,
             filled: true,
-            fillColor: AppColors.insetSurface,
-            labelStyle: const TextStyle(
-              fontSize: 14,
-              color: AppColors.textSecondary,
-            ),
-            floatingLabelStyle: const TextStyle(
+            fillColor: palette.recessed,
+            labelStyle: TextStyle(fontSize: 14, color: palette.textSecondary),
+            floatingLabelStyle: TextStyle(
               fontSize: 13,
               fontWeight: FontWeight.w600,
-              color: AppColors.error,
+              color: palette.error,
             ),
-            helperStyle: const TextStyle(
-              fontSize: 12,
-              color: AppColors.textMeta,
-            ),
-            errorStyle: const TextStyle(fontSize: 12, color: AppColors.error),
+            helperStyle: TextStyle(fontSize: 12, color: palette.textMeta),
+            errorStyle: TextStyle(fontSize: 12, color: palette.error),
             contentPadding: const EdgeInsets.symmetric(
               horizontal: 14,
               vertical: 12,
             ),
             border: OutlineInputBorder(
               borderRadius: fieldRadius,
-              borderSide: const BorderSide(color: AppColors.inputBorder),
+              borderSide: BorderSide(color: palette.border),
             ),
             enabledBorder: OutlineInputBorder(
               borderRadius: fieldRadius,
-              borderSide: const BorderSide(color: AppColors.inputBorder),
+              borderSide: BorderSide(color: palette.border),
             ),
             focusedBorder: OutlineInputBorder(
               borderRadius: fieldRadius,
-              borderSide: const BorderSide(color: AppColors.error, width: 1.5),
+              borderSide: BorderSide(color: palette.error, width: 1.5),
             ),
           ),
         ),
@@ -353,15 +348,13 @@ class _CommunityBanSheetState extends State<CommunityBanSheet> {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
             decoration: BoxDecoration(
-              color: AppColors.error.withValues(alpha: 0.12),
+              color: palette.error.withValues(alpha: 0.12),
               borderRadius: BorderRadius.circular(10),
-              border: Border.all(
-                color: AppColors.error.withValues(alpha: 0.35),
-              ),
+              border: Border.all(color: palette.error.withValues(alpha: 0.35)),
             ),
             child: Text(
               _failureMessage!,
-              style: const TextStyle(fontSize: 13, color: AppColors.error),
+              style: TextStyle(fontSize: 13, color: palette.error),
             ),
           ),
         ],
@@ -370,8 +363,8 @@ class _CommunityBanSheetState extends State<CommunityBanSheet> {
           const SizedBox(height: 16),
           FilledButton(
             style: FilledButton.styleFrom(
-              backgroundColor: AppColors.error,
-              foregroundColor: Colors.black,
+              backgroundColor: palette.error,
+              foregroundColor: palette.onPrimary,
               minimumSize: const Size.fromHeight(46),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(12),
@@ -383,11 +376,11 @@ class _CommunityBanSheetState extends State<CommunityBanSheet> {
             ),
             onPressed: tooLong || _submitting ? null : _submit,
             child: _submitting
-                ? const SizedBox.square(
+                ? SizedBox.square(
                     dimension: 20,
                     child: CircularProgressIndicator(
                       strokeWidth: 2,
-                      color: Colors.black,
+                      color: palette.onPrimary,
                     ),
                   )
                 : Text(_retryLocked ? 'Try again' : 'Ban'),
@@ -404,20 +397,20 @@ class _CommunityBanSheetState extends State<CommunityBanSheet> {
             padding: const EdgeInsets.fromLTRB(20, 6, 10, 0),
             child: Row(
               children: [
-                const Expanded(
+                Expanded(
                   child: Text(
                     'Ban from community',
                     style: TextStyle(
                       fontSize: 18,
                       fontWeight: FontWeight.w700,
                       letterSpacing: -0.3,
-                      color: AppColors.textPrimary,
+                      color: palette.textPrimary,
                     ),
                   ),
                 ),
                 IconButton(
                   tooltip: 'Close',
-                  color: AppColors.textSecondary,
+                  color: palette.textSecondary,
                   constraints: BoxConstraints(
                     minWidth: 40,
                     maxWidth: 48,
