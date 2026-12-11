@@ -716,10 +716,7 @@ class _FormError extends StatelessWidget {
           Icon(Icons.error_outline, color: palette.error, size: 20),
           const SizedBox(width: 8),
           Expanded(
-            child: Text(
-              message,
-              style: TextStyle(color: palette.textPrimary),
-            ),
+            child: Text(message, style: TextStyle(color: palette.textPrimary)),
           ),
         ],
       ),
@@ -746,17 +743,10 @@ class _LimitNotice extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(
-            Icons.info_outline,
-            color: palette.textSecondary,
-            size: 20,
-          ),
+          Icon(Icons.info_outline, color: palette.textSecondary, size: 20),
           const SizedBox(width: 8),
           Expanded(
-            child: Text(
-              message,
-              style: TextStyle(color: palette.textPrimary),
-            ),
+            child: Text(message, style: TextStyle(color: palette.textPrimary)),
           ),
         ],
       ),
@@ -779,11 +769,7 @@ class _RestrictedNotice extends StatelessWidget {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(
-            Icons.lock_outline,
-            size: 40,
-            color: palette.textSecondary,
-          ),
+          Icon(Icons.lock_outline, size: 40, color: palette.textSecondary),
           const SizedBox(height: 16),
           Text(
             ErrorMessage.communityCreationRestrictedMessage,

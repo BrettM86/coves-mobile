@@ -255,9 +255,11 @@ class AppColors {
   /// different color. Reordering, inserting, removing and appending are all
   /// equally destructive - any edit repaints the avatar of every account that
   /// has no image.
+  // Pre-coastal coral and teal: white initials stay readable on them, and
+  // existing fallback avatars keep their color.
   static const avatarFallbacks = [
-    coral,
-    teal,
+    Color(0xFFFF8040),
+    Color(0xFF63B5B1),
     Color(0xFF9B59B6),
     Color(0xFF3498DB),
     Color(0xFF27AE60),

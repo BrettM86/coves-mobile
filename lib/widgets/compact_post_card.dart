@@ -202,10 +202,7 @@ class _Meta extends StatelessWidget {
           if (time != null) const SizedBox(width: _metaGap),
         ],
         if (time != null)
-          Text(
-            time,
-            style: _metaStyle.copyWith(color: palette.textSecondary),
-          ),
+          Text(time, style: _metaStyle.copyWith(color: palette.textSecondary)),
       ],
     );
   }

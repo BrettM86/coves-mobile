@@ -8,7 +8,9 @@ class DisplayPreferencesProvider with ChangeNotifier {
   static const String themeModeKey = 'theme_mode';
 
   bool _showSoftwareLogos = true;
-  ThemeMode _themeMode = ThemeMode.system;
+  // Dark until every screen has a light-mode palette; users can still pick
+  // System or Light in Settings.
+  ThemeMode _themeMode = ThemeMode.dark;
 
   /// Whether Lemmy and PieFed logos show next to bridged communities.
   bool get showSoftwareLogos => _showSoftwareLogos;
@@ -33,7 +35,7 @@ class DisplayPreferencesProvider with ChangeNotifier {
       'light' => ThemeMode.light,
       'dark' => ThemeMode.dark,
       'system' => ThemeMode.system,
-      _ => ThemeMode.system,
+      _ => ThemeMode.dark,
     };
   }
 

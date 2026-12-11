@@ -22,7 +22,3 @@ const List<Color> kThreadingColorsDark = [
   Color(0xFF7CA8CC), // Tidepool Blue
   Color(0xFFD98873), // Warm Clay
 ];
-
-/// Default threading colors (dark mode alias for callers without a
-/// BuildContext).
-const List<Color> kThreadingColors = kThreadingColorsDark;

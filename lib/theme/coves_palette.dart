@@ -216,9 +216,6 @@ class CovesPalette extends ThemeExtension<CovesPalette> {
     if (other is! CovesPalette) {
       return this;
     }
-    final minLen = threadingColors.length < other.threadingColors.length
-        ? threadingColors.length
-        : other.threadingColors.length;
     return CovesPalette(
       canvas: Color.lerp(canvas, other.canvas, t)!,
       surface: Color.lerp(surface, other.surface, t)!,
@@ -244,10 +241,14 @@ class CovesPalette extends ThemeExtension<CovesPalette> {
         other.highlightSurface,
         t,
       )!,
-      threadingColors: [
-        for (var i = 0; i < minLen; i++)
-          Color.lerp(threadingColors[i], other.threadingColors[i], t)!,
-      ],
+      // Lists of different lengths switch at the midpoint rather than
+      // truncate, which would shift depth colors mid-animation.
+      threadingColors: threadingColors.length == other.threadingColors.length
+          ? List.unmodifiable([
+              for (var i = 0; i < threadingColors.length; i++)
+                Color.lerp(threadingColors[i], other.threadingColors[i], t)!,
+            ])
+          : (t < 0.5 ? threadingColors : other.threadingColors),
     );
   }
 }

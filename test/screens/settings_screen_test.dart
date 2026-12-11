@@ -727,6 +727,44 @@ void main() {
     }
   });
 
+  group('Display: Appearance', () {
+    Set<ThemeMode> selected(WidgetTester tester) => tester
+        .widget<SegmentedButton<ThemeMode>>(
+          find.byType(SegmentedButton<ThemeMode>),
+        )
+        .selected;
+
+    testWidgets('shows the stored mode and saves a new choice', (tester) async {
+      SharedPreferences.setMockInitialValues({
+        DisplayPreferencesProvider.themeModeKey: 'light',
+      });
+      final harness = SettingsHarness();
+      await harness.display.initialize();
+      try {
+        await _pumpLoadedSettings(tester, harness, []);
+        expect(selected(tester), {ThemeMode.light});
+
+        final dark = find.descendant(
+          of: find.byType(SegmentedButton<ThemeMode>),
+          matching: find.text('Dark'),
+        );
+        await tester.ensureVisible(dark);
+        await tester.tap(dark);
+        await tester.pumpAndSettle();
+
+        expect(harness.display.themeMode, ThemeMode.dark);
+        expect(selected(tester), {ThemeMode.dark});
+        final prefs = await SharedPreferences.getInstance();
+        expect(
+          prefs.getString(DisplayPreferencesProvider.themeModeKey),
+          'dark',
+        );
+      } finally {
+        await harness.dispose(tester);
+      }
+    });
+  });
+
   group('Display: Show software logos', () {
     Finder logosSwitch() =>
         find.widgetWithText(SwitchListTile, 'Show software logos');

@@ -724,9 +724,7 @@ class _ProfileViewState extends State<_ProfileView> {
     // Loading state for posts
     if (postsState.isLoading && postsState.posts.isEmpty) {
       return SliverFillRemaining(
-        child: Center(
-          child: CircularProgressIndicator(color: palette.accent),
-        ),
+        child: Center(child: CircularProgressIndicator(color: palette.accent)),
       );
     }
 
@@ -805,9 +803,7 @@ class _ProfileViewState extends State<_ProfileView> {
     // Loading state for comments
     if (commentsState.isLoading && commentsState.comments.isEmpty) {
       return SliverFillRemaining(
-        child: Center(
-          child: CircularProgressIndicator(color: palette.accent),
-        ),
+        child: Center(child: CircularProgressIndicator(color: palette.accent)),
       );
     }
 
@@ -878,9 +874,7 @@ class _ProfileViewState extends State<_ProfileView> {
 
     if (likesState.isLoading && likesState.items.isEmpty) {
       return SliverFillRemaining(
-        child: Center(
-          child: CircularProgressIndicator(color: palette.accent),
-        ),
+        child: Center(child: CircularProgressIndicator(color: palette.accent)),
       );
     }
 
@@ -1159,11 +1153,7 @@ class _LikesFilterMenu extends StatelessWidget {
 
   /// The same icons the profile tabs use, so each filter reads at a glance.
   static Widget _icon(LikesFilter filter, Color color) => switch (filter) {
-    LikesFilter.all => LucideGlyph(
-      LucidePaths.heart,
-      size: 18,
-      color: color,
-    ),
+    LikesFilter.all => LucideGlyph(LucidePaths.heart, size: 18, color: color),
     LikesFilter.posts => Icon(Icons.grid_view, size: 18, color: color),
     LikesFilter.comments => Icon(
       Icons.chat_bubble_outline,

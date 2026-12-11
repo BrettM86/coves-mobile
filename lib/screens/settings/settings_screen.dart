@@ -168,10 +168,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _sectionInset,
       10,
     ),
-    child: Text(
-      title,
-      style: TextStyle(color: palette.textMeta, fontSize: 14),
-    ),
+    child: Text(title, style: TextStyle(color: palette.textMeta, fontSize: 14)),
   );
 
   /// Device-local settings, available signed in or out.

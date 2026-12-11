@@ -23,6 +23,19 @@ class AppTheme {
     systemNavigationBarContrastEnforced: true,
   );
 
+  /// The Android navigation bar alone for [brightness], leaving the status
+  /// bar as is.
+  static SystemUiOverlayStyle navigationBarStyleFor(Brightness brightness) {
+    if (brightness == Brightness.dark) {
+      return navigationBarStyle;
+    }
+    return SystemUiOverlayStyle(
+      systemNavigationBarColor: CovesPalette.light.canvas,
+      systemNavigationBarIconBrightness: Brightness.dark,
+      systemNavigationBarContrastEnforced: true,
+    );
+  }
+
   /// System bar styling matching [brightness] (status + Android nav bar).
   static SystemUiOverlayStyle systemUiOverlayStyleFor(Brightness brightness) {
     final isDark = brightness == Brightness.dark;
@@ -120,6 +133,10 @@ class AppTheme {
       snackBarTheme: SnackBarThemeData(
         backgroundColor: palette.surface,
         contentTextStyle: TextStyle(color: palette.textPrimary),
+        // Pinned: the default reads the unpinned inversePrimary, which
+        // resolves to onPrimary and vanishes on this surface.
+        actionTextColor: palette.primary,
+        closeIconColor: palette.textSecondary,
       ),
     );
   }

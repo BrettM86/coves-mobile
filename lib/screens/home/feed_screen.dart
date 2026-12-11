@@ -227,8 +227,10 @@ class FeedScreenState extends State<FeedScreen> {
   }) {
     return Container(
       height: kFeedHeaderHeight,
-      decoration: BoxDecoration(
-        color: palette.canvas,
+      color: palette.canvas,
+      // A foreground border: as a decoration border it would pad the content
+      // and shrink the 48px tap targets by its width.
+      foregroundDecoration: BoxDecoration(
         border: Border(bottom: BorderSide(color: palette.hairline, width: 0.5)),
       ),
       // The right inset is 4 less than the left so the icon centred in the
@@ -580,9 +582,7 @@ class _FeedTabsWithSlidingUnderline extends StatelessWidget {
               label,
               style: TextStyle(
                 color: Color.lerp(
-                  palette.textSecondary.withValues(
-                    alpha: _kInactiveTabOpacity,
-                  ),
+                  palette.textSecondary.withValues(alpha: _kInactiveTabOpacity),
                   palette.textPrimary,
                   opacity,
                 ),

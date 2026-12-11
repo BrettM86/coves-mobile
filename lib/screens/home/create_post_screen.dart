@@ -703,7 +703,7 @@ class _CreatePostScreenState extends State<CreatePostScreen>
                 backgroundColor: _canSubmit
                     ? palette.accent
                     : palette.textSecondary.withValues(alpha: 0.3),
-                foregroundColor: palette.textPrimary,
+                foregroundColor: palette.onPrimary,
                 padding: const EdgeInsets.symmetric(
                   horizontal: 16,
                   vertical: 8,

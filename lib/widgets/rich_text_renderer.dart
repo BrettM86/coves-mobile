@@ -970,9 +970,8 @@ class _RichTextRendererState extends State<RichTextRenderer> {
           case StrikethroughFacetFeature():
             decorations.add(TextDecoration.lineThrough);
           case CodeFacetFeature():
-            style = _monospace(
-              style,
-            ).copyWith(backgroundColor: context.palette.recessed);
+            style = _monospace(style)
+                .copyWith(backgroundColor: context.palette.recessed);
           case LinkFacetFeature(uri: final uri):
             // A link the app won't open is never drawn as a link: a non
             // http(s) or hostless uri renders as plain body text with no

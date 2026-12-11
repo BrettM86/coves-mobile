@@ -316,10 +316,7 @@ class _HandlePreview extends StatelessWidget {
           Expanded(
             child: Text(
               handle,
-              style: TextStyle(
-                color: palette.accent,
-                fontFamily: 'monospace',
-              ),
+              style: TextStyle(color: palette.accent, fontFamily: 'monospace'),
             ),
           ),
         ],

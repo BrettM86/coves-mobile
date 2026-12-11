@@ -227,11 +227,7 @@ class ProfileHeader extends StatelessWidget {
             onTap: () => _copyDid(context),
             child: Row(
               children: [
-                Icon(
-                  Icons.qr_code_2,
-                  size: 14,
-                  color: palette.textSecondary,
-                ),
+                Icon(Icons.qr_code_2, size: 14, color: palette.textSecondary),
                 const SizedBox(width: 4),
                 Expanded(
                   child: Text(
@@ -434,10 +430,7 @@ class ProfileDetails extends StatelessWidget {
                 const SizedBox(width: 6),
                 Text(
                   DateTimeUtils.formatJoinedDate(profile!.createdAt!),
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: palette.textSecondary,
-                  ),
+                  style: TextStyle(fontSize: 13, color: palette.textSecondary),
                 ),
               ],
             ),

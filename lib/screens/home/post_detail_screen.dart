@@ -1336,7 +1336,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                 Align(
                   alignment: Alignment.centerLeft,
                   child: BackButton(
-                    color: AppColors.textPrimary,
+                    color: context.palette.textPrimary,
                     onPressed: _goBack,
                   ),
                 ),
