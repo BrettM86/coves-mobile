@@ -1,0 +1,10 @@
+What's new in 1.10.0
+
+• Sign up right in the app
+• Start your own community, with a live name check
+• Community names and handles up to 24 characters
+• Moderator tools: remove and restore posts and comments, ban accounts, mark NSFW and review appeals
+• NSFW comments are blurred, and you can appeal a label on your own content
+• coves.social links open in the app
+• Bot icon beside aggregator accounts
+• Fixes for saving images and community search
