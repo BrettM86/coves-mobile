@@ -5,17 +5,41 @@ import '../../theme/coves_palette.dart';
 
 /// Icon treatment for a [MediaFill]. The feed card and the detail view use
 /// different weights because they render media at different sizes.
-typedef MediaFillStyle = ({Color iconColor, double iconSize});
+class MediaFillStyle {
+  const MediaFillStyle({
+    required this.iconSize,
+    this.iconColor,
+    this.resolveIconColor,
+  }) : assert(
+         iconColor != null || resolveIconColor != null,
+         'Provide either iconColor or resolveIconColor',
+       );
+
+  /// Literal icon color, used when a surface renders its own chrome (e.g.
+  /// Bluesky embeds).
+  final Color? iconColor;
+
+  /// Palette-derived icon color, resolved at build time against the active
+  /// [CovesPalette].
+  final Color Function(CovesPalette palette)? resolveIconColor;
+  final double iconSize;
+
+  Color colorFor(CovesPalette palette) =>
+      resolveIconColor?.call(palette) ?? iconColor!;
+}
+
+Color _feedMediaIconColor(CovesPalette palette) => palette.textSecondary;
+Color _detailMediaIconColor(CovesPalette palette) => palette.textMuted;
 
 /// The feed card's fill treatment.
-const MediaFillStyle kFeedMediaFill = (
-  iconColor: AppColors.textSecondary,
+const MediaFillStyle kFeedMediaFill = MediaFillStyle(
+  resolveIconColor: _feedMediaIconColor,
   iconSize: 32,
 );
 
 /// The detail view's fill treatment.
-const MediaFillStyle kDetailMediaFill = (
-  iconColor: AppColors.textMuted,
+const MediaFillStyle kDetailMediaFill = MediaFillStyle(
+  resolveIconColor: _detailMediaIconColor,
   iconSize: 40,
 );
 
@@ -24,40 +48,31 @@ const MediaFillStyle kDetailMediaFill = (
 class MediaFill extends StatelessWidget {
   const MediaFill({
     this.icon,
+    this.style,
     this.iconColor,
-    this.iconSize = 32,
+    this.iconSize,
     super.key,
   });
 
   /// Optional glyph centred in the fill. A bare fill (no icon) is what a
   /// still-loading thumbnail shows, so it reads as space rather than error.
   final IconData? icon;
+  final MediaFillStyle? style;
   final Color? iconColor;
-  final double iconSize;
-
-  Color _resolveIconColor(CovesPalette palette) {
-    if (iconColor == null || iconColor == AppColors.textSecondary) {
-      return palette.textSecondary;
-    }
-    if (iconColor == AppColors.textMuted) {
-      return palette.textMuted;
-    }
-    return iconColor!;
-  }
+  final double? iconSize;
 
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
+    final resolvedColor =
+        iconColor ?? style?.colorFor(palette) ?? palette.textSecondary;
+    final resolvedSize = iconSize ?? style?.iconSize ?? 32;
     return ColoredBox(
       color: palette.surface,
       child: icon == null
           ? null
           : Center(
-              child: Icon(
-                icon,
-                color: _resolveIconColor(palette),
-                size: iconSize,
-              ),
+              child: Icon(icon, color: resolvedColor, size: resolvedSize),
             ),
     );
   }

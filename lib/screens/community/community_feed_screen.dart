@@ -1265,11 +1265,15 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen> {
       return;
     }
     if (utf8.encode(query).length > _maxSearchQueryBytes) {
+      final palette = context.palette;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: const Text('Search is too long.'),
+          content: Text(
+            'Search is too long.',
+            style: TextStyle(color: palette.onPrimary),
+          ),
           behavior: SnackBarBehavior.floating,
-          backgroundColor: context.palette.accent,
+          backgroundColor: palette.accent,
         ),
       );
       return;
@@ -1387,11 +1391,15 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen> {
                         debugPrint('Error toggling subscription: $e');
                       }
                       if (context.mounted) {
+                        final palette = context.palette;
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(
-                            content: Text(ErrorMessage.subscription(e)),
+                            content: Text(
+                              ErrorMessage.subscription(e),
+                              style: TextStyle(color: palette.onPrimary),
+                            ),
                             behavior: SnackBarBehavior.floating,
-                            backgroundColor: context.palette.accent,
+                            backgroundColor: palette.accent,
                           ),
                         );
                       }

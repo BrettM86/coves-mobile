@@ -300,15 +300,19 @@ class _LoginScreenState extends State<LoginScreen> with RouteAware {
       // the catch chain below and crash. It's a user-input problem, not an
       // app fault — show the validation message, skip Sentry.
       if (mounted) {
+        final palette = context.palette;
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
               e.message is String
                   ? e.message as String
                   : 'Invalid handle. Please check it and try again.',
-              style: const TextStyle(fontWeight: FontWeight.w500),
+              style: TextStyle(
+                fontWeight: FontWeight.w500,
+                color: palette.onPrimary,
+              ),
             ),
-            backgroundColor: context.palette.error,
+            backgroundColor: palette.error,
             behavior: SnackBarBehavior.floating,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(12),
@@ -369,13 +373,17 @@ class _LoginScreenState extends State<LoginScreen> with RouteAware {
       );
 
       if (mounted) {
+        final palette = context.palette;
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
               userMessage,
-              style: const TextStyle(fontWeight: FontWeight.w500),
+              style: TextStyle(
+                fontWeight: FontWeight.w500,
+                color: palette.onPrimary,
+              ),
             ),
-            backgroundColor: context.palette.error,
+            backgroundColor: palette.error,
             behavior: SnackBarBehavior.floating,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(12),

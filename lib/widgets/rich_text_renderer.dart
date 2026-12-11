@@ -672,18 +672,14 @@ class _RichTextRendererState extends State<RichTextRenderer> {
       fit: BoxFit.cover,
       fadeInDuration: Duration.zero,
       fadeOutDuration: Duration.zero,
-      placeholder: (context, url) => MediaFill(
-        iconColor: kDetailMediaFill.iconColor,
-        iconSize: kDetailMediaFill.iconSize,
-      ),
+      placeholder: (context, url) => const MediaFill(style: kDetailMediaFill),
       errorWidget: (context, url, error) => ImageLoadError(
         url: url,
         error: error,
         cacheManager: cacheManager,
-        fallback: MediaFill(
+        fallback: const MediaFill(
           icon: Icons.broken_image,
-          iconColor: kDetailMediaFill.iconColor,
-          iconSize: kDetailMediaFill.iconSize,
+          style: kDetailMediaFill,
         ),
       ),
     );
@@ -1028,9 +1024,8 @@ class _RichTextRendererState extends State<RichTextRenderer> {
             }
           case CodeBlockFacetFeature():
             if (approximateBlocks) {
-              style = _monospace(
-                style,
-              ).copyWith(backgroundColor: context.palette.recessed);
+              style = _monospace(style)
+                  .copyWith(backgroundColor: context.palette.recessed);
             }
           case ImageFacetFeature():
             break; // Accepted placements render as blocks, rejected as text

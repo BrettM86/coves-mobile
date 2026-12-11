@@ -3,7 +3,6 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 
-import '../../theme/coves_palette.dart';
 import 'facet_editing_controller.dart';
 
 /// Which part of a FacetTextField's block decorations a [FacetBlockPainter]
@@ -45,8 +44,7 @@ class FacetBlockPainter extends CustomPainter {
     this.fillBorder = InputBorder.none,
     this.textDirection = TextDirection.ltr,
     required this.startRoom,
-    this.codeBackgroundColor,
-    this.quoteBarColor,
+    required this.blockColor,
     super.repaint,
   });
 
@@ -67,13 +65,10 @@ class FacetBlockPainter extends CustomPainter {
   /// [quoteRoomFor] the deepest quote level present.
   final double startRoom;
 
-  /// Optional override for the code block fill; defaults to `palette.recessed`
-  /// resolved from [fieldKey]'s context.
-  final Color? codeBackgroundColor;
-
-  /// Optional override for the blockquote left bar color; defaults to
-  /// `palette.link.withValues(alpha: 0.6)` resolved from [fieldKey]'s context.
-  final Color? quoteBarColor;
+  /// Paint color for this [layer] (code block background for
+  /// [FacetBlockLayer.background], quote bar ink for
+  /// [FacetBlockLayer.quoteBars]), resolved by the parent during `build`.
+  final Color blockColor;
 
   static const _barWidth = 3.0;
   static const _barGap = 4.0;
@@ -182,13 +177,7 @@ class FacetBlockPainter extends CustomPainter {
           editable.size.height,
         ),
       );
-    final palette = fieldContext.palette;
-    final paint = Paint()
-      ..color = switch (layer) {
-        FacetBlockLayer.background => codeBackgroundColor ?? palette.recessed,
-        FacetBlockLayer.quoteBars =>
-          quoteBarColor ?? palette.link.withValues(alpha: 0.6),
-      };
+    final paint = Paint()..color = blockColor;
     // Offsets below are laid out for LTR, start on the left; RTL mirrors
     // them so the blocks sit on the start side, in the start room.
     final rtl = editable.textDirection == TextDirection.rtl;
