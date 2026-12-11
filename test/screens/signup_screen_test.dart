@@ -208,6 +208,13 @@ class _SignupHarness {
           path: '/login',
           builder: (context, state) => const Scaffold(body: Text('login')),
         ),
+        GoRoute(
+          path: '/community-guidelines',
+          builder: (context, state) {
+            guidelinesOpenedWith.add(state.uri.toString());
+            return const Scaffold(body: Text('guidelines'));
+          },
+        ),
       ],
     );
     answerAvailable(_username);
@@ -217,6 +224,7 @@ class _SignupHarness {
   late final DioAdapter adapter;
   late final SignupApiService api;
   late final GoRouter router;
+  final guidelinesOpenedWith = <String>[];
   final auth = _RecordingAuthProvider();
   final signInTracker = SignInProgressTracker();
   final turnstile = _FakeTurnstile();
@@ -883,8 +891,10 @@ void main() {
     );
   });
 
-  testWidgets('B12 the guidelines and privacy links open the web pages in the '
-      'in-app browser view', (tester) async {
+  testWidgets('B12 the guidelines link opens the bundled guidelines and the '
+      'privacy link opens the web page in the in-app browser view', (
+    tester,
+  ) async {
     _usePhoneViewport(tester);
     final launcher = MockUrlLauncherPlatform();
     final previousLauncher = UrlLauncherPlatform.instance;
@@ -893,20 +903,18 @@ void main() {
     final harness = _SignupHarness()..disposeOnTearDown();
     await harness.open(tester);
 
-    final modes = <PreferredLaunchMode?>[];
     await _tap(tester, _key('signup-guidelines-link'));
-    modes.add(launcher.lastLaunchMode);
-    await _tap(tester, _key('signup-privacy-link'));
-    modes.add(launcher.lastLaunchMode);
+    expect(harness.guidelinesOpenedWith, [
+      '/community-guidelines?viewOnly=true',
+    ]);
+    expect(launcher.launchedUrls, isEmpty);
 
-    expect(launcher.launchedUrls, [
-      'https://coves.social/community-guidelines',
-      'https://coves.social/privacy',
-    ]);
-    expect(modes, [
-      PreferredLaunchMode.inAppBrowserView,
-      PreferredLaunchMode.inAppBrowserView,
-    ]);
+    harness.router.pop();
+    await pumpFrames(tester);
+    await _tap(tester, _key('signup-privacy-link'));
+
+    expect(launcher.launchedUrls, ['https://coves.social/privacy']);
+    expect(launcher.lastLaunchMode, PreferredLaunchMode.inAppBrowserView);
   });
 
   testWidgets('B12 system back on the email card returns to the account card '

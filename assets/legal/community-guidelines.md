@@ -4,7 +4,7 @@
 
 Hey there! Welcome to Coves. We're building a place where people can have conversations, discuss topics, and find communities they care about. These guidelines exist to keep Coves a place where everyone feels welcome. They're pretty straightforward.
 
-These are the platform-wide rules that apply to the official Coves instance at [coves.social](https://coves.social). Since Coves is open source, other people may run their own instances with their own moderation policies. These guidelines apply to ours. By using our instance, you agree to follow them.
+These are the platform-wide rules that apply to the official Coves instance at coves.social. Since Coves is open source, other people may run their own instances with their own moderation policies. These guidelines apply to ours. By using our instance, you agree to follow them.
 
 ---
 
@@ -146,7 +146,7 @@ Coves is a place for open conversation. Journalism, political commentary, educat
 
 ## A Note on Coves and the AT Protocol
 
-Coves is built on the AT Protocol, which means it's part of a larger decentralized network. Your account and identity exist on your Personal Data Server (PDS), not on our servers. These guidelines and our moderation only apply to the official Coves AppView at [coves.social](https://coves.social). Other instances of Coves or other AT Protocol services have their own policies and moderation. If you're banned or have content removed from our AppView, your AT Protocol identity and data on your PDS are unaffected — you can still use other services on the network.
+Coves is built on the AT Protocol, which means it's part of a larger decentralized network. Your account and identity exist on your Personal Data Server (PDS), not on our servers. These guidelines and our moderation only apply to the official Coves AppView at coves.social. Other instances of Coves or other AT Protocol services have their own policies and moderation. If you're banned or have content removed from our AppView, your AT Protocol identity and data on your PDS are unaffected — you can still use other services on the network.
 
 ---
 
@@ -155,7 +155,7 @@ Coves is built on the AT Protocol, which means it's part of a larger decentraliz
 If you have questions about these guidelines or need to reach us for any reason:
 
 **Email:** support@coves.social
-**Website:** [coves.social](https://coves.social)
+**Website:** coves.social
 
 ---
 

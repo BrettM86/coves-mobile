@@ -756,14 +756,14 @@ class _SignupScreenState extends State<SignupScreen> {
   Widget _link({
     required String key,
     required String label,
-    required String path,
+    required VoidCallback? onTap,
     double fontSize = 14,
   }) {
     return Semantics(
       link: true,
       child: InkWell(
         key: ValueKey(key),
-        onTap: () => unawaited(_openWebPage(path)),
+        onTap: onTap,
         child: Text(
           label,
           style: TextStyle(
@@ -1077,7 +1077,16 @@ class _SignupScreenState extends State<SignupScreen> {
                 child: _link(
                   key: 'signup-guidelines-link',
                   label: 'Community Guidelines',
-                  path: WebClientPaths.communityGuidelines,
+                  // The bundled copy, not the web page: coves.social's
+                  // sidebar advertises the other app store, which App
+                  // Review rejects (Guideline 2.3.10).
+                  // Disabled while an account is being created: a route
+                  // pushed over sign-up would stop the signed-in exit.
+                  onTap: _controller.busy || _controller.finished
+                      ? null
+                      : () => unawaited(
+                          context.push('/community-guidelines?viewOnly=true'),
+                        ),
                   fontSize: 12,
                 ),
               ),
@@ -1091,7 +1100,8 @@ class _SignupScreenState extends State<SignupScreen> {
                     _link(
                       key: 'signup-privacy-link',
                       label: 'Privacy Policy',
-                      path: WebClientPaths.privacy,
+                      onTap: () =>
+                          unawaited(_openWebPage(WebClientPaths.privacy)),
                       fontSize: 12,
                     ),
                     const Text('.', style: agreementStyle),

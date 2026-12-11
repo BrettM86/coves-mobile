@@ -7,9 +7,6 @@ abstract final class WebClientPaths {
   /// The Terms of Service.
   static const terms = '/terms';
 
-  /// The Community Guidelines.
-  static const communityGuidelines = '/community-guidelines';
-
   /// The Privacy Policy.
   static const privacy = '/privacy';
 }

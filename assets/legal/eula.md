@@ -1,9 +1,9 @@
 # End User License Agreement (EULA)
 
 **Effective Date:** February 21, 2026
-**Last Updated:** February 21, 2026
+**Last Updated:** December 11, 2026
 
-This End User License Agreement ("Agreement" or "EULA") is a legally binding agreement between you ("User" or "you") and the Coves Team ("we," "us," or "our") governing your use of the Coves mobile application ("App") available on Apple's App Store and Google Play Store.
+This End User License Agreement ("Agreement" or "EULA") is a legally binding agreement between you ("User" or "you") and the Coves Team ("we," "us," or "our") governing your use of the Coves mobile application ("App").
 
 By downloading, installing, or using the App, you agree to be bound by the terms of this Agreement. If you do not agree to these terms, do not download, install, or use the App.
 
@@ -11,11 +11,11 @@ By downloading, installing, or using the App, you agree to be bound by the terms
 
 ## 1. Acknowledgement
 
-This Agreement is between you and the Coves Team only, and not with Apple Inc. ("Apple"), Google LLC ("Google"), or any other third party. The Coves Team, not Apple or Google, is solely responsible for the App and its content. This Agreement does not provide usage rules that conflict with the Apple Media Services Terms and Conditions or Google Play Terms of Service as of the date you agree to this EULA.
+This Agreement is between you and the Coves Team only, and not with Apple Inc. ("Apple") or any other third party. The Coves Team, not Apple, is solely responsible for the App and its content. This Agreement does not provide usage rules that conflict with the terms of the app store from which you obtained the App, including the Apple Media Services Terms and Conditions, as of the date you agree to this EULA.
 
 ## 2. License Grant
 
-Subject to your compliance with this Agreement, we grant you a limited, non-exclusive, non-transferable, revocable license to download, install, and use the App on mobile devices that you own or control, solely for your personal, non-commercial purposes, and in accordance with the usage rules set forth in the Apple App Store Terms of Service or Google Play Terms of Service, as applicable.
+Subject to your compliance with this Agreement, we grant you a limited, non-exclusive, non-transferable, revocable license to download, install, and use the App on mobile devices that you own or control, solely for your personal, non-commercial purposes, and in accordance with the usage rules of the app store from which you obtained the App.
 
 This license also permits family members who share a device with you, or those purchasing through volume purchasing programs, to use the App under the same terms, where permitted by platform-specific usage rules.
 
@@ -27,7 +27,7 @@ For full details, please review our [Child Safety Policy](https://coves.social/s
 
 ## 4. Account and Authentication
 
-The App uses the AT Protocol ("atproto") for decentralized authentication. When you log in, you authenticate through your atproto provider (e.g., Bluesky) using OAuth 2.0. We do not store your password. Authentication tokens are encrypted and stored securely on your device using platform-specific secure storage (iOS Keychain or Android EncryptedSharedPreferences).
+The App uses the AT Protocol ("atproto") for decentralized authentication. When you log in, you authenticate through your atproto provider (e.g., Bluesky) using OAuth 2.0. We do not store your password. Authentication tokens are encrypted and stored securely on your device using your device's secure storage.
 
 You are responsible for maintaining the security of your atproto account and any activity that occurs through your use of the App.
 
@@ -83,7 +83,7 @@ The Coves name, logo, and related trademarks and trade dress are the property of
 
 ### 7.3 Third-Party IP Claims
 
-In the event of any third-party intellectual property infringement claim relating to the App, the Coves Team, not Apple or Google, will be solely responsible for the investigation, defense, settlement, and discharge of any such claim.
+In the event of any third-party intellectual property infringement claim relating to the App, the Coves Team, not Apple or any other app store provider, will be solely responsible for the investigation, defense, settlement, and discharge of any such claim.
 
 ## 8. Privacy and Data
 
@@ -104,7 +104,7 @@ Due to the federated nature of the atproto protocol, content previously distribu
 
 ## 10. Maintenance and Support
 
-The Coves Team is solely responsible for providing maintenance and support for the App. Apple and Google have no obligation to provide any maintenance or support services with respect to the App.
+The Coves Team is solely responsible for providing maintenance and support for the App. Apple and other app store providers have no obligation to provide any maintenance or support services with respect to the App.
 
 For support inquiries, please contact us at **support@coves.social**.
 
@@ -114,13 +114,13 @@ THE APP IS PROVIDED ON AN "AS IS" AND "AS AVAILABLE" BASIS WITHOUT WARRANTIES OF
 
 We do not warrant that the App will be uninterrupted, error-free, or free of harmful components. You use the App at your own risk.
 
-In the event of any failure of the App to conform to any applicable warranty, you may notify Apple or Google, and they may refund the purchase price (if any) for the App. To the maximum extent permitted by applicable law, Apple and Google will have no other warranty obligation whatsoever with respect to the App.
+In the event of any failure of the App to conform to any applicable warranty, you may notify the app store from which you obtained the App, and it may refund the purchase price (if any) for the App. To the maximum extent permitted by applicable law, Apple and other app store providers will have no other warranty obligation whatsoever with respect to the App.
 
 ## 12. Limitation of Liability
 
 TO THE MAXIMUM EXTENT PERMITTED BY APPLICABLE LAW, IN NO EVENT SHALL THE COVES TEAM, ITS AFFILIATES, OR THEIR RESPECTIVE OFFICERS, DIRECTORS, EMPLOYEES, OR AGENTS BE LIABLE FOR ANY INDIRECT, INCIDENTAL, SPECIAL, CONSEQUENTIAL, OR PUNITIVE DAMAGES, INCLUDING BUT NOT LIMITED TO LOSS OF PROFITS, DATA, USE, OR GOODWILL, ARISING OUT OF OR IN CONNECTION WITH YOUR USE OF THE APP, WHETHER BASED ON WARRANTY, CONTRACT, TORT (INCLUDING NEGLIGENCE), OR ANY OTHER LEGAL THEORY, EVEN IF WE HAVE BEEN ADVISED OF THE POSSIBILITY OF SUCH DAMAGES.
 
-The Coves Team, not Apple or Google, is responsible for addressing any claims by you or any third party relating to the App or your possession and use of the App, including but not limited to: (a) product liability claims; (b) any claim that the App fails to conform to any applicable legal or regulatory requirement; and (c) claims arising under consumer protection, privacy, or similar legislation.
+The Coves Team, not Apple or any other app store provider, is responsible for addressing any claims by you or any third party relating to the App or your possession and use of the App, including but not limited to: (a) product liability claims; (b) any claim that the App fails to conform to any applicable legal or regulatory requirement; and (c) claims arising under consumer protection, privacy, or similar legislation.
 
 ## 13. Indemnification
 
@@ -136,7 +136,7 @@ You represent and warrant that:
 
 ## 15. Third-Party Terms
 
-You must comply with applicable third-party terms of agreement when using the App, including but not limited to your atproto provider's terms of service, your wireless data service agreement, and the Apple App Store or Google Play Terms of Service.
+You must comply with applicable third-party terms of agreement when using the App, including but not limited to your atproto provider's terms of service, your wireless data service agreement, and the terms of service of the app store from which you obtained the App.
 
 ## 16. Third-Party Beneficiary
 
