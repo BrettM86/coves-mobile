@@ -230,6 +230,41 @@ void main() {
     });
   });
 
+  group('CommunityView.banner', () {
+    test('B1 reads a string banner; a missing or non-string banner is null '
+        'and the rest of the item still parses', () {
+      // Guard rows first so every row runs before the string row.
+      final rows =
+          <({String label, Object? banner, bool present, String? expected})>[
+            (label: 'missing', banner: null, present: false, expected: null),
+            (label: 'number', banner: 42, present: true, expected: null),
+            (
+              label: 'map',
+              banner: <String, dynamic>{},
+              present: true,
+              expected: null,
+            ),
+            (
+              label: 'string',
+              banner: 'https://img.coves.social/banner.jpg',
+              present: true,
+              expected: 'https://img.coves.social/banner.jpg',
+            ),
+          ];
+      for (final row in rows) {
+        final community = CommunityView.fromJson({
+          'did': 'did:plc:community1',
+          'name': 'gaming',
+          'displayName': 'Gaming',
+          if (row.present) 'banner': row.banner,
+        });
+        expect(community.banner, row.expected, reason: row.label);
+        expect(community.name, 'gaming', reason: row.label);
+        expect(community.displayName, 'Gaming', reason: row.label);
+      }
+    });
+  });
+
   group('CommunityViewerState', () {
     test('should parse with all fields', () {
       final json = {'subscribed': true, 'member': true};

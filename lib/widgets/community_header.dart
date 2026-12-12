@@ -1,9 +1,11 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
 import '../constants/app_colors.dart';
 import '../models/community.dart';
 import '../utils/community_handle_utils.dart';
 import '../utils/display_utils.dart';
+import '../utils/image_decode_size.dart';
 import '../utils/url_launcher.dart';
 import '../utils/url_policy.dart';
 import 'community_avatar.dart';
@@ -13,7 +15,8 @@ import 'community_software_logo.dart';
 /// Community header widget displaying banner, avatar, and community info
 ///
 /// Layout matches the profile header design pattern:
-/// - Full-width generated gradient banner with geometric pattern overlay
+/// - Full-width banner image when the community has one, else a generated
+///   gradient banner with geometric pattern overlay
 /// - Circular avatar with shadow
 /// - Community name, handle, and description
 /// - Stats row showing subscriber/member counts, and a "View on `host`"
@@ -50,28 +53,86 @@ class CommunityHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isIOS = Theme.of(context).platform == TargetPlatform.iOS;
+    final banner = community?.banner;
+    final hasBannerImage = isAllowedWebUrl(banner);
+    final toolbarBottom = MediaQuery.paddingOf(context).top + kToolbarHeight;
 
     return Stack(
       children: [
-        // Decorative banner pattern
-        _buildDefaultBanner(),
-        // Gradient overlay for text readability
-        Positioned.fill(
-          child: Container(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [
-                  Colors.transparent,
-                  AppColors.background.withValues(alpha: isIOS ? 0.6 : 0.3),
-                  AppColors.background,
-                ],
-                stops: isIOS ? const [0.0, 0.25, 0.55] : const [0.0, 0.5, 1.0],
+        if (hasBannerImage) ...[
+          // Sizes the Stack as the old in-flow banner did under loose
+          // constraints; the image itself is positioned below.
+          const SizedBox(height: bannerHeight, width: double.infinity),
+          // Positioned so the image keeps its full box while the header
+          // collapses; the Stack clips it instead of BoxFit.cover
+          // re-cropping. Decorative, so excluded from semantics.
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            height: bannerHeight,
+            child: ExcludeSemantics(
+              child: CachedNetworkImage(
+                key: const Key('communityHeaderBannerImage'),
+                imageUrl: banner!,
+                // Banners are uploaded at full resolution; decode at screen
+                // width.
+                memCacheWidth: fullWidthDecodeWidth(context),
+                fit: BoxFit.cover,
+                // Disable fade animation to prevent scroll jitter
+                fadeInDuration: Duration.zero,
+                fadeOutDuration: Duration.zero,
+                placeholder: (context, url) => _buildDefaultBanner(),
+                errorWidget: (context, url, error) => _buildDefaultBanner(),
               ),
             ),
           ),
+        ] else
+          _buildDefaultBanner(),
+        // Gradient overlay for text readability
+        Positioned.fill(
+          key: const Key('communityHeaderReadabilityOverlay'),
+          child: hasBannerImage
+              ? _buildImageReadabilityOverlay(toolbarBottom)
+              : Container(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        Colors.transparent,
+                        AppColors.background.withValues(
+                          alpha: isIOS ? 0.6 : 0.3,
+                        ),
+                        AppColors.background,
+                      ],
+                      stops: isIOS
+                          ? const [0.0, 0.25, 0.55]
+                          : const [0.0, 0.5, 1.0],
+                    ),
+                  ),
+                ),
         ),
+        // Scrim so toolbar icons stay legible over any banner image
+        if (hasBannerImage)
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            height: toolbarBottom,
+            child: const IgnorePointer(
+              key: Key('communityHeaderBannerScrim'),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [Colors.black45, Colors.transparent],
+                  ),
+                ),
+              ),
+            ),
+          ),
         // Community content
         SafeArea(
           bottom: false,
@@ -120,6 +181,42 @@ class CommunityHeader extends StatelessWidget {
     );
   }
 
+  /// Overlay over a banner image: clear at the top so the image shows
+  /// behind the toolbar, near-opaque background from the toolbar bottom,
+  /// where the text block starts, and fully opaque by the image's bottom
+  /// edge so the image ends without a seam. Stops come from the laid-out
+  /// height so they hold as the header collapses or stretches; the opaque
+  /// stop never comes before the toolbar bottom.
+  Widget _buildImageReadabilityOverlay(double toolbarBottom) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final height = constraints.maxHeight;
+        final textTop = height > 0
+            ? (toolbarBottom / height).clamp(0.0, 1.0)
+            : 1.0;
+        final imageBottom = height > 0
+            ? (bannerHeight / height).clamp(textTop, 1.0)
+            : 1.0;
+        return DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [
+                AppColors.background.withValues(alpha: 0),
+                AppColors.background.withValues(alpha: 0.35),
+                AppColors.background.withValues(alpha: 0.85),
+                AppColors.background,
+                AppColors.background,
+              ],
+              stops: [0.0, textTop * 0.6, textTop, imageBottom, 1.0],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   Widget _buildDefaultBanner() {
     // Use hash-based color matching the fallback avatar
     final name = community?.name ?? '';
@@ -128,6 +225,7 @@ class CommunityHeader extends StatelessWidget {
     final secondaryColor = DisplayUtils.getFallbackColor('${name}alt');
 
     return Stack(
+      key: const Key('communityHeaderFallbackBanner'),
       children: [
         // Base gradient with two-tone effect
         Container(

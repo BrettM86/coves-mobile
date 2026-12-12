@@ -58,6 +58,7 @@ class CommunityView {
     this.displayName,
     this.description,
     this.avatar,
+    this.banner,
     this.visibility,
     this.subscriberCount,
     this.memberCount,
@@ -81,6 +82,8 @@ class CommunityView {
       displayName: json['displayName'] as String?,
       description: json['description'] as String?,
       avatar: json['avatar'] as String?,
+      // Cosmetic field, like origin.
+      banner: json['banner'] is String ? json['banner'] as String : null,
       visibility: json['visibility'] as String?,
       subscriberCount: json['subscriberCount'] as int?,
       memberCount: json['memberCount'] as int?,
@@ -122,6 +125,10 @@ class CommunityView {
 
   /// Avatar URL
   final String? avatar;
+
+  /// Banner image URL, drawn across the community header when it is an
+  /// allowed web URL; null when missing or not a string.
+  final String? banner;
 
   /// Visibility setting (e.g., "public", "private")
   final String? visibility;
