@@ -100,7 +100,9 @@ class _PostCardActionsState extends State<PostCardActions> {
   Widget build(BuildContext context) {
     final palette = context.palette;
     final compactActions = MediaQuery.sizeOf(context).width <= 340;
-    final neutralIconColor = palette.textPrimary.withValues(alpha: 0.65);
+    final neutralIconColor = Theme.of(context).brightness == Brightness.dark
+        ? palette.textMeta
+        : palette.textSecondary;
 
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -109,25 +111,53 @@ class _PostCardActionsState extends State<PostCardActions> {
         Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            // Three dots menu button
+            // Three dots menu button — flush with the 16px card rail; 32px
+            // box leaves a 14px visual gap to the 18px Share icon, matching
+            // Bluesky social-app's secondary action spacing.
             PostOptionsMenu(
               post: post,
               sessionStamp: widget.sessionStamp,
-              anchorBuilder: (context, controller) => IconButton(
-                icon: Icon(Icons.more_horiz, size: 20, color: neutralIconColor),
-                tooltip: 'Post options',
-                onPressed: () {
-                  if (controller.isOpen) {
-                    controller.close();
-                  } else {
-                    controller.open();
-                  }
-                },
+              anchorBuilder: (context, controller) => Tooltip(
+                message: 'Post options',
+                child: Semantics(
+                  button: true,
+                  label: 'Post options',
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(8),
+                    onTap: () {
+                      if (controller.isOpen) {
+                        controller.close();
+                      } else {
+                        controller.open();
+                      }
+                    },
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(
+                        minWidth: 32,
+                        minHeight: 48,
+                      ),
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        widthFactor: 1,
+                        heightFactor: 1,
+                        child: Icon(
+                          Icons.more_horiz,
+                          size: 18,
+                          color: neutralIconColor,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
               ),
             ),
 
             // Share button
-            ShareButton(url: _postWebUrl, tooltip: 'Share post'),
+            ShareButton(
+              url: _postWebUrl,
+              tooltip: 'Share post',
+              padding: const EdgeInsets.symmetric(vertical: 10),
+            ),
           ],
         ),
 
@@ -178,6 +208,10 @@ class _PostCardActionsState extends State<PostCardActions> {
                                     style: TextStyle(
                                       color: neutralIconColor,
                                       fontSize: 13,
+                                      height: 1,
+                                      fontFeatures: const [
+                                        FontFeature.tabularFigures(),
+                                      ],
                                     ),
                                   ),
                                 ),
@@ -190,7 +224,7 @@ class _PostCardActionsState extends State<PostCardActions> {
                   );
                 },
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: 4),
             ],
 
             // Vote group
@@ -218,92 +252,132 @@ class _PostCardActionsState extends State<PostCardActions> {
                     ? 'Remove downvote'
                     : 'Downvote post';
 
-                return Row(
-                  mainAxisSize: MainAxisSize.min,
+                return Stack(
+                  alignment: Alignment.center,
                   children: [
-                    Semantics(
-                      button: true,
-                      enabled: !isPending,
-                      label: isLiked ? 'Remove upvote' : 'Upvote post',
-                      value: 'Score $adjustedScore',
-                      child: InkWell(
-                        onTap: isPending
-                            ? null
-                            : () => _handleVote(
-                                context,
-                                voteProvider,
-                                direction: 'up',
-                              ),
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(
-                            minWidth: 48,
-                            minHeight: 48,
-                          ),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 8),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                AnimatedHeartIcon(
-                                  isLiked: isLiked,
-                                  color: neutralColor,
-                                  likedColor: palette.voteLiked,
-                                ),
-                                const SizedBox(width: 5),
-                                ExcludeSemantics(
-                                  child: AnimatedVoteCount(
-                                    count: adjustedScore,
-                                    key: ValueKey(
-                                      'vote-count:${post.post.uri}',
-                                    ),
-                                    style: TextStyle(
-                                      color: isLiked
-                                          ? palette.voteLiked
-                                          : neutralColor,
-                                      fontSize: 13,
-                                      fontWeight: isLiked
-                                          ? FontWeight.w600
-                                          : FontWeight.w400,
-                                    ),
-                                  ),
-                                ),
-                              ],
+                    // Recessed capsule painted behind the full 48x48 vote tap
+                    // targets so upvote and downvote read as one paired control
+                    // without shrinking their touch areas.
+                    Positioned.fill(
+                      child: Center(
+                        child: Container(
+                          height: 32,
+                          decoration: BoxDecoration(
+                            color: palette.recessed,
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(
+                              color: palette.hairline,
+                              width: 0.75,
                             ),
                           ),
                         ),
                       ),
                     ),
-                    Tooltip(
-                      message: downvoteLabel,
-                      excludeFromSemantics: true,
-                      child: Semantics(
-                        button: true,
-                        enabled: !isPending,
-                        label: downvoteLabel,
-                        value: 'Score $adjustedScore',
-                        child: InkWell(
-                          onTap: isPending
-                              ? null
-                              : () => _handleVote(
-                                  context,
-                                  voteProvider,
-                                  direction: 'down',
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Semantics(
+                          button: true,
+                          enabled: !isPending,
+                          label: isLiked ? 'Remove upvote' : 'Upvote post',
+                          value: 'Score $adjustedScore',
+                          child: InkWell(
+                            borderRadius: const BorderRadius.horizontal(
+                              left: Radius.circular(16),
+                            ),
+                            onTap: isPending
+                                ? null
+                                : () => _handleVote(
+                                    context,
+                                    voteProvider,
+                                    direction: 'up',
+                                  ),
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(
+                                minWidth: 48,
+                                minHeight: 48,
+                              ),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
                                 ),
-                          child: SizedBox.square(
-                            dimension: 48,
-                            child: Center(
-                              child: DownvoteIcon(
-                                key: ValueKey('downvote:${post.post.uri}'),
-                                color: isDownvoted
-                                    ? palette.downvote
-                                    : neutralColor,
-                                isDownvoted: isDownvoted,
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    AnimatedHeartIcon(
+                                      isLiked: isLiked,
+                                      color: neutralColor,
+                                      likedColor: palette.voteLiked,
+                                    ),
+                                    const SizedBox(width: 5),
+                                    ExcludeSemantics(
+                                      child: AnimatedVoteCount(
+                                        count: adjustedScore,
+                                        key: ValueKey(
+                                          'vote-count:${post.post.uri}',
+                                        ),
+                                        style: TextStyle(
+                                          color: isLiked
+                                              ? palette.voteLikedText
+                                              : neutralColor,
+                                          fontSize: 13,
+                                          height: 1,
+                                          fontWeight: isLiked
+                                              ? FontWeight.w600
+                                              : FontWeight.w500,
+                                          fontFeatures: const [
+                                            FontFeature.tabularFigures(),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
                             ),
                           ),
                         ),
-                      ),
+                        Container(
+                          width: 1,
+                          height: 14,
+                          color: palette.hairline,
+                        ),
+                        Tooltip(
+                          message: downvoteLabel,
+                          excludeFromSemantics: true,
+                          child: Semantics(
+                            button: true,
+                            enabled: !isPending,
+                            label: downvoteLabel,
+                            value: 'Score $adjustedScore',
+                            child: InkWell(
+                              borderRadius: const BorderRadius.horizontal(
+                                right: Radius.circular(16),
+                              ),
+                              onTap: isPending
+                                  ? null
+                                  : () => _handleVote(
+                                      context,
+                                      voteProvider,
+                                      direction: 'down',
+                                    ),
+                              child: SizedBox.square(
+                                dimension: 48,
+                                child: Center(
+                                  child: DownvoteIcon(
+                                    key: ValueKey('downvote:${post.post.uri}'),
+                                    color: isDownvoted
+                                        ? palette.downvote
+                                        : neutralColor,
+                                    isDownvoted: isDownvoted,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 );

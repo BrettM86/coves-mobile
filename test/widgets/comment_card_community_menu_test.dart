@@ -604,7 +604,7 @@ void main() {
     answerTargetVersionsInOrder(api, [_communityRemovableTarget()]);
     final harness = CommentDetailHarness(api: api, viewerDid: _moderatorDid);
     try {
-      await harness.pump(tester, size: const Size(1080, 900));
+      await harness.pump(tester, size: const Size(1080, 800));
 
       await tester.tap(commentOptionsOf(targetUri));
       await tester.pumpAndSettle();

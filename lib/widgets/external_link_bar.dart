@@ -17,9 +17,17 @@ import 'media/favicon.dart';
 /// own trimmed text ("Invalid link" when it is blank), with no external link
 /// icon and nothing to tap. A screen reader reads that text as plain text.
 class ExternalLinkBar extends StatelessWidget {
-  const ExternalLinkBar({required this.embed, super.key});
+  const ExternalLinkBar({
+    required this.embed,
+    this.embedded = false,
+    super.key,
+  });
 
   final ExternalEmbed embed;
+
+  /// When true, renders as a borderless footer attached inside a unified
+  /// link preview card instead of a standalone bordered pill.
+  final bool embedded;
 
   @override
   Widget build(BuildContext context) {
@@ -27,12 +35,21 @@ class ExternalLinkBar extends StatelessWidget {
     final label = linkLabelOf(embed.uri);
     final isOpenable = isAllowedWebUrl(embed.uri);
     final bar = Container(
-      padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(
-        color: palette.surface,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: palette.border, width: 0.75),
-      ),
+      padding: embedded
+          ? const EdgeInsets.symmetric(horizontal: 12, vertical: 10)
+          : const EdgeInsets.all(10),
+      decoration: embedded
+          ? BoxDecoration(
+              color: palette.surface,
+              border: Border(
+                top: BorderSide(color: palette.hairline, width: 0.5),
+              ),
+            )
+          : BoxDecoration(
+              color: palette.surface,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: palette.border, width: 0.75),
+            ),
       child: Row(
         children: [
           // Favicon
@@ -62,6 +79,7 @@ class ExternalLinkBar extends StatelessWidget {
       button: true,
       label: 'Open link to $label in external browser',
       child: InkWell(
+        borderRadius: embedded ? null : BorderRadius.circular(10),
         onTap: () async {
           await UrlLauncher.launchExternalUrl(embed.uri, context: context);
         },

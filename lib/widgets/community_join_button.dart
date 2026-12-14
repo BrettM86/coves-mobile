@@ -96,43 +96,39 @@ class CommunityJoinButton extends StatelessWidget {
   }
 
   Widget _buildCompact(bool isSubscribed, CovesPalette palette) {
-    return Container(
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 200),
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(12),
-        color: isSubscribed
-            ? palette.link.withValues(alpha: 0.15)
-            : palette.recessed,
+        borderRadius: BorderRadius.circular(14),
+        color: isSubscribed ? palette.recessed : palette.primary,
         border: Border.all(
-          color: isSubscribed
-              ? palette.link.withValues(alpha: 0.5)
-              : palette.border,
+          color: isSubscribed ? palette.border : palette.primary,
+          width: 0.75,
         ),
       ),
       child: Text(
         isSubscribed ? 'Joined' : 'Join',
         style: TextStyle(
-          fontSize: 11,
+          fontSize: 11.5,
           fontWeight: FontWeight.w600,
-          color: isSubscribed ? palette.link : palette.textPrimary,
+          color: isSubscribed ? palette.textSecondary : palette.onPrimary,
         ),
       ),
     );
   }
 
   Widget _buildNormal(bool isSubscribed, CovesPalette palette) {
+    final foreground = isSubscribed ? palette.textSecondary : palette.onPrimary;
     return AnimatedContainer(
       duration: const Duration(milliseconds: 200),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(14),
-        color: isSubscribed
-            ? palette.link.withValues(alpha: 0.12)
-            : Colors.transparent,
+        color: isSubscribed ? palette.recessed : palette.primary,
         border: Border.all(
-          color: isSubscribed
-              ? palette.link
-              : palette.textSecondary.withValues(alpha: 0.4),
+          color: isSubscribed ? palette.border : palette.primary,
+          width: 0.75,
         ),
       ),
       child: Row(
@@ -141,7 +137,7 @@ class CommunityJoinButton extends StatelessWidget {
           Icon(
             isSubscribed ? Icons.check : Icons.add,
             size: 13,
-            color: isSubscribed ? palette.link : palette.textSecondary,
+            color: foreground,
           ),
           const SizedBox(width: 4),
           Text(
@@ -149,7 +145,7 @@ class CommunityJoinButton extends StatelessWidget {
             style: TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.w600,
-              color: isSubscribed ? palette.link : palette.textSecondary,
+              color: foreground,
             ),
           ),
         ],

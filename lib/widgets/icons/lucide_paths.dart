@@ -60,6 +60,9 @@ const String _boldD =
     'M6 12h9a4 4 0 0 1 0 8H7a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h7a4 4 0 0 1 0 8';
 const String _squareD =
     'M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z';
+const String _tablerShare3D =
+    'M13 4v4c-6.575 1.028 -9.02 6.788 -10 12c-.037 .206 5.384 -5.962 '
+    '10 -6v4l8 -7l-8 -7z';
 
 abstract final class LucidePaths {
   /// Declares the ISC license for the bundled Lucide glyphs (both the `d`
@@ -102,10 +105,19 @@ abstract final class LucidePaths {
     'm7 10 5 5 5-5',
   ];
 
+  /// Tabler `share-3` (MIT License) — curved share arrow
+  static const List<String> share = [_tablerShare3D];
+
   /// `forward` — curved share/forward arrow
   static const List<String> forward = [
     'm15 17 5-5-5-5',
     'M4 18v-2a4 4 0 0 1 4-4h12',
+  ];
+
+  /// `corner-up-left` — reply arrow
+  static const List<String> cornerUpLeft = [
+    'M9 14 4 9l5-5',
+    'M20 20v-7a4 4 0 0 0-4-4H4',
   ];
 
   /// `message-circle` — reply bubble

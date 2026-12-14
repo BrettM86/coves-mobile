@@ -162,7 +162,9 @@ class PostActionBar extends StatelessWidget {
                             count: score,
                             key: ValueKey('vote-count:${post.post.uri}'),
                             style: TextStyle(
-                              color: isVoted ? palette.voteLiked : neutralColor,
+                              color: isVoted
+                                  ? palette.voteLikedText
+                                  : neutralColor,
                               fontSize: 13,
                               fontWeight: FontWeight.w500,
                             ),

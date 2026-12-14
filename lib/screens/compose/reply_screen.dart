@@ -606,10 +606,7 @@ class _ReplyScreenState extends State<ReplyScreen> with WidgetsBindingObserver {
         actions: [
           TextButton(
             onPressed: messenger.hideCurrentMaterialBanner,
-            child: Text(
-              'Dismiss',
-              style: TextStyle(color: palette.onPrimary),
-            ),
+            child: Text('Dismiss', style: TextStyle(color: palette.onPrimary)),
           ),
         ],
       ),
@@ -778,10 +775,7 @@ class _ReplyScreenState extends State<ReplyScreen> with WidgetsBindingObserver {
                   onPressed: _handleCancel,
                   child: Text(
                     'Cancel',
-                    style: TextStyle(
-                      color: palette.textPrimary,
-                      fontSize: 16,
-                    ),
+                    style: TextStyle(color: palette.textPrimary, fontSize: 16),
                   ),
                 ),
                 leadingWidth: 80,
@@ -957,7 +951,6 @@ class _ContextPreview extends StatelessWidget {
             textLineHeight: 1.6,
             embedHeight: 280,
             titleFontSize: 20,
-            titleFontWeight: FontWeight.w600,
           );
         },
       );

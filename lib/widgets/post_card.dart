@@ -36,8 +36,8 @@ import 'user_avatar.dart';
 
 /// The feed's bordered frame around an external embed's thumbnail.
 BoxDecoration _embedFrame(CovesPalette palette) => BoxDecoration(
-  borderRadius: const BorderRadius.all(Radius.circular(8)),
-  border: Border.fromBorderSide(BorderSide(color: palette.border)),
+  borderRadius: const BorderRadius.all(Radius.circular(10)),
+  border: Border.fromBorderSide(BorderSide(color: palette.border, width: 0.75)),
 );
 
 /// Post card widget for displaying feed posts
@@ -66,11 +66,11 @@ class PostCard extends StatefulWidget {
     this.showFullText = false,
     this.showAuthorFooter = false,
     this.showSources = false,
-    this.textFontSize = 13,
-    this.textLineHeight = 1.4,
+    this.textFontSize = 13.5,
+    this.textLineHeight = 1.45,
     this.embedHeight = 180,
     this.titleFontSize = 16,
-    this.titleFontWeight = FontWeight.w400,
+    this.titleFontWeight = FontWeight.w600,
     super.key,
   });
 
@@ -244,6 +244,14 @@ class _PostCardContent extends StatelessWidget {
     final showsExternalEmbed =
         showsExternalLinkBar &&
         post.post.embed is! ImagesWithAttachmentPostEmbed;
+    final externalEmbed = post.post.embed?.external;
+    // Plain external link posts with a thumbnail unify the thumbnail and link
+    // footer into a single card instead of stacking two bordered boxes.
+    final unifiesExternalLinkCard =
+        showsExternalEmbed &&
+        externalEmbed != null &&
+        externalEmbed.thumb != null &&
+        !StreamableVideoEmbed.isStreamableVideo(externalEmbed);
     final showsBlueskyEmbed =
         !concealed && post.post.embed?.blueskyPost != null;
     // A body of only placed images reads as a text card with no preview
@@ -271,15 +279,14 @@ class _PostCardContent extends StatelessWidget {
     final palette = context.palette;
 
     return Container(
-      margin: EdgeInsets.only(bottom: showHeader ? 8 : 0),
       decoration: BoxDecoration(
         color: palette.canvas,
         border: showBorder
-            ? Border(bottom: BorderSide(color: palette.hairline, width: 0.75))
+            ? Border(bottom: BorderSide(color: palette.hairline, width: 0.5))
             : null,
       ),
       child: Padding(
-        padding: EdgeInsets.fromLTRB(16, showHeader ? 4 : 12, 16, 1),
+        padding: EdgeInsets.fromLTRB(16, 12, 16, showActions ? 4 : 12),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -399,16 +406,16 @@ class _PostCardContent extends StatelessWidget {
                             style: TextStyle(
                               color: palette.textPrimary,
                               fontSize: titleFontSize,
-                              fontWeight: FontWeight.w500,
-                              height: 1.25,
-                              letterSpacing: -0.3,
+                              fontWeight: titleFontWeight,
+                              height: 1.28,
+                              letterSpacing: -0.2,
                             ),
                           ),
                         ],
 
                         // Spacing after title
                         if (showsTitle && hasContentBelowTitle)
-                          const SizedBox(height: 12),
+                          const SizedBox(height: 8),
                       ],
                     ),
                   )
@@ -420,12 +427,12 @@ class _PostCardContent extends StatelessWidget {
                     style: TextStyle(
                       color: palette.textPrimary,
                       fontSize: titleFontSize,
-                      fontWeight: FontWeight.w500,
-                      height: 1.25,
-                      letterSpacing: -0.3,
+                      fontWeight: titleFontWeight,
+                      height: 1.28,
+                      letterSpacing: -0.2,
                     ),
                   ),
-                  if (hasContentBelowTitle) const SizedBox(height: 12),
+                  if (hasContentBelowTitle) const SizedBox(height: 8),
                 ],
 
                 // Reveal control for a self-labelled post, directly under
@@ -459,12 +466,13 @@ class _PostCardContent extends StatelessWidget {
                   const SizedBox(height: 8),
                 ],
 
-                // Embed thumbnail
+                // Embed thumbnail (or unified link card when thumbnail present)
                 if (showsExternalEmbed) ...[
                   ContentOnlySelectionExclusion(
                     child: _buildExternalEmbed(
                       context,
                       post.post.embed!.external!,
+                      includeFooter: unifiesExternalLinkCard,
                     ),
                   ),
                   const SizedBox(height: 8),
@@ -494,8 +502,9 @@ class _PostCardContent extends StatelessWidget {
               ],
             ),
 
-            // External link (if present)
-            if (showsExternalLinkBar) ...[
+            // Standalone external link bar (when not already unified inside
+            // the link preview card above)
+            if (showsExternalLinkBar && !unifiesExternalLinkCard) ...[
               const SizedBox(height: 8),
               ContentOnlySelectionExclusion(
                 child: ExternalLinkBar(embed: post.post.embed!.external!),
@@ -560,27 +569,18 @@ class _PostCardContent extends StatelessWidget {
         ),
       );
     } else {
-      // Feed view: compact preview with refined container
-      return Container(
-        width: double.infinity,
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: palette.surface,
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: palette.hairline, width: 0.75),
+      // Feed view: clean borderless preview directly on the canvas
+      return RichTextRenderer(
+        text: post.post.text,
+        facets: post.post.facets,
+        images: images,
+        style: TextStyle(
+          color: palette.textPrimary,
+          fontSize: textFontSize,
+          height: textLineHeight,
         ),
-        child: RichTextRenderer(
-          text: post.post.text,
-          facets: post.post.facets,
-          images: images,
-          style: TextStyle(
-            color: palette.textPrimary.withValues(alpha: 0.9),
-            fontSize: textFontSize,
-            height: textLineHeight,
-          ),
-          maxLines: 5,
-          overflow: TextOverflow.ellipsis,
-        ),
+        maxLines: 5,
+        overflow: TextOverflow.ellipsis,
       );
     }
   }
@@ -673,8 +673,13 @@ class _PostCardContent extends StatelessWidget {
   }
 
   /// Builds the external embed block: a Streamable poster the user can play
-  /// in place, or a plain link thumbnail that opens the post.
-  Widget _buildExternalEmbed(BuildContext context, ExternalEmbed embed) {
+  /// in place, or a plain link thumbnail (optionally unified with its link bar
+  /// footer) that opens the post.
+  Widget _buildExternalEmbed(
+    BuildContext context,
+    ExternalEmbed embed, {
+    bool includeFooter = false,
+  }) {
     if (StreamableVideoEmbed.isStreamableVideo(embed)) {
       return StreamableVideoEmbed(
         embed: embed,
@@ -687,6 +692,7 @@ class _PostCardContent extends StatelessWidget {
     return _LinkThumbnail(
       embed: embed,
       height: embedHeight,
+      includeFooter: includeFooter,
       onTap: disableNavigation ? null : () => _navigateToDetail(context),
     );
   }
@@ -795,10 +801,16 @@ class _PostCardContent extends StatelessWidget {
 /// Streamable videos take a different path — see [StreamableVideoEmbed],
 /// which plays in place instead of navigating.
 class _LinkThumbnail extends StatelessWidget {
-  const _LinkThumbnail({required this.embed, required this.height, this.onTap});
+  const _LinkThumbnail({
+    required this.embed,
+    required this.height,
+    this.includeFooter = false,
+    this.onTap,
+  });
 
   final ExternalEmbed embed;
   final double height;
+  final bool includeFooter;
   final VoidCallback? onTap;
 
   @override
@@ -811,43 +823,51 @@ class _LinkThumbnail extends StatelessWidget {
 
     final palette = context.palette;
 
-    final thumbnail = Container(
-      decoration: _embedFrame(palette),
-      clipBehavior: Clip.antiAlias,
-      child: CachedNetworkImage(
-        imageUrl: thumb,
+    Widget image = CachedNetworkImage(
+      imageUrl: thumb,
+      width: double.infinity,
+      height: height,
+      // Link thumbnails can be full-size originals from the linked site.
+      memCacheWidth: fullWidthDecodeWidth(context),
+      fit: BoxFit.cover,
+      // Disable fade animation to prevent scroll jitter from height changes
+      fadeInDuration: Duration.zero,
+      fadeOutDuration: Duration.zero,
+      placeholder: (context, url) => SizedBox(
         width: double.infinity,
         height: height,
-        // Link thumbnails can be full-size originals from the linked site.
-        memCacheWidth: fullWidthDecodeWidth(context),
-        fit: BoxFit.cover,
-        // Disable fade animation to prevent scroll jitter from height changes
-        fadeInDuration: Duration.zero,
-        fadeOutDuration: Duration.zero,
-        placeholder: (context, url) => SizedBox(
+        child: const MediaFill(icon: Icons.image_outlined),
+      ),
+      errorWidget: (context, url, error) {
+        if (kDebugMode) {
+          debugPrint('❌ Image load error: $error');
+          debugPrint('URL: $url');
+        }
+        return Container(
           width: double.infinity,
           height: height,
-          child: const MediaFill(icon: Icons.image_outlined),
-        ),
-        errorWidget: (context, url, error) {
-          if (kDebugMode) {
-            debugPrint('❌ Image load error: $error');
-            debugPrint('URL: $url');
-          }
-          return Container(
-            width: double.infinity,
-            height: height,
-            color: palette.canvas,
-            child: Icon(Icons.broken_image, color: palette.border, size: 48),
-          );
-        },
-      ),
+          color: palette.canvas,
+          child: Icon(Icons.broken_image, color: palette.border, size: 48),
+        );
+      },
     );
 
-    if (onTap == null) {
-      return thumbnail;
+    if (onTap != null) {
+      image = GestureDetector(onTap: onTap, child: image);
     }
 
-    return GestureDetector(onTap: onTap, child: thumbnail);
+    return Container(
+      decoration: _embedFrame(palette),
+      clipBehavior: Clip.antiAlias,
+      child: includeFooter
+          ? Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                image,
+                ExternalLinkBar(embed: embed, embedded: true),
+              ],
+            )
+          : image,
+    );
   }
 }

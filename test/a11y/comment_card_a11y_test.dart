@@ -37,7 +37,11 @@ void main() {
     );
   });
 
-  Future<void> pumpCard(WidgetTester tester) async {
+  Future<void> pumpCard(
+    WidgetTester tester, {
+    VoidCallback? onTap,
+    bool showThreadLine = true,
+  }) async {
     tester.view.physicalSize = const Size(400, 800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -69,6 +73,8 @@ void main() {
                 stats: const CommentStats(upvotes: 5, downvotes: 1, score: 4),
               ),
               sessionStamp: null,
+              onTap: onTap,
+              showThreadLine: showThreadLine,
             ),
           ),
         ),
@@ -133,5 +139,30 @@ void main() {
         .getTopLeft(find.byElementPredicate((e) => e == actionRow))
         .dx;
     expect(tester.getTopLeft(icon).dx - rowLeft, inInclusiveRange(0, 1));
+  });
+
+  testWidgets('Reply button is at least 48x48 and invokes onTap once', (
+    tester,
+  ) async {
+    var taps = 0;
+    await pumpCard(tester, onTap: () => taps++);
+
+    final reply = find.bySemanticsLabel('Reply to comment');
+    expect(reply, findsOneWidget);
+    expect(find.text('Reply'), findsOneWidget);
+    expectTapTargetAtLeast48(tester, reply);
+
+    await tester.tap(reply);
+    await tester.pump();
+    expect(taps, 1);
+  });
+
+  testWidgets('Reply button is hidden on flat (profile) comment cards', (
+    tester,
+  ) async {
+    await pumpCard(tester, onTap: () {}, showThreadLine: false);
+
+    expect(find.text('Reply'), findsNothing);
+    expect(find.bySemanticsLabel('Reply to comment'), findsNothing);
   });
 }

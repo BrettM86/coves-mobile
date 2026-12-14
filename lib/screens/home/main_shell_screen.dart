@@ -356,7 +356,7 @@ class _MainShellScreenState extends State<MainShellScreen> {
           ),
           child: SafeArea(
             child: SizedBox(
-              height: 48,
+              height: 54,
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceAround,
                 children: [
@@ -412,7 +412,8 @@ class _MainShellScreenState extends State<MainShellScreen> {
     final isSelected = _selectedIndex == index;
     final color = isSelected ? palette.accent : palette.textMeta;
 
-    // Use filled variant when selected, outline when not
+    // Crisp outline icons inside a soft poppy pill halo when selected so
+    // Lucide's interior line detail stays sharp instead of blobbing.
     Widget icon;
     switch (iconName) {
       case 'home':
@@ -448,7 +449,21 @@ class _MainShellScreenState extends State<MainShellScreen> {
             onTap: () => _onItemTapped(index),
             splashColor: Colors.transparent,
             highlightColor: Colors.transparent,
-            child: Center(child: icon),
+            child: Center(
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 180),
+                width: 48,
+                height: 32,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: isSelected
+                      ? palette.accent.withValues(alpha: 0.14)
+                      : Colors.transparent,
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: icon,
+              ),
+            ),
           ),
         ),
       ),
@@ -488,11 +503,16 @@ class _MainShellScreenState extends State<MainShellScreen> {
                   decoration: BoxDecoration(
                     color: palette.accent,
                     borderRadius: BorderRadius.circular(8),
+                    border: Border.all(
+                      color: palette.canvas,
+                      width: 1.5,
+                      strokeAlign: BorderSide.strokeAlignOutside,
+                    ),
                   ),
                   child: Text(
                     badgeText,
                     style: AppTypography.textTheme.labelSmall?.copyWith(
-                      color: palette.canvas,
+                      color: palette.onPrimary,
                       fontSize: 11,
                       height: 1,
                       fontWeight: FontWeight.w700,

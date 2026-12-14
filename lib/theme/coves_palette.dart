@@ -31,6 +31,7 @@ class CovesPalette extends ThemeExtension<CovesPalette> {
     required this.community,
     required this.link,
     required this.voteLiked,
+    required this.voteLikedText,
     required this.downvote,
     required this.error,
     required this.warning,
@@ -86,6 +87,11 @@ class CovesPalette extends ThemeExtension<CovesPalette> {
   /// Upvoted / liked heart color (Vermilion sweet spot).
   final Color voteLiked;
 
+  /// Upvoted / liked score text color (deepened in light mode for WCAG AA
+  /// contrast on the recessed vote pill while keeping [voteLiked] bright for
+  /// the heart icon).
+  final Color voteLikedText;
+
   /// Downvote / secondary vote state color.
   final Color downvote;
 
@@ -121,6 +127,7 @@ class CovesPalette extends ThemeExtension<CovesPalette> {
     community: AppColors.coastalTealLight,
     link: AppColors.coastalTealLight,
     voteLiked: AppColors.coastalVoteLikedLight,
+    voteLikedText: AppColors.coastalVoteLikedTextLight,
     downvote: AppColors.coastalTealLight,
     error: AppColors.entryError,
     warning: AppColors.coastalWarningLight,
@@ -146,6 +153,7 @@ class CovesPalette extends ThemeExtension<CovesPalette> {
     community: AppColors.coastalMoonlitGold,
     link: AppColors.entrySeaGlass,
     voteLiked: AppColors.coastalVoteLikedDark,
+    voteLikedText: AppColors.coastalVoteLikedDark,
     downvote: AppColors.entrySeaGlass,
     error: AppColors.error,
     warning: AppColors.nsfwLabel,
@@ -180,6 +188,7 @@ class CovesPalette extends ThemeExtension<CovesPalette> {
     Color? community,
     Color? link,
     Color? voteLiked,
+    Color? voteLikedText,
     Color? downvote,
     Color? error,
     Color? warning,
@@ -203,6 +212,7 @@ class CovesPalette extends ThemeExtension<CovesPalette> {
       community: community ?? this.community,
       link: link ?? this.link,
       voteLiked: voteLiked ?? this.voteLiked,
+      voteLikedText: voteLikedText ?? this.voteLikedText,
       downvote: downvote ?? this.downvote,
       error: error ?? this.error,
       warning: warning ?? this.warning,
@@ -233,6 +243,7 @@ class CovesPalette extends ThemeExtension<CovesPalette> {
       community: Color.lerp(community, other.community, t)!,
       link: Color.lerp(link, other.link, t)!,
       voteLiked: Color.lerp(voteLiked, other.voteLiked, t)!,
+      voteLikedText: Color.lerp(voteLikedText, other.voteLikedText, t)!,
       downvote: Color.lerp(downvote, other.downvote, t)!,
       error: Color.lerp(error, other.error, t)!,
       warning: Color.lerp(warning, other.warning, t)!,

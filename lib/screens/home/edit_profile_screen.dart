@@ -508,10 +508,10 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                   color: palette.accent,
                   borderRadius: BorderRadius.circular(4),
                 ),
-                child: const Text(
+                child: Text(
                   'NEW',
                   style: TextStyle(
-                    color: Colors.white,
+                    color: palette.onPrimary,
                     fontSize: 10,
                     fontWeight: FontWeight.bold,
                   ),
@@ -621,10 +621,10 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                             color: palette.accent,
                             borderRadius: BorderRadius.circular(4),
                           ),
-                          child: const Text(
+                          child: Text(
                             'NEW',
                             style: TextStyle(
-                              color: Colors.white,
+                              color: palette.onPrimary,
                               fontSize: 8,
                               fontWeight: FontWeight.bold,
                             ),

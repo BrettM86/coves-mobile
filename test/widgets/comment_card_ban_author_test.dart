@@ -142,7 +142,7 @@ void main() {
       _target(const {CommunityModerationCapability.banAuthor}),
     ]);
     try {
-      await harness.pump(tester, size: const Size(1080, 900));
+      await harness.pump(tester, size: const Size(1080, 800));
 
       await tester.tap(commentOptionsOf(targetUri));
       await tester.pumpAndSettle();

@@ -16,7 +16,6 @@ import '../../widgets/icons/app_icons.dart';
 const double _kMinTapTarget = 48;
 const double _kTabUnderlineWidth = 28;
 const double _kTabUnderlineHeight = 3;
-const double _kInactiveTabOpacity = 0.5;
 
 class FeedScreen extends StatefulWidget {
   const FeedScreen({super.key, this.onSearchTap});
@@ -233,40 +232,38 @@ class FeedScreenState extends State<FeedScreen> {
       foregroundDecoration: BoxDecoration(
         border: Border(bottom: BorderSide(color: palette.hairline, width: 0.5)),
       ),
-      // The right inset is 4 less than the left so the icon centred in the
-      // 48px Communities target stays where it sat in the old 40px target.
-      padding: const EdgeInsets.only(left: 16, right: 12),
-      child: Row(
-        children: [
-          // Feed type tabs in the center
-          Expanded(
-            child: _buildFeedTypeTabs(
-              palette: palette,
-              feedType: feedType,
-              isAuthenticated: isAuthenticated,
-            ),
+      // NavigationToolbar centers the feed tabs across the full header width
+      // when they fit, and shifts them smoothly if large text scales need the
+      // space beside the right-side Communities button.
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      child: NavigationToolbar(
+        middleSpacing: 0,
+        middle: SizedBox(
+          height: kFeedHeaderHeight,
+          child: _buildFeedTypeTabs(
+            palette: palette,
+            feedType: feedType,
+            isAuthenticated: isAuthenticated,
           ),
-          // Search/Communities icon on the right
-          if (widget.onSearchTap != null)
-            Semantics(
-              label: 'Navigate to Communities',
-              button: true,
-              child: InkWell(
-                onTap: widget.onSearchTap,
-                borderRadius: BorderRadius.circular(20),
-                splashColor: palette.accent.withValues(alpha: 0.2),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(
-                    minWidth: _kMinTapTarget,
-                    minHeight: _kMinTapTarget,
-                  ),
-                  child: Center(
-                    child: AppIcon.search(color: palette.textPrimary),
+        ),
+        trailing: widget.onSearchTap != null
+            ? Semantics(
+                label: 'Navigate to Communities',
+                button: true,
+                child: InkWell(
+                  onTap: widget.onSearchTap,
+                  borderRadius: BorderRadius.circular(20),
+                  splashColor: palette.accent.withValues(alpha: 0.2),
+                  child: SizedBox(
+                    width: _kMinTapTarget,
+                    height: _kMinTapTarget,
+                    child: Center(
+                      child: AppIcon.search(color: palette.textPrimary),
+                    ),
                   ),
                 ),
-              ),
-            ),
-        ],
+              )
+            : null,
       ),
     );
   }
@@ -278,15 +275,13 @@ class FeedScreenState extends State<FeedScreen> {
   }) {
     // If not authenticated, only show Discover
     if (!isAuthenticated) {
-      return Center(
-        child: _buildFeedTypeTab(
-          palette: palette,
-          label: 'Discover',
-          isActive: true,
-          // Discover is the only feed when signed out: a selected label,
-          // not a control.
-          onTap: null,
-        ),
+      return _buildFeedTypeTab(
+        palette: palette,
+        label: 'Discover',
+        isActive: true,
+        // Discover is the only feed when signed out: a selected label,
+        // not a control.
+        onTap: null,
       );
     }
 
@@ -330,11 +325,7 @@ class FeedScreenState extends State<FeedScreen> {
             Text(
               label,
               style: TextStyle(
-                color: isActive
-                    ? palette.textPrimary
-                    : palette.textSecondary.withValues(
-                        alpha: _kInactiveTabOpacity,
-                      ),
+                color: isActive ? palette.textPrimary : palette.textMeta,
                 fontSize: 16,
                 fontWeight: isActive ? FontWeight.w700 : FontWeight.w400,
               ),
@@ -533,6 +524,7 @@ class _FeedTabsWithSlidingUnderline extends StatelessWidget {
     // The sliding underline sits in the Discover column, in place of its
     // underline spacer, so it stays directly under the labels.
     return Row(
+      mainAxisSize: MainAxisSize.min,
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
         _buildTabLabel(
@@ -582,7 +574,7 @@ class _FeedTabsWithSlidingUnderline extends StatelessWidget {
               label,
               style: TextStyle(
                 color: Color.lerp(
-                  palette.textSecondary.withValues(alpha: _kInactiveTabOpacity),
+                  palette.textMeta,
                   palette.textPrimary,
                   opacity,
                 ),

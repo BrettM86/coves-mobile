@@ -21,14 +21,15 @@ class AppColors {
   static const entryPaper = Color(0xFFFBF4E3);
   static const entryField = Color(0xFFFFFCF4);
   static const coastalSand = Color(0xFFF1E8D2);
-  static const entryInk = Color(0xFF103D3B);
+  static const entryInk = Color(0xFF0A2E2C);
   static const entryMuted = Color(0xFF45605A);
   static const coastalInkMeta = Color(0xFF5D746D);
   static const coastalHairlineLight = Color(0xFFE4DEC9);
   static const entryRule = Color(0xFFC1C4AE);
-  static const coastalPoppyLight = Color(0xFFD44718);
+  static const coastalPoppyLight = Color(0xFFC43E12);
   static const coastalTealLight = Color(0xFF1D6F6A);
   static const coastalVoteLikedLight = Color(0xFFE5352B);
+  static const coastalVoteLikedTextLight = Color(0xFFC62822);
   static const entryError = Color(0xFF9E261D);
   static const coastalWarningLight = Color(0xFFA66A14);
   static const coastalSuccessLight = Color(0xFF1E8E4E);
@@ -38,7 +39,7 @@ class AppColors {
   static const entryNight = Color(0xFF102626);
   static const entryNightField = Color(0xFF193333);
   static const coastalNightDeep = Color(0xFF0B1B1B);
-  static const entryMoonlight = Color(0xFFF5ECD6);
+  static const entryMoonlight = Color(0xFFFAF5E8);
   static const entryNightMuted = Color(0xFFB3CAC1);
   static const coastalNightMeta = Color(0xFF7F9E95);
   static const coastalHairlineDark = Color(0xFF23403F);

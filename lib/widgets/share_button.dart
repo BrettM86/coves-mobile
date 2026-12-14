@@ -7,7 +7,7 @@ import 'icons/share_icon.dart';
 
 /// Standardized share button used across the app
 ///
-/// Displays the ArrowShareRight icon from Bluesky's design system.
+/// Displays the Tabler `share-3` icon.
 /// Hands [url] to the ambient [LinkSharer] when tapped.
 class ShareButton extends StatelessWidget {
   const ShareButton({
@@ -16,6 +16,7 @@ class ShareButton extends StatelessWidget {
     this.color,
     this.tooltip = 'Share',
     this.padding = const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+    this.alignment = Alignment.centerLeft,
     this.useIconButton = false,
     super.key,
   });
@@ -30,7 +31,7 @@ class ShareButton extends StatelessWidget {
   /// Size of the share icon
   final double size;
 
-  /// Color of the share icon (defaults to theme icon color with 0.6 opacity)
+  /// Color of the share icon (defaults to `palette.textSecondary`)
   final Color? color;
 
   /// Tooltip text shown on long press
@@ -38,6 +39,10 @@ class ShareButton extends StatelessWidget {
 
   /// Padding around the icon (ignored when useIconButton is true)
   final EdgeInsets padding;
+
+  /// Alignment of the icon within the 48x48 tap target (ignored when
+  /// [useIconButton] is true).
+  final AlignmentGeometry alignment;
 
   /// Whether to use IconButton style (for app bars) vs InkWell style (for
   /// cards)
@@ -50,8 +55,7 @@ class ShareButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final effectiveColor =
-        color ?? context.palette.textPrimary.withValues(alpha: 0.65);
+    final effectiveColor = color ?? context.palette.textSecondary;
 
     if (useIconButton) {
       return IconButton(
@@ -72,7 +76,7 @@ class ShareButton extends StatelessWidget {
         child: ConstrainedBox(
           constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
           child: Align(
-            alignment: Alignment.centerLeft,
+            alignment: alignment,
             widthFactor: 1,
             heightFactor: 1,
             child: Padding(

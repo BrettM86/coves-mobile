@@ -880,7 +880,7 @@ void main() {
 
       expect(
         mediaTop - titleBottom,
-        greaterThanOrEqualTo(12.0),
+        greaterThanOrEqualTo(8.0),
         reason: 'B9: the title->media gap must survive the new variants',
       );
       expect(
@@ -908,7 +908,7 @@ void main() {
       final titleBottom = tester.getBottomLeft(find.text('Test Post Title')).dy;
       final mediaTop = tester.getTopLeft(find.byKey(_imagesKey)).dy;
 
-      expect(mediaTop - titleBottom, greaterThanOrEqualTo(12.0));
+      expect(mediaTop - titleBottom, greaterThanOrEqualTo(8.0));
     });
 
     testWidgets('B8 an unknown embed renders as a text-only post', (

@@ -57,6 +57,7 @@ import 'moderation/community_restore_sheet.dart';
 import 'moderation/edited_version_hold.dart';
 import 'moderation/moderation_action_sheet.dart';
 import 'moderation/moderation_failure_decision.dart';
+import 'op_badge.dart';
 import 'report_dialog.dart';
 import 'rich_text_renderer.dart';
 import 'sensitive_content.dart';
@@ -217,6 +218,14 @@ class _CommentCardState extends State<CommentCard> {
     }
   }
 
+  /// Whether [author] is also the author of [CommentCard.parentPost].
+  bool _isOriginalPoster(AuthorView author) {
+    final postAuthorDid = widget.parentPost?.author.did;
+    return postAuthorDid != null &&
+        postAuthorDid.isNotEmpty &&
+        author.did == postAuthorDid;
+  }
+
   /// Whether the comment's body and images are hidden behind the reveal
   /// controls.
   bool get _concealed => comment.isSensitive && _revealedUri != comment.uri;
@@ -312,7 +321,10 @@ class _CommentCardState extends State<CommentCard> {
                   left: borderLeftOffset,
                   right: 0,
                   bottom: 0,
-                  child: Container(height: 1, color: context.palette.hairline),
+                  child: Container(
+                    height: 0.5,
+                    color: context.palette.hairline,
+                  ),
                 ),
                 // Comment content with depth-based left padding
                 // Animate height changes when collapsing/expanding
@@ -325,7 +337,7 @@ class _CommentCardState extends State<CommentCard> {
                       leftPadding,
                       12,
                       16,
-                      isCollapsed || comment.isTombstoned ? 12 : 8,
+                      isCollapsed || comment.isTombstoned ? 12 : 6,
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -392,18 +404,21 @@ class _CommentCardState extends State<CommentCard> {
                                             overflow: TextOverflow.ellipsis,
                                             style: TextStyle(
                                               color: isCollapsed
-                                                  ? context.palette.textPrimary
-                                                        .withValues(alpha: 0.8)
-                                                  : context
+                                                  ? context
                                                         .palette
-                                                        .textSecondary,
+                                                        .textSecondary
+                                                  : context.palette.textPrimary,
                                               fontSize: 13,
-                                              fontWeight: FontWeight.w500,
+                                              fontWeight: isCollapsed
+                                                  ? FontWeight.w500
+                                                  : FontWeight.w600,
                                             ),
                                           ),
                                         ),
                                         if (author.aggregator)
                                           const BotBadge(size: 13),
+                                        if (_isOriginalPoster(author))
+                                          const OpBadge(),
                                       ],
                                     ),
                                   ),
@@ -469,7 +484,11 @@ class _CommentCardState extends State<CommentCard> {
                           // Comment content
                           if (!concealed && comment.content.isNotEmpty) ...[
                             _buildCommentContent(comment, images),
-                            const SizedBox(height: 8),
+                            SizedBox(
+                              height: !concealed && images.gallery.isNotEmpty
+                                  ? 8
+                                  : 2,
+                            ),
                           ],
 
                           // Unplaced images, always after the body; the
@@ -492,7 +511,7 @@ class _CommentCardState extends State<CommentCard> {
                                 ),
                               ),
                             ),
-                            const SizedBox(height: 8),
+                            const SizedBox(height: 2),
                           ],
 
                           // Action buttons (menu and vote)
@@ -1646,7 +1665,10 @@ class _CommentCardState extends State<CommentCard> {
   /// comment with a body, except in the reply preview, where the body is
   /// already selectable, and while the comment is concealed as sensitive. The
   /// menu disappears entirely when it would hold no item.
-  Widget _buildCommentMenu(BuildContext context) {
+  Widget _buildCommentMenu(
+    BuildContext context, {
+    bool compactTrailing = false,
+  }) {
     final parentPost = widget.parentPost;
 
     return Consumer2<AuthProvider, BlockProvider>(
@@ -1710,6 +1732,7 @@ class _CommentCardState extends State<CommentCard> {
 
         return _buildMenuAnchor(
           inActionRow: true,
+          compactTrailing: compactTrailing,
           menuChildren: [
             if (parentPost != null) ...[
               MenuItemButton(
@@ -1751,6 +1774,7 @@ class _CommentCardState extends State<CommentCard> {
   Widget _buildMenuAnchor({
     required List<Widget> menuChildren,
     required bool inActionRow,
+    bool compactTrailing = false,
   }) {
     final palette = context.palette;
     return MenuAnchor(
@@ -1770,14 +1794,20 @@ class _CommentCardState extends State<CommentCard> {
           icon: Icon(
             Icons.more_horiz,
             size: 18,
-            color: palette.textPrimary.withValues(alpha: 0.65),
+            color: Theme.of(context).brightness == Brightness.dark
+                ? palette.textMeta
+                : palette.textSecondary,
           ),
           tooltip: 'Comment options',
           padding: EdgeInsets.zero,
-          // In the action row: a 48x48 tap target with the icon kept at the
-          // row's leading edge.
+          // In the action row: a 48px-tall target with the icon kept at the
+          // row's leading edge. When paired with Reply, 32px width leaves a
+          // 14px visual gap after the 18px icon (matching PostCardActions).
           constraints: inActionRow
-              ? const BoxConstraints(minWidth: 48, minHeight: 48)
+              ? BoxConstraints(
+                  minWidth: compactTrailing ? 32 : 48,
+                  minHeight: 48,
+                )
               : const BoxConstraints(),
           alignment: inActionRow ? Alignment.centerLeft : Alignment.center,
           style: const ButtonStyle(
@@ -1939,100 +1969,199 @@ class _CommentCardState extends State<CommentCard> {
         final (isLiked, isDownvoted, isPending, adjustedScore) = vote;
         final canVote = widget.votingEnabled && !isPending;
         final voteProvider = context.read<VoteProvider>();
-        final neutralColor = palette.textPrimary.withValues(alpha: 0.65);
+        final neutralColor = Theme.of(context).brightness == Brightness.dark
+            ? palette.textMeta
+            : palette.textSecondary;
         final downvoteLabel = isDownvoted
             ? 'Remove downvote'
             : 'Downvote comment';
+        final replyTap = widget.showThreadLine && !comment.isTombstoned
+            ? onTap
+            : null;
 
         return Row(
           children: [
             // A flat card centres its menu in a 48px slot so it lines up
             // with a post card's first action.
             if (widget.showThreadLine)
-              _buildCommentMenu(context)
+              _buildCommentMenu(context, compactTrailing: replyTap != null)
             else
               SizedBox(
                 width: 48,
                 child: Center(child: _buildCommentMenu(context)),
               ),
-            const Spacer(),
-            Semantics(
-              button: true,
-              enabled: canVote,
-              label: isLiked ? 'Remove upvote' : 'Upvote comment',
-              value: 'Score $adjustedScore',
-              child: InkWell(
-                splashFactory: NoSplash.splashFactory,
-                overlayColor: _voteButtonOverlay,
-                onTap: canVote
-                    ? () => _handleVote(context, voteProvider, direction: 'up')
-                    : null,
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(
-                    minWidth: 48,
-                    minHeight: 48,
-                  ),
-                  child: Center(
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        AnimatedHeartIcon(
-                          isLiked: isLiked,
-                          size: 16,
-                          color: neutralColor,
-                          likedColor: palette.voteLiked,
-                        ),
-                        const SizedBox(width: 5),
-                        ExcludeSemantics(
-                          child: AnimatedVoteCount(
-                            count: adjustedScore,
-                            key: ValueKey('vote-count:${comment.uri}'),
-                            style: TextStyle(
-                              color: isLiked ? palette.voteLiked : neutralColor,
-                              fontSize: 12,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            Tooltip(
-              message: downvoteLabel,
-              excludeFromSemantics: true,
-              child: Semantics(
+            if (replyTap != null)
+              Semantics(
                 button: true,
-                enabled: canVote,
-                label: downvoteLabel,
-                value: 'Score $adjustedScore',
+                label: 'Reply to comment',
+                excludeSemantics: true,
                 child: InkWell(
                   splashFactory: NoSplash.splashFactory,
                   overlayColor: _voteButtonOverlay,
-                  onTap: canVote
-                      ? () => _handleVote(
-                          context,
-                          voteProvider,
-                          direction: 'down',
-                        )
-                      : null,
+                  onTap: () {
+                    HapticFeedback.mediumImpact().ignore();
+                    replyTap();
+                  },
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(
                       minWidth: 48,
                       minHeight: 48,
                     ),
-                    child: Center(
-                      child: DownvoteIcon(
-                        key: ValueKey('downvote:${comment.uri}'),
-                        size: 16,
-                        color: isDownvoted ? palette.downvote : neutralColor,
-                        isDownvoted: isDownvoted,
+                    child: Padding(
+                      padding: const EdgeInsets.only(right: 12),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          CustomPaint(
+                            size: const Size.square(15),
+                            painter: LucideIconPainter(
+                              paths: LucidePaths.cornerUpLeft,
+                              color: neutralColor,
+                            ),
+                          ),
+                          const SizedBox(width: 5),
+                          Text(
+                            'Reply',
+                            style: TextStyle(
+                              color: neutralColor,
+                              fontSize: 12,
+                              height: 1,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ),
                 ),
               ),
+            const Spacer(),
+            Stack(
+              alignment: Alignment.center,
+              children: [
+                // Recessed capsule painted behind the full 48x48 vote tap
+                // targets so comment voting matches the feed's paired vote
+                // pill without shrinking touch areas.
+                Positioned.fill(
+                  child: Center(
+                    child: Container(
+                      height: 30,
+                      decoration: BoxDecoration(
+                        color: palette.recessed,
+                        borderRadius: BorderRadius.circular(15),
+                        border: Border.all(
+                          color: palette.hairline,
+                          width: 0.75,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Semantics(
+                      button: true,
+                      enabled: canVote,
+                      label: isLiked ? 'Remove upvote' : 'Upvote comment',
+                      value: 'Score $adjustedScore',
+                      child: InkWell(
+                        splashFactory: NoSplash.splashFactory,
+                        overlayColor: _voteButtonOverlay,
+                        onTap: canVote
+                            ? () => _handleVote(
+                                context,
+                                voteProvider,
+                                direction: 'up',
+                              )
+                            : null,
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(
+                            minWidth: 48,
+                            minHeight: 48,
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 10),
+                            child: Center(
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  AnimatedHeartIcon(
+                                    isLiked: isLiked,
+                                    size: 16,
+                                    color: neutralColor,
+                                    likedColor: palette.voteLiked,
+                                  ),
+                                  const SizedBox(width: 5),
+                                  ExcludeSemantics(
+                                    child: AnimatedVoteCount(
+                                      count: adjustedScore,
+                                      key: ValueKey(
+                                        'vote-count:${comment.uri}',
+                                      ),
+                                      style: TextStyle(
+                                        color: isLiked
+                                            ? palette.voteLikedText
+                                            : neutralColor,
+                                        fontSize: 12,
+                                        height: 1,
+                                        fontWeight: isLiked
+                                            ? FontWeight.w600
+                                            : FontWeight.w500,
+                                        fontFeatures: const [
+                                          FontFeature.tabularFigures(),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    Container(width: 1, height: 13, color: palette.hairline),
+                    Tooltip(
+                      message: downvoteLabel,
+                      excludeFromSemantics: true,
+                      child: Semantics(
+                        button: true,
+                        enabled: canVote,
+                        label: downvoteLabel,
+                        value: 'Score $adjustedScore',
+                        child: InkWell(
+                          splashFactory: NoSplash.splashFactory,
+                          overlayColor: _voteButtonOverlay,
+                          onTap: canVote
+                              ? () => _handleVote(
+                                  context,
+                                  voteProvider,
+                                  direction: 'down',
+                                )
+                              : null,
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(
+                              minWidth: 48,
+                              minHeight: 48,
+                            ),
+                            child: Center(
+                              child: DownvoteIcon(
+                                key: ValueKey('downvote:${comment.uri}'),
+                                size: 16,
+                                color: isDownvoted
+                                    ? palette.downvote
+                                    : neutralColor,
+                                isDownvoted: isDownvoted,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
             ),
           ],
         );

@@ -1423,25 +1423,54 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                     elevation: 0,
                     pinned: true,
                     actions: [
+                      // Share + horizontal ellipsis spaced 14px apart
+                      // (7px + 7px) to mirror the feed card action spacing
+                      // while keeping full 48x48 tap targets.
                       ShareButton(
                         url: _postWebUrl,
-                        useIconButton: true,
                         color: palette.textPrimary,
+                        alignment: Alignment.centerRight,
+                        padding: const EdgeInsets.only(right: 7),
                       ),
                       PostOptionsMenu(
                         post: _post,
                         sessionStamp: widget.sessionStamp,
                         onDeleted: _leaveAfterDelete,
-                        anchorBuilder: (context, controller) => IconButton(
-                          icon: const Icon(Icons.more_vert),
-                          tooltip: 'More options',
-                          onPressed: () {
-                            if (controller.isOpen) {
-                              controller.close();
-                            } else {
-                              controller.open();
-                            }
-                          },
+                        anchorBuilder: (context, controller) => Tooltip(
+                          message: 'More options',
+                          child: Semantics(
+                            button: true,
+                            label: 'More options',
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(24),
+                              onTap: () {
+                                if (controller.isOpen) {
+                                  controller.close();
+                                } else {
+                                  controller.open();
+                                }
+                              },
+                              child: ConstrainedBox(
+                                constraints: const BoxConstraints(
+                                  minWidth: 48,
+                                  minHeight: 48,
+                                ),
+                                child: Align(
+                                  alignment: Alignment.centerLeft,
+                                  widthFactor: 1,
+                                  heightFactor: 1,
+                                  child: Padding(
+                                    padding: const EdgeInsets.only(left: 7),
+                                    child: Icon(
+                                      Icons.more_horiz,
+                                      size: 18,
+                                      color: palette.textPrimary,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
                         ),
                       ),
                     ],
@@ -1474,10 +1503,8 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
 
                                   // Visual divider before comments section
                                   Container(
-                                    margin: const EdgeInsets.symmetric(
-                                      vertical: 16,
-                                    ),
-                                    height: 1,
+                                    margin: const EdgeInsets.only(top: 12),
+                                    height: 0.5,
                                     color: palette.hairline,
                                   ),
 

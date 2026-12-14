@@ -150,6 +150,8 @@ void main() {
     final scroll = position(tester);
     scroll.jumpTo(scroll.maxScrollExtent - offsetBack);
     await tester.pump();
+    scroll.jumpTo(scroll.maxScrollExtent - offsetBack);
+    await tester.pump();
     await tester.pump();
   }
 

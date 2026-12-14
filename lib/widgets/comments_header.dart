@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../theme/coves_palette.dart';
 import '../utils/display_utils.dart';
+import 'icons/lucide_icon_painter.dart';
+import 'icons/lucide_paths.dart';
 
 /// Comments section header with sort dropdown
 ///
@@ -87,87 +89,120 @@ class CommentsHeader extends StatelessWidget {
         : '${DisplayUtils.formatCount(count)} '
               '${count == 1 ? 'Comment' : 'Comments'}';
 
-    // Show comment count (when resolved) and sort dropdown. The sort
-    // control's 48px tall tap area replaces the header's vertical padding,
-    // so the count text sits within 2px of where the padded ~21px row put it.
+    // Show comment count (when resolved) and sort dropdown. Uses MenuAnchor
+    // rather than PopupMenuButton so scrolling dismisses the open menu.
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16),
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: palette.hairline, width: 0.5)),
+      ),
       child: Row(
         children: [
-          // Comment count with dropdown
-          Expanded(
-            child: PopupMenuButton<String>(
-              initialValue: currentSort,
-              onSelected: onSortChanged,
-              // Opens where it did when the control was the padded row.
-              offset: const Offset(0, 52),
-              tooltip: 'Sort comments',
-              color: palette.surface,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-                side: BorderSide(color: palette.hairline),
-              ),
-              // One button announcing the count and the current sort.
-              child: Semantics(
-                button: true,
-                label: '$countText, sorted by ${_sortLabel(currentSort)}',
-                excludeSemantics: true,
-                child: SizedBox(
-                  height: 48,
-                  child: Row(
-                    children: [
-                      Icon(
-                        _getSortIcon(currentSort),
-                        color: palette.textSecondary,
-                        size: 16,
-                      ),
-                      const SizedBox(width: 6),
-                      Text(
-                        countText,
-                        style: TextStyle(
-                          fontSize: 15,
-                          color: palette.textSecondary,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                      Icon(
-                        Icons.arrow_drop_down,
-                        color: palette.textSecondary,
-                        size: 20,
-                      ),
-                    ],
-                  ),
+          MenuAnchor(
+            style: MenuStyle(
+              backgroundColor: WidgetStatePropertyAll(palette.surface),
+              shape: WidgetStatePropertyAll(
+                RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  side: BorderSide(color: palette.hairline),
                 ),
               ),
-              itemBuilder: (context) => [
-                for (var i = 0; i < _sortOptions.length; i++)
-                  PopupMenuItem<String>(
-                    value: _sortOptions[i],
-                    child: Row(
-                      children: [
-                        Icon(
-                          _getSortIcon(_sortOptions[i]),
-                          color: palette.textPrimary,
-                          size: 18,
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Text(
-                            _sortLabels[i],
-                            style: TextStyle(
-                              color: palette.textPrimary,
-                              fontWeight: FontWeight.normal,
-                            ),
-                          ),
-                        ),
-                        if (currentSort == _sortOptions[i])
-                          Icon(Icons.check, color: palette.accent, size: 20),
-                      ],
+            ),
+            alignmentOffset: const Offset(0, 4),
+            menuChildren: [
+              for (var i = 0; i < _sortOptions.length; i++)
+                MenuItemButton(
+                  onPressed: () => onSortChanged(_sortOptions[i]),
+                  leadingIcon: Icon(
+                    _getSortIcon(_sortOptions[i]),
+                    color: palette.textPrimary,
+                    size: 18,
+                  ),
+                  trailingIcon: currentSort == _sortOptions[i]
+                      ? Icon(Icons.check, color: palette.accent, size: 20)
+                      : null,
+                  child: Semantics(
+                    selected: currentSort == _sortOptions[i],
+                    child: Text(
+                      _sortLabels[i],
+                      style: TextStyle(
+                        color: palette.textPrimary,
+                        fontWeight: currentSort == _sortOptions[i]
+                            ? FontWeight.w600
+                            : FontWeight.normal,
+                      ),
                     ),
                   ),
-              ],
-            ),
+                ),
+            ],
+            builder: (context, controller, _) {
+              void toggleMenu() {
+                if (controller.isOpen) {
+                  controller.close();
+                } else {
+                  controller.open();
+                }
+              }
+
+              return Tooltip(
+                message: 'Sort comments',
+                excludeFromSemantics: true,
+                child: Semantics(
+                  button: true,
+                  label: '$countText, sorted by ${_sortLabel(currentSort)}',
+                  onTap: toggleMenu,
+                  excludeSemantics: true,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: toggleMenu,
+                    child: SizedBox(
+                      height: 48,
+                      child: Center(
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 5,
+                          ),
+                          decoration: BoxDecoration(
+                            color: palette.recessed,
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(
+                              color: palette.hairline,
+                              width: 0.75,
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                _getSortIcon(currentSort),
+                                color: palette.textSecondary,
+                                size: 15,
+                              ),
+                              const SizedBox(width: 6),
+                              Text(
+                                countText,
+                                style: TextStyle(
+                                  fontSize: 13.5,
+                                  color: palette.textSecondary,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              const SizedBox(width: 4),
+                              LucideGlyph(
+                                LucidePaths.chevronDown,
+                                color: palette.textSecondary,
+                                size: 14,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            },
           ),
         ],
       ),
