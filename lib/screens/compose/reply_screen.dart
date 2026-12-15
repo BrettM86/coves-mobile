@@ -8,7 +8,6 @@ import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 
-import '../../constants/app_colors.dart';
 import '../../models/comment.dart';
 import '../../models/picked_image.dart';
 import '../../models/post.dart';
@@ -19,10 +18,12 @@ import '../../providers/image_attachments_controller.dart';
 import '../../services/comments_provider_cache.dart';
 import '../../services/coves_api_service.dart';
 import '../../services/mention_resolver.dart';
+import '../../theme/coves_palette.dart';
 import '../../utils/image_format.dart';
 import '../../utils/image_picker_utils.dart';
 import '../../utils/image_preparation.dart';
 import '../../utils/rich_text_composer.dart';
+import '../../widgets/app_snack_bar.dart';
 import '../../widgets/comment_thread.dart';
 import '../../widgets/composer/composer_draft.dart';
 import '../../widgets/composer/facet_editing_controller.dart';
@@ -36,6 +37,7 @@ import '../../widgets/image_source_picker.dart';
 import '../../widgets/post_card.dart';
 import '../../widgets/separated_selection_area.dart';
 import '../../widgets/sign_in_again_dialog.dart';
+import '../../widgets/squish_on_press.dart';
 
 /// The padding around the reply text field; its start side also holds the
 /// field's quote bars.
@@ -415,12 +417,9 @@ class _ReplyScreenState extends State<ReplyScreen> with WidgetsBindingObserver {
       );
     } on FacetLimitExceededException {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Too much formatting to send. Remove some and try again.',
-          ),
-          backgroundColor: AppColors.primary,
-          behavior: SnackBarBehavior.floating,
+        appSnackBar(
+          'Too much formatting to send. Remove some and try again.',
+          kind: SnackBarKind.error,
         ),
       );
       return;
@@ -468,7 +467,9 @@ class _ReplyScreenState extends State<ReplyScreen> with WidgetsBindingObserver {
         // The parent screens report onSubmit failures themselves, but not
         // lookup failures, so this is shown even when the screen is gone
         if (messenger.mounted) {
-          messenger.showSnackBar(_submitFailureSnackBar(e));
+          messenger.showSnackBar(
+            appSnackBar('Failed to submit: $e', kind: SnackBarKind.error),
+          );
         }
         return;
       }
@@ -487,12 +488,9 @@ class _ReplyScreenState extends State<ReplyScreen> with WidgetsBindingObserver {
         _images.forgetUploads();
         if (messenger.mounted) {
           messenger.showSnackBar(
-            const SnackBar(
-              content: Text(
-                'Your account changed while sending, so nothing was sent',
-              ),
-              backgroundColor: AppColors.primary,
-              behavior: SnackBarBehavior.floating,
+            appSnackBar(
+              'Your account changed while sending, so nothing was sent',
+              kind: SnackBarKind.error,
             ),
           );
         }
@@ -502,7 +500,9 @@ class _ReplyScreenState extends State<ReplyScreen> with WidgetsBindingObserver {
         // A closed screen shows no failed tile, so the failure is reported
         // on the screen below
         if ((!mounted || _closing) && messenger.mounted) {
-          messenger.showSnackBar(_uploadFailureSnackBar());
+          messenger.showSnackBar(
+            appSnackBar(_uploadFailureMessage, kind: SnackBarKind.error),
+          );
         } else if (authProvider != null && _images.needsSignInAgain) {
           // Not awaited: the send ends now, so Send stays enabled behind it
           unawaited(showSignInAgainDialog(context, authProvider: authProvider));
@@ -557,27 +557,14 @@ class _ReplyScreenState extends State<ReplyScreen> with WidgetsBindingObserver {
     }
   }
 
-  SnackBar _submitFailureSnackBar(Exception error) => SnackBar(
-    content: Text('Failed to submit: $error'),
-    backgroundColor: AppColors.primary,
-    behavior: SnackBarBehavior.floating,
-  );
-
-  /// Says the reply was not sent, with the first failed tile's error.
-  SnackBar _uploadFailureSnackBar() {
+  String get _uploadFailureMessage {
     final reason = _images.attachments
         .map((attachment) => attachment.error)
         .nonNulls
         .firstOrNull;
-    return SnackBar(
-      content: Text(
-        reason == null
-            ? 'Your reply was not sent.'
-            : 'Your reply was not sent. $reason',
-      ),
-      backgroundColor: AppColors.primary,
-      behavior: SnackBarBehavior.floating,
-    );
+    return reason == null
+        ? 'Your reply was not sent.'
+        : 'Your reply was not sent. $reason';
   }
 
   void _showComingSoonBanner(String feature) {
@@ -585,18 +572,19 @@ class _ReplyScreenState extends State<ReplyScreen> with WidgetsBindingObserver {
     _bannerDismissTimer?.cancel();
 
     final messenger = ScaffoldMessenger.of(context);
+    final palette = context.palette;
     messenger.showMaterialBanner(
       MaterialBanner(
-        content: Text('$feature coming soon!'),
-        backgroundColor: AppColors.primary,
-        leading: const Icon(Icons.info_outline, color: AppColors.textPrimary),
+        content: Text(
+          '$feature coming soon!',
+          style: TextStyle(color: palette.onPrimary),
+        ),
+        backgroundColor: palette.primary,
+        leading: Icon(Icons.info_outline, color: palette.onPrimary),
         actions: [
           TextButton(
             onPressed: messenger.hideCurrentMaterialBanner,
-            child: const Text(
-              'Dismiss',
-              style: TextStyle(color: AppColors.textPrimary),
-            ),
+            child: Text('Dismiss', style: TextStyle(color: palette.onPrimary)),
           ),
         ],
       ),
@@ -678,13 +666,8 @@ class _ReplyScreenState extends State<ReplyScreen> with WidgetsBindingObserver {
     if (!mounted) {
       return;
     }
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        backgroundColor: AppColors.primary,
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
+    ScaffoldMessenger.of(context)
+        .showSnackBar(appSnackBar(message, kind: SnackBarKind.error));
   }
 
   void _handleCancel() {
@@ -726,6 +709,7 @@ class _ReplyScreenState extends State<ReplyScreen> with WidgetsBindingObserver {
     // Provide CommentsProvider to descendant widgets (Consumer in
     // _ContextPreview)
     final commentsProvider = widget.commentsProvider;
+    final palette = context.palette;
     final screen =
         // System back / predictive back saves the draft just like the app-bar
         // Cancel button. Not while a send is in flight: _handleSubmit owns the
@@ -751,22 +735,19 @@ class _ReplyScreenState extends State<ReplyScreen> with WidgetsBindingObserver {
               FocusManager.instance.primaryFocus?.unfocus();
             },
             child: Scaffold(
-              backgroundColor: AppColors.background,
+              backgroundColor: palette.canvas,
               resizeToAvoidBottomInset: false, // Thunder approach
               appBar: AppBar(
-                backgroundColor: AppColors.background,
+                backgroundColor: palette.canvas,
                 surfaceTintColor: Colors.transparent,
-                foregroundColor: AppColors.textPrimary,
+                foregroundColor: palette.textPrimary,
                 elevation: 0,
                 automaticallyImplyLeading: false,
                 leading: TextButton(
                   onPressed: _handleCancel,
-                  child: const Text(
+                  child: Text(
                     'Cancel',
-                    style: TextStyle(
-                      color: AppColors.textPrimary,
-                      fontSize: 16,
-                    ),
+                    style: TextStyle(color: palette.textPrimary, fontSize: 16),
                   ),
                 ),
                 leadingWidth: 80,
@@ -790,7 +771,7 @@ class _ReplyScreenState extends State<ReplyScreen> with WidgetsBindingObserver {
                             const SizedBox(height: 8),
 
                             // Divider between post and text input
-                            Container(height: 1, color: AppColors.border),
+                            Container(height: 1, color: palette.border),
 
                             Padding(
                               padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
@@ -847,15 +828,15 @@ class _ReplyScreenState extends State<ReplyScreen> with WidgetsBindingObserver {
                               minLines: 8,
                               autocorrect: false,
                               textCapitalization: TextCapitalization.sentences,
-                              style: const TextStyle(
-                                color: AppColors.textPrimary,
+                              style: TextStyle(
+                                color: palette.textPrimary,
                                 fontSize: 16,
                                 height: 1.4,
                               ),
-                              decoration: const InputDecoration(
+                              decoration: InputDecoration(
                                 hintText: 'Say something...',
                                 hintStyle: TextStyle(
-                                  color: AppColors.textSecondary,
+                                  color: palette.textSecondary,
                                   fontSize: 16,
                                 ),
                                 border: InputBorder.none,
@@ -875,7 +856,7 @@ class _ReplyScreenState extends State<ReplyScreen> with WidgetsBindingObserver {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   // Divider - simple straight line like posts and comments
-                  Container(height: 1, color: AppColors.border),
+                  Container(height: 1, color: palette.border),
 
                   _ReplyToolbar(
                     controller: _textController,
@@ -942,7 +923,6 @@ class _ContextPreview extends StatelessWidget {
             textLineHeight: 1.6,
             embedHeight: 280,
             titleFontSize: 20,
-            titleFontWeight: FontWeight.w600,
           );
         },
       );
@@ -1055,6 +1035,7 @@ class _ReplyToolbarState extends State<_ReplyToolbar>
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     final leading = <Widget>[
       Semantics(
         button: true,
@@ -1062,12 +1043,12 @@ class _ReplyToolbarState extends State<_ReplyToolbar>
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: widget.onMentionTap,
-          child: const Padding(
-            padding: EdgeInsets.all(12),
+          child: Padding(
+            padding: const EdgeInsets.all(12),
             child: Icon(
               Icons.alternate_email_rounded,
               size: 24,
-              color: AppColors.textSecondary,
+              color: palette.textSecondary,
             ),
           ),
         ),
@@ -1081,12 +1062,12 @@ class _ReplyToolbarState extends State<_ReplyToolbar>
             onTap: widget.onImageTap,
             // 8px on the left keeps the icon where it sat after the old 4px
             // gap and 8px padding; 16px on the right keeps the target 48 wide.
-            child: const Padding(
-              padding: EdgeInsets.fromLTRB(8, 12, 16, 12),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(8, 12, 16, 12),
               child: Icon(
                 Icons.image_outlined,
                 size: 24,
-                color: AppColors.textSecondary,
+                color: palette.textSecondary,
               ),
             ),
           ),
@@ -1101,41 +1082,48 @@ class _ReplyToolbarState extends State<_ReplyToolbar>
       // excludeSemantics drops the GestureDetector's tap, so restate it
       enabled: widget.canSend,
       onTap: widget.canSend ? widget.onSubmit : null,
-      child: GestureDetector(
-        onTap: widget.canSend ? widget.onSubmit : null,
-        child: Container(
-          height: 32,
-          padding: const EdgeInsets.symmetric(horizontal: 14),
-          decoration: BoxDecoration(
-            color: widget.canSend
-                ? AppColors.primary
-                : AppColors.textSecondary.withValues(alpha: 0.3),
-            borderRadius: BorderRadius.circular(20),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (widget.isSubmitting)
-                const SizedBox(
-                  width: 14,
-                  height: 14,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2,
-                    valueColor: AlwaysStoppedAnimation<Color>(
-                      AppColors.textPrimary,
+      child: SquishOnPress.subtle(
+        enabled: widget.canSend,
+        child: GestureDetector(
+          onTap: widget.canSend ? widget.onSubmit : null,
+          child: Container(
+            height: 32,
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            decoration: BoxDecoration(
+              color: widget.canSend
+                  ? palette.primary
+                  : palette.textSecondary.withValues(alpha: 0.3),
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (widget.isSubmitting)
+                  SizedBox(
+                    width: 14,
+                    height: 14,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      valueColor: AlwaysStoppedAnimation<Color>(
+                        widget.canSend
+                            ? palette.onPrimary
+                            : palette.textPrimary,
+                      ),
+                    ),
+                  )
+                else
+                  Text(
+                    widget.isEditing ? 'Save' : 'Send',
+                    style: TextStyle(
+                      color: widget.canSend
+                          ? palette.onPrimary
+                          : palette.textPrimary,
+                      fontSize: 13,
+                      fontWeight: FontWeight.normal,
                     ),
                   ),
-                )
-              else
-                Text(
-                  widget.isEditing ? 'Save' : 'Send',
-                  style: const TextStyle(
-                    color: AppColors.textPrimary,
-                    fontSize: 13,
-                    fontWeight: FontWeight.normal,
-                  ),
-                ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -1150,7 +1138,7 @@ class _ReplyToolbarState extends State<_ReplyToolbar>
               duration: const Duration(milliseconds: 100),
               curve: Curves.easeOut,
               margin: EdgeInsets.only(bottom: margin),
-              color: AppColors.backgroundSecondary,
+              color: palette.surface,
               // The 48px Mention target takes the 4px of left and vertical
               // padding that used to surround its 40px visual, and the Add
               // image target takes the 4px gap that followed it, so the icons
@@ -1177,7 +1165,7 @@ class _ReplyToolbarState extends State<_ReplyToolbar>
               duration: const Duration(milliseconds: 100),
               curve: Curves.easeOut,
               height: safeAreaBottom,
-              color: AppColors.backgroundSecondary,
+              color: palette.surface,
             );
           },
         ),

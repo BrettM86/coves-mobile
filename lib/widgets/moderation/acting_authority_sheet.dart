@@ -2,8 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import '../../constants/app_colors.dart';
 import '../../services/acting_authority.dart';
+import '../../theme/coves_palette.dart';
 
 /// The Act-as control a sheet shows above its form; [locked] disables it
 /// while the sheet is submitting or waiting on an identical retry.
@@ -57,17 +57,18 @@ class _ActingAuthoritySheetState extends State<ActingAuthoritySheet> {
   }
 
   Widget _control({required bool locked}) {
+    final palette = context.palette;
     final selected = _selected;
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Text(
+        Text(
           'Act as',
           style: TextStyle(
             fontSize: 13,
             fontWeight: FontWeight.w600,
-            color: AppColors.textSecondary,
+            color: palette.textSecondary,
           ),
         ),
         const SizedBox(height: 8),
@@ -75,19 +76,17 @@ class _ActingAuthoritySheetState extends State<ActingAuthoritySheet> {
           style: ButtonStyle(
             backgroundColor: WidgetStateProperty.resolveWith((states) {
               if (states.contains(WidgetState.selected)) {
-                return AppColors.teal.withValues(alpha: 0.18);
+                return palette.link.withValues(alpha: 0.18);
               }
-              return AppColors.insetSurface;
+              return palette.recessed;
             }),
             foregroundColor: WidgetStateProperty.resolveWith((states) {
               if (states.contains(WidgetState.selected)) {
-                return AppColors.teal;
+                return palette.link;
               }
-              return AppColors.textSecondary;
+              return palette.textSecondary;
             }),
-            side: const WidgetStatePropertyAll(
-              BorderSide(color: AppColors.border),
-            ),
+            side: WidgetStatePropertyAll(BorderSide(color: palette.border)),
             shape: WidgetStatePropertyAll(
               RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
             ),

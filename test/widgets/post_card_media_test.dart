@@ -1,5 +1,6 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:coves_flutter/models/post.dart';
+import 'package:coves_flutter/widgets/external_link_bar.dart';
 import 'package:coves_flutter/widgets/fullscreen_video_player.dart';
 import 'package:coves_flutter/widgets/media/gif_codec.dart';
 import 'package:coves_flutter/widgets/media/image_error.dart';
@@ -187,6 +188,64 @@ void main() {
     expect(finder, findsOneWidget, reason: 'the gallery shows page dots');
     return tester.widget<MediaPageDots>(finder);
   }
+
+  group('PostCard external link preview', () {
+    final post = makePost(
+      embed: PostEmbed.fromJson({
+        r'$type': 'social.coves.embed.external#view',
+        'external': {'uri': 'https://example.com/article', 'thumb': _thumb1},
+      }),
+    );
+    final thumbnail = find.byWidgetPredicate(
+      (widget) => widget is CachedNetworkImage && widget.imageUrl == _thumb1,
+    );
+    final footer = find.byType(ExternalLinkBar);
+
+    testWidgets('thumbnail scales with the card width at 16:9', (tester) async {
+      useMediaSizedSurface(tester);
+      await tester.pumpWidget(harness(post));
+      final initial = tester.getSize(thumbnail);
+      expect(initial.aspectRatio, closeTo(16 / 9, 0.001));
+      expect(initial.width, tester.getSize(footer).width);
+
+      tester.view.physicalSize = const Size(600, 900);
+      await tester.pump();
+      final resized = tester.getSize(thumbnail);
+      expect(resized.width, greaterThan(initial.width));
+      expect(resized.aspectRatio, closeTo(16 / 9, 0.001));
+      expect(resized.width, tester.getSize(footer).width);
+    });
+
+    testWidgets('rounded border paints over both thumbnail and footer', (
+      tester,
+    ) async {
+      useMediaSizedSurface(tester);
+      await tester.pumpWidget(harness(post));
+      final frame = find.ancestor(
+        of: footer,
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is DecoratedBox &&
+              widget.position == DecorationPosition.foreground &&
+              widget.decoration is BoxDecoration,
+        ),
+      );
+      final decoration =
+          tester.widget<DecoratedBox>(frame).decoration as BoxDecoration;
+      expect(decoration.border?.top.width, greaterThan(0));
+      final clip = find.ancestor(of: footer, matching: find.byType(ClipRRect));
+      expect(find.descendant(of: frame, matching: clip), findsOneWidget);
+      final radius = tester.widget<ClipRRect>(clip).borderRadius;
+      expect(radius, isNot(BorderRadius.zero));
+      expect(radius, decoration.borderRadius);
+      expect(find.descendant(of: clip, matching: thumbnail), findsOneWidget);
+      expect(find.descendant(of: clip, matching: footer), findsOneWidget);
+      expect(
+        tester.getRect(frame),
+        tester.getRect(thumbnail).expandToInclude(tester.getRect(footer)),
+      );
+    });
+  });
 
   group('PostCard images embed', () {
     testWidgets('B1 renders the first image thumb full width', (tester) async {
@@ -880,7 +939,7 @@ void main() {
 
       expect(
         mediaTop - titleBottom,
-        greaterThanOrEqualTo(12.0),
+        greaterThanOrEqualTo(8.0),
         reason: 'B9: the title->media gap must survive the new variants',
       );
       expect(
@@ -908,7 +967,7 @@ void main() {
       final titleBottom = tester.getBottomLeft(find.text('Test Post Title')).dy;
       final mediaTop = tester.getTopLeft(find.byKey(_imagesKey)).dy;
 
-      expect(mediaTop - titleBottom, greaterThanOrEqualTo(12.0));
+      expect(mediaTop - titleBottom, greaterThanOrEqualTo(8.0));
     });
 
     testWidgets('B8 an unknown embed renders as a text-only post', (

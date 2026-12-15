@@ -3,9 +3,8 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart' show setEquals;
 import 'package:flutter/widgets.dart';
 
-import '../../constants/app_colors.dart';
 import '../../models/facet.dart';
-import '../../theme/rich_text_palette.dart';
+import '../../theme/coves_palette.dart';
 import '../../utils/rich_text_composer.dart';
 import '../../utils/url_policy.dart';
 import '../../utils/utf8_offsets.dart';
@@ -1697,6 +1696,8 @@ class FacetEditingController extends TextEditingController {
       }
     }
 
+    final palette = context.palette;
+    final spoilerBackground = palette.recessed.withValues(alpha: 0.5);
     final children = <TextSpan>[];
     // Detected spans are in text order and never overlap, so one pass finds
     // the span, if any, covering each segment
@@ -1711,13 +1712,13 @@ class FacetEditingController extends TextEditingController {
       final loadedFeature = segmentFeatures[index];
       final color = loadedFeature != null
           ? loadedFeature is MentionFacetFeature
-                ? RichTextPalette.mention
-                : RichTextPalette.link
+                ? palette.accent
+                : palette.link
           : detectedIndex < detected.length &&
                 detected[detectedIndex].start <= start
           ? switch (detected[detectedIndex].kind) {
-              RichTextSpanKind.mention => RichTextPalette.mention,
-              RichTextSpanKind.link => RichTextPalette.link,
+              RichTextSpanKind.mention => palette.accent,
+              RichTextSpanKind.link => palette.link,
             }
           : null;
       final bits = formatBits[index];
@@ -1731,7 +1732,11 @@ class FacetEditingController extends TextEditingController {
       final blockStyle = block == null
           ? null
           : _blockStyle(block, baseFontSize);
-      final inlineStyle = _segmentStyle(formats, underlined: underlined);
+      final inlineStyle = _segmentStyle(
+        formats,
+        underlined: underlined,
+        spoilerBackground: spoilerBackground,
+      );
       final segmentStyle = blockStyle == null
           ? inlineStyle
           : blockStyle.merge(inlineStyle);
@@ -1974,6 +1979,7 @@ bool _isComposing(TextEditingValue value) =>
 TextStyle? _segmentStyle(
   Set<InlineFormat> formats, {
   required bool underlined,
+  required Color spoilerBackground,
 }) {
   if (formats.isEmpty && !underlined) {
     return null;
@@ -1995,7 +2001,7 @@ TextStyle? _segmentStyle(
         ? const ['Menlo', 'Courier New', 'Courier']
         : null,
     backgroundColor: formats.contains(InlineFormat.spoiler)
-        ? AppColors.backgroundTertiary.withValues(alpha: 0.5)
+        ? spoilerBackground
         : null,
   );
 }

@@ -10,6 +10,8 @@ import 'package:go_router/go_router.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../widgets/app_snack_bar.dart';
+
 /// [router] as a [RouterConfig] whose parser resolves links the platform
 /// delivers before go_router matches them. go_router decodes path parameters
 /// while matching, ahead of `onEnter` and `redirect`, so a link with an
@@ -231,8 +233,9 @@ class PlatformLinkRouting {
       if (!context.mounted) {
         return;
       }
-      ScaffoldMessenger.maybeOf(context)
-          ?.showSnackBar(const SnackBar(content: Text(_unopenableMessage)));
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        appSnackBar(_unopenableMessage, kind: SnackBarKind.error),
+      );
     });
     WidgetsBinding.instance.scheduleFrame();
   }

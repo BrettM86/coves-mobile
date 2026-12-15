@@ -3,11 +3,15 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-import '../../constants/app_colors.dart';
+import '../../constants/app_motion.dart';
+import '../../constants/app_spacing.dart';
+import '../../constants/app_theme.dart';
+import '../../constants/app_typography.dart';
 import '../../constants/moderation_constants.dart';
 import '../../models/moderation_action.dart';
 import '../../providers/viewer_authority_provider.dart';
 import '../../services/api_exceptions.dart';
+import '../../theme/coves_palette.dart';
 import '../../utils/moderation_copy.dart';
 import 'acting_authority_sheet.dart';
 
@@ -30,27 +34,17 @@ class ModerationSheetDecision {
 
 /// Shows a moderation sheet the way every moderation surface does: full
 /// height allowed, closed only by its own controls.
-Future<R?> showModerationSheet<R>(
-  BuildContext context,
-  WidgetBuilder builder,
-) => showModalBottomSheet<R>(
-  context: context,
-  isScrollControlled: true,
-  isDismissible: false,
-  enableDrag: false,
-  backgroundColor: AppColors.backgroundSecondary,
-  shape: const RoundedRectangleBorder(
-    borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-    side: BorderSide(color: AppColors.border),
-  ),
-  builder: (sheetContext) => Theme(
-    data: Theme.of(sheetContext).copyWith(
-      splashFactory: NoSplash.splashFactory,
-      splashColor: Colors.transparent,
-    ),
-    child: builder(sheetContext),
-  ),
-);
+Future<R?> showModerationSheet<R>(BuildContext context, WidgetBuilder builder) {
+  return showModalBottomSheet<R>(
+    context: context,
+    sheetAnimationStyle: AppMotion.sheet(context),
+    isScrollControlled: true,
+    isDismissible: false,
+    enableDrag: false,
+    showDragHandle: false,
+    builder: builder,
+  );
+}
 
 /// Isolates keyboard-inset resizing from a moderation sheet's form subtree so
 /// animating the soft keyboard does not rebuild radio lists, chips, or inputs
@@ -58,18 +52,20 @@ Future<R?> showModerationSheet<R>(
 class ModerationSheetFrame extends StatelessWidget {
   const ModerationSheetFrame({
     super.key,
-    required this.headerBuilder,
+    required this.title,
+    required this.onClose,
     required this.body,
   });
 
-  /// Builds the sheet header given the current max sheet height.
-  final Widget Function(double sheetHeight) headerBuilder;
+  final String title;
+  final VoidCallback? onClose;
 
   /// Prebuilt scrollable body that stays stable while the keyboard animates.
   final Widget body;
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     final keyboardInset = MediaQuery.viewInsetsOf(context).bottom;
     final sheetHeight = math
         .max(0, 0.8 * (MediaQuery.sizeOf(context).height - keyboardInset))
@@ -84,8 +80,43 @@ class ModerationSheetFrame extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              headerBuilder(sheetHeight),
-              const Divider(height: 1, thickness: 1, color: AppColors.border),
+              ConstrainedBox(
+                constraints: BoxConstraints(maxHeight: sheetHeight),
+                child: Container(
+                  decoration: BoxDecoration(
+                    border: Border(bottom: BorderSide(color: palette.hairline)),
+                  ),
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.sheetInset,
+                    0,
+                    AppSpacing.xs,
+                    0,
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            vertical: AppSpacing.xs,
+                          ),
+                          child: Text(
+                            title,
+                            style: AppTypography.overlayTitle.copyWith(
+                              color: palette.textPrimary,
+                            ),
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Close',
+                        style: AppTheme.iconButtonStyle(palette.textSecondary),
+                        onPressed: onClose,
+                        icon: const Icon(Icons.close),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
               Flexible(child: body),
             ],
           ),
@@ -367,10 +398,6 @@ class _ModerationActionSheetState<T> extends State<ModerationActionSheet<T>> {
   Widget build(BuildContext context) {
     final noteLength = _noteController.text.characters.length;
     final tooLong = _noteTooLong;
-    final keyboardInset = MediaQuery.viewInsetsOf(context).bottom;
-    final sheetHeight = math
-        .max(0, 0.8 * (MediaQuery.sizeOf(context).height - keyboardInset))
-        .toDouble();
     final form = Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -423,56 +450,17 @@ class _ModerationActionSheetState<T> extends State<ModerationActionSheet<T>> {
     );
     return PopScope(
       canPop: !_submitting,
-      child: Padding(
-        padding: EdgeInsets.only(bottom: keyboardInset),
-        child: SafeArea(
-          top: false,
-          child: ConstrainedBox(
-            constraints: BoxConstraints(maxHeight: sheetHeight),
+      child: ModerationSheetFrame(
+        title: widget.title,
+        onClose: _submitting ? null : _close,
+        body: SingleChildScrollView(
+          reverse: true,
+          child: Padding(
+            padding: AppSpacing.sheetBodyPadding,
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                SizedBox(
-                  height: math.min(48, sheetHeight),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 20),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            widget.title,
-                            style: Theme.of(context).textTheme.titleLarge,
-                          ),
-                        ),
-                        IconButton(
-                          tooltip: 'Close',
-                          constraints: BoxConstraints(
-                            minWidth: 40,
-                            maxWidth: 48,
-                            maxHeight: math.min(48, sheetHeight),
-                          ),
-                          onPressed: _submitting ? null : _close,
-                          icon: const Icon(Icons.close),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                Flexible(
-                  child: SingleChildScrollView(
-                    reverse: true,
-                    child: Padding(
-                      padding: const EdgeInsets.all(20),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [form, footer],
-                      ),
-                    ),
-                  ),
-                ),
-              ],
+              children: [form, footer],
             ),
           ),
         ),

@@ -29,7 +29,7 @@ import 'retry_interceptor.dart';
 import 'seen_reporter.dart';
 
 /// Preserve Dio's debug logging for public routes while withholding the
-/// headers, query values and bodies of private moderation, notification,
+/// headers, queries and bodies of private moderation, search, notification,
 /// like-history (`social.coves.actor.getLikes`), feed interaction
 /// (`social.coves.feed.sendInteractions`), email verification and sign-up
 /// requests, and the bytes of raw upload bodies.
@@ -48,6 +48,7 @@ class _ModerationSafeLogInterceptor extends Interceptor {
   static bool _isPrivatePath(String path) =>
       isPrivateModerationPath(path) ||
       isPrivateNotificationPath(path) ||
+      isPrivateSearchPath(path) ||
       isPrivateLikesPath(path) ||
       isPrivateFeedInteractionsPath(path) ||
       isPrivateEmailVerificationPath(path) ||
@@ -148,7 +149,7 @@ class CovesApiService {
       ),
     );
 
-    // Log private moderation, notification, like-history and feed
+    // Log private moderation, search, notification, like-history and feed
     // interaction requests without headers, queries or bodies.
     // All other routes keep the existing redacted Dio logging.
     if (kDebugMode) {
@@ -179,6 +180,7 @@ class CovesApiService {
     required Future<Response<dynamic>> Function() send,
     required T Function(Object? data) parse,
     bool redactParseErrorDetail = false,
+    String? parseErrorCode,
   }) async {
     try {
       if (kDebugMode) {
@@ -207,7 +209,11 @@ class CovesApiService {
           '${redactParseErrorDetail ? e.runtimeType : e}',
         );
       }
-      throw ApiException('Failed to parse server response', originalError: e);
+      throw ApiException(
+        'Failed to parse server response',
+        errorCode: parseErrorCode,
+        originalError: e,
+      );
     }
   }
 
@@ -234,6 +240,8 @@ class CovesApiService {
   }) {
     return _request(
       operation: operation,
+      redactParseErrorDetail: q != null,
+      parseErrorCode: q != null ? 'InvalidSearchResponse' : null,
       send: () => _dio.get(
         path,
         queryParameters: {
@@ -245,7 +253,19 @@ class CovesApiService {
           'cursor': ?cursor,
         },
       ),
-      parse: (data) => TimelineResponse.fromJson(_asJsonMap(data)),
+      parse: (data) {
+        final page = _asJsonMap(data);
+        final results = TimelineResponse.fromJson(page);
+        if (q != null) {
+          _validateSearchResults(
+            page['feed'],
+            results.feed,
+            cursor,
+            results.cursor,
+          );
+        }
+        return results;
+      },
     );
   }
 
@@ -353,6 +373,113 @@ class CovesApiService {
       timeframe: timeframe,
       limit: limit,
       cursor: cursor,
+    );
+  }
+
+  // An unusable first page must not masquerade as no results. On later
+  // pages keep Show more available if the server can advance past bad rows.
+  static void _validateSearchResults(
+    Object? rows,
+    List<Object> matches,
+    String? cursor,
+    Object? next,
+  ) {
+    final canAdvance =
+        cursor != null &&
+        cursor.isNotEmpty &&
+        next is String &&
+        next.isNotEmpty &&
+        next != cursor;
+    if (rows is! List || (rows.isNotEmpty && matches.isEmpty && !canAdvance)) {
+      throw const FormatException('Invalid search results');
+    }
+    if (kDebugMode && rows.length > matches.length) {
+      debugPrint(
+        'Skipped malformed search rows: ${rows.length - matches.length}',
+      );
+    }
+  }
+
+  static List<T> _searchRows<T extends Object>(
+    Object? rows,
+    String? cursor,
+    Object? next,
+    T Function(Map<String, dynamic>) parse,
+  ) {
+    if (rows is! List) {
+      throw const FormatException('Invalid search results');
+    }
+    final matches = <T>[];
+    for (final row in rows) {
+      try {
+        matches.add(parse(_asJsonMap(row)));
+      } on Object {
+        // Model casts can throw TypeError. Never log the row or its values.
+        continue;
+      }
+    }
+    _validateSearchResults(rows, matches, cursor, next);
+    return matches;
+  }
+
+  Future<({List<AuthorView> actors, String? cursor})> searchActors({
+    required String q,
+    String? cursor,
+  }) {
+    return _request(
+      operation: 'search people',
+      parseErrorCode: 'InvalidSearchResponse',
+      redactParseErrorDetail: true,
+      send: () => _dio.get(
+        '/xrpc/social.coves.actor.searchActors',
+        queryParameters: {'q': q, 'cursor': ?cursor},
+      ),
+      parse: (data) {
+        final page = _asJsonMap(data);
+        return (
+          actors: _searchRows(
+            page['actors'],
+            cursor,
+            page['cursor'],
+            (actor) => AuthorView.fromJson({
+              ...actor,
+              'handle': actor['handle'] ?? '',
+            }),
+          ),
+          cursor: page['cursor'] is String ? page['cursor'] as String : null,
+        );
+      },
+    );
+  }
+
+  Future<
+    ({List<({CommentView comment, PostView post})> comments, String? cursor})
+  >
+  searchComments({required String q, String sort = 'new', String? cursor}) {
+    return _request(
+      operation: 'search comments',
+      parseErrorCode: 'InvalidSearchResponse',
+      redactParseErrorDetail: true,
+      send: () => _dio.get(
+        '/xrpc/social.coves.feed.searchComments',
+        queryParameters: {'q': q, 'sort': sort, 'cursor': ?cursor},
+      ),
+      parse: (data) {
+        final page = _asJsonMap(data);
+        return (
+          comments: _searchRows(page['comments'], cursor, page['cursor'], (
+            pair,
+          ) {
+            final comment = CommentView.fromJson(_asJsonMap(pair['comment']));
+            final post = PostView.fromJson(_asJsonMap(pair['post']));
+            if (comment.post.uri != post.uri) {
+              throw const FormatException('Comment belongs to another post');
+            }
+            return (comment: comment, post: post);
+          }),
+          cursor: page['cursor'] is String ? page['cursor'] as String : null,
+        );
+      },
     );
   }
 
@@ -1413,14 +1540,45 @@ class CovesApiService {
   Future<CommunitiesResponse> searchCommunities({
     required String query,
     int limit = communitySearchLimit,
+    String sort = 'relevance',
+    String? cursor,
   }) {
     return _request(
       operation: 'search communities',
+      parseErrorCode: 'InvalidSearchResponse',
+      redactParseErrorDetail: true,
       send: () => _dio.get(
         '/xrpc/social.coves.community.search',
-        queryParameters: {'q': query, 'limit': limit},
+        queryParameters: {
+          'q': query,
+          'limit': limit,
+          if (sort != 'relevance') 'sort': sort,
+          'cursor': ?cursor,
+        },
       ),
-      parse: (data) => CommunitiesResponse.fromJson(_asJsonMap(data)),
+      parse: (data) {
+        final page = _asJsonMap(data);
+        final results = CommunitiesResponse.fromJson(page);
+        final offset = page['cursor'];
+        final total = page['total'];
+        final next =
+            offset is int &&
+                total is int &&
+                offset < total &&
+                offset > (int.tryParse(cursor ?? '') ?? 0)
+            ? '$offset'
+            : results.cursor;
+        _validateSearchResults(
+          page['communities'],
+          results.communities,
+          cursor,
+          next,
+        );
+        return CommunitiesResponse(
+          communities: results.communities,
+          cursor: next,
+        );
+      },
     );
   }
 

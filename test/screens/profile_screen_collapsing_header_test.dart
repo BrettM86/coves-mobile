@@ -11,6 +11,7 @@ import 'package:coves_flutter/models/post.dart';
 import 'package:coves_flutter/models/user_profile.dart';
 import 'package:coves_flutter/models/viewer_authority.dart';
 import 'package:coves_flutter/screens/home/profile_screen.dart';
+import 'package:coves_flutter/widgets/profile_header.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -20,6 +21,7 @@ import 'package:provider/provider.dart';
 import '../test_helpers/fake_providers.dart';
 import '../test_helpers/pump_helpers.dart';
 import '../test_helpers/test_mocks.dart';
+import '../test_helpers/theme_pump.dart';
 
 const String myDid = 'did:plc:me';
 const String myHandle = 'me.coves.test';
@@ -138,6 +140,17 @@ void main() {
     return tester.getTopLeft(postsTabLabel).dy -
         tester.getBottomLeft(find.textContaining('Joined')).dy;
   }
+
+  testWidgets('status bar fades before the profile toolbar scrolls away', (
+    tester,
+  ) async {
+    await pumpProfile(tester);
+    final context = tester.element(find.byType(CustomScrollView));
+    await expectStatusBarFade(
+      tester,
+      collapseOffset: ProfileHeader.expandedHeightFor(context) - kToolbarHeight,
+    );
+  });
 
   testWidgets('at rest the top bar actions are visible and the tabs follow the '
       'header details', (tester) async {

@@ -1,5 +1,5 @@
-import 'package:coves_flutter/constants/app_colors.dart';
 import 'package:coves_flutter/constants/app_theme.dart';
+import 'package:coves_flutter/theme/coves_palette.dart';
 import 'package:coves_flutter/widgets/composer/facet_editing_controller.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -87,7 +87,7 @@ bool isCode(TextStyle style) =>
     ]);
 bool isSpoiler(TextStyle style) =>
     style.backgroundColor ==
-        AppColors.backgroundTertiary.withValues(alpha: 0.5) &&
+        CovesPalette.dark.recessed.withValues(alpha: 0.5) &&
     style.color != null &&
     style.color!.a > 0;
 

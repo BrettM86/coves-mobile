@@ -1,25 +1,16 @@
 import 'package:flutter/material.dart';
 
-import '../../constants/app_colors.dart';
+import '../../constants/app_spacing.dart';
 import '../../models/notification.dart';
+import '../../theme/coves_palette.dart';
 import '../../utils/community_handle_utils.dart';
 import '../../utils/date_time_utils.dart';
 import '../user_avatar.dart';
 import 'notification_post_card.dart';
 
-const _rowPadding = 12.0;
-const _rowHorizontalPadding = 16.0;
 const _avatarSize = 32.0;
 const _avatarGap = 10.0;
 const _timeGap = 8.0;
-
-const _sentenceStyle = TextStyle(color: AppColors.textPrimary, fontSize: 14);
-const _emphasisStyle = TextStyle(
-  color: AppColors.textPrimary,
-  fontSize: 14,
-  fontWeight: FontWeight.w600,
-);
-const _timeStyle = TextStyle(color: AppColors.textSecondary, fontSize: 12);
 
 /// A communityInvitation notification naming the inviter and the community.
 /// Tapping it opens the community with the invitation marker.
@@ -60,23 +51,29 @@ class NotificationCommunityInvitationRow extends StatelessWidget {
       time,
     ].whereType<String>().join(', ');
 
+    final palette = context.palette;
+    final sentenceStyle = TextStyle(color: palette.textPrimary, fontSize: 14);
+    final emphasisStyle = TextStyle(
+      color: palette.textPrimary,
+      fontSize: 14,
+      fontWeight: FontWeight.w600,
+    );
+    final timeStyle = TextStyle(color: palette.textSecondary, fontSize: 12);
+
     return Semantics(
       button: true,
       excludeSemantics: true,
       label: label,
       onTap: onTap,
       child: Material(
-        color: AppColors.background,
-        shape: notificationRowShape,
+        color: palette.canvas,
+        shape: notificationRowShape(palette),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onTap,
           excludeFromSemantics: true,
           child: Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: _rowHorizontalPadding,
-              vertical: _rowPadding,
-            ),
+            padding: AppSpacing.listItemPadding,
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -92,11 +89,11 @@ class NotificationCommunityInvitationRow extends StatelessWidget {
                 Expanded(
                   child: Text.rich(
                     TextSpan(
-                      style: _sentenceStyle,
+                      style: sentenceStyle,
                       children: [
-                        TextSpan(text: inviterName, style: _emphasisStyle),
+                        TextSpan(text: inviterName, style: emphasisStyle),
                         const TextSpan(text: ' invited you to a role in '),
-                        TextSpan(text: communityName, style: _emphasisStyle),
+                        TextSpan(text: communityName, style: emphasisStyle),
                       ],
                     ),
                   ),
@@ -106,7 +103,7 @@ class NotificationCommunityInvitationRow extends StatelessWidget {
                   NotificationTimeLabel(
                     time: time,
                     unread: !notification.isRead,
-                    style: _timeStyle,
+                    style: timeStyle,
                   ),
                 ],
               ],

@@ -1,10 +1,10 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
-import '../constants/app_colors.dart';
-import '../constants/threading_colors.dart';
+import '../constants/app_motion.dart';
 import '../models/comment.dart';
 import '../models/post.dart';
+import '../theme/coves_palette.dart';
 import 'comment_card.dart';
 import 'separated_selection_area.dart';
 
@@ -113,6 +113,7 @@ class CommentThread extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final reducedMotion = MediaQuery.disableAnimationsOf(context);
     // Check if this comment is collapsed
     final isCollapsed = collapsedComments.contains(thread.comment.uri);
     // Use API's replyCount for accurate count (includes unloaded replies)
@@ -201,48 +202,35 @@ class CommentThread extends StatelessWidget {
         // Render replies with animation (only when NOT at max depth)
         if (hasReplies && !atMaxDepth)
           AnimatedSwitcher(
-            duration: const Duration(milliseconds: 350),
-            reverseDuration: const Duration(milliseconds: 280),
-            switchInCurve: Curves.easeOutCubic,
-            switchOutCurve: Curves.easeInCubic,
-            transitionBuilder: (Widget child, Animation<double> animation) {
-              // Determine if we're expanding or collapsing based on key
-              final isExpanding = child.key == const ValueKey('replies');
-
-              // Different fade curves for expand vs collapse
-              final fadeCurve = isExpanding
-                  ? const Interval(0, 0.7, curve: Curves.easeOut)
-                  : const Interval(0, 0.5, curve: Curves.easeIn);
-
-              // Slide down from parent on expand, slide up on collapse
-              final slideOffset = isExpanding
-                  ? Tween<Offset>(
-                      begin: const Offset(0, -0.15),
-                      end: Offset.zero,
-                    ).animate(
-                      CurvedAnimation(
-                        parent: animation,
-                        curve: const Interval(
-                          0.2,
-                          1,
-                          curve: Curves.easeOutCubic,
-                        ),
-                      ),
-                    )
-                  : Tween<Offset>(
-                      begin: Offset.zero,
-                      end: const Offset(0, -0.05),
-                    ).animate(
-                      CurvedAnimation(parent: animation, curve: Curves.easeIn),
-                    );
-
-              return FadeTransition(
-                opacity: CurvedAnimation(parent: animation, curve: fadeCurve),
-                child: ClipRect(
-                  child: SizeTransition(
-                    sizeFactor: animation,
-                    alignment: Alignment.topCenter,
-                    child: SlideTransition(position: slideOffset, child: child),
+            duration: reducedMotion ? Duration.zero : AppMotion.expand,
+            // AnimatedSwitcher remembers the exit timing from when the child
+            // entered. A later collapse can have motion enabled again.
+            reverseDuration: AppMotion.expand,
+            transitionBuilder: (child, progress) {
+              // Keep the same parents so changing motion preferences does
+              // not discard state in replies already on screen.
+              final animation = reducedMotion
+                  ? kAlwaysCompleteAnimation
+                  : progress;
+              final resize = animation.drive(
+                CurveTween(curve: Curves.easeInOutCubic),
+              );
+              return SizeTransition(
+                sizeFactor: resize,
+                alignment: Alignment.topCenter,
+                child: FadeTransition(
+                  opacity: animation.drive(
+                    CurveTween(
+                      curve: const Interval(0, 0.6, curve: Curves.easeOut),
+                    ),
+                  ),
+                  child: AnimatedBuilder(
+                    animation: resize,
+                    builder: (context, child) => Transform.translate(
+                      offset: Offset(0, -4 * (1 - resize.value)),
+                      child: child,
+                    ),
+                    child: child,
                   ),
                 ),
               );
@@ -251,7 +239,12 @@ class CommentThread extends StatelessWidget {
               // Stack children during transition - ClipRect prevents
               // overflow artifacts on deeply nested threads
               return ClipRect(
-                child: Stack(children: [...previousChildren, ?currentChild]),
+                child: Stack(
+                  children: [
+                    if (!reducedMotion) ...previousChildren,
+                    ?currentChild,
+                  ],
+                ),
               );
             },
             child: isCollapsed
@@ -313,7 +306,10 @@ class CommentThread extends StatelessWidget {
           // Threading lines (one deeper than parent comment)
           Positioned.fill(
             child: CustomPaint(
-              painter: _ContinueThreadPainter(depth: threadingLineCount),
+              painter: _ContinueThreadPainter(
+                depth: threadingLineCount,
+                colors: context.palette.threadingColors,
+              ),
             ),
           ),
           // Content
@@ -325,7 +321,7 @@ class CommentThread extends StatelessWidget {
                 Text(
                   'Read $replyCount more $replyText',
                   style: TextStyle(
-                    color: AppColors.primary.withValues(alpha: 0.9),
+                    color: context.palette.accent.withValues(alpha: 0.9),
                     fontSize: 13,
                     fontWeight: FontWeight.w500,
                   ),
@@ -334,7 +330,7 @@ class CommentThread extends StatelessWidget {
                 Icon(
                   Icons.arrow_forward_ios,
                   size: 11,
-                  color: AppColors.primary.withValues(alpha: 0.7),
+                  color: context.palette.accent.withValues(alpha: 0.75),
                 ),
               ],
             ),
@@ -368,13 +364,14 @@ class LoadMoreRepliesButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     // Calculate left padding based on depth (align with replies)
     final leftPadding = 16.0 + ((depth + 1) * 12.0);
 
     return Container(
       padding: EdgeInsets.fromLTRB(leftPadding, 8, 16, 8),
-      decoration: const BoxDecoration(
-        border: Border(bottom: BorderSide(color: AppColors.border)),
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: palette.hairline)),
       ),
       child: InkWell(
         onTap: isLoading ? null : onTap,
@@ -388,20 +385,20 @@ class LoadMoreRepliesButton extends StatelessWidget {
                   height: 16,
                   child: CircularProgressIndicator(
                     strokeWidth: 2,
-                    color: AppColors.primary.withValues(alpha: 0.8),
+                    color: palette.accent.withValues(alpha: 0.85),
                   ),
                 )
               else
                 Icon(
                   Icons.add_circle_outline,
                   size: 16,
-                  color: AppColors.primary.withValues(alpha: 0.8),
+                  color: palette.accent.withValues(alpha: 0.85),
                 ),
               const SizedBox(width: 6),
               Text(
                 isLoading ? 'Loading replies…' : 'Load more replies',
                 style: TextStyle(
-                  color: AppColors.primary.withValues(alpha: 0.8),
+                  color: palette.accent.withValues(alpha: 0.85),
                   fontSize: 13,
                   fontWeight: FontWeight.w500,
                 ),
@@ -416,8 +413,9 @@ class LoadMoreRepliesButton extends StatelessWidget {
 
 /// Custom painter for drawing threading lines on continue thread link
 class _ContinueThreadPainter extends CustomPainter {
-  _ContinueThreadPainter({required this.depth});
+  _ContinueThreadPainter({required this.depth, required this.colors});
   final int depth;
+  final List<Color> colors;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -428,9 +426,7 @@ class _ContinueThreadPainter extends CustomPainter {
     // Draw vertical line for each depth level with different colors
     for (var i = 0; i < depth; i++) {
       // Cycle through colors based on depth level
-      paint.color = kThreadingColors[i % kThreadingColors.length].withValues(
-        alpha: 0.5,
-      );
+      paint.color = colors[i % colors.length].withValues(alpha: 0.75);
 
       final xPosition = (i + 1) * 6.0;
       canvas.drawLine(
@@ -443,6 +439,6 @@ class _ContinueThreadPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_ContinueThreadPainter oldDelegate) {
-    return oldDelegate.depth != depth;
+    return oldDelegate.depth != depth || oldDelegate.colors != colors;
   }
 }

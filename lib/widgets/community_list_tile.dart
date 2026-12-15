@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 
-import '../constants/app_colors.dart';
+import '../constants/app_spacing.dart';
 import '../models/community.dart';
+import '../theme/coves_palette.dart';
 import '../utils/display_utils.dart';
 import 'community_avatar.dart';
 import 'community_join_button.dart';
@@ -14,15 +15,19 @@ import 'community_join_button.dart';
 class CommunityListTile extends StatelessWidget {
   const CommunityListTile({
     required this.community,
+    this.instance,
     this.onTap,
     this.trailing,
+    this.stats,
     this.showJoinButton = false,
     super.key,
   });
 
   final CommunityView community;
+  final String? instance;
   final VoidCallback? onTap;
   final Widget? trailing;
+  final Widget? stats;
   final bool showJoinButton;
 
   String _buildStatsLine() {
@@ -45,6 +50,7 @@ class CommunityListTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     final statsLine = _buildStatsLine();
     final hasDescription =
         community.description != null && community.description!.isNotEmpty;
@@ -56,13 +62,12 @@ class CommunityListTile extends StatelessWidget {
         color: Colors.transparent,
         child: InkWell(
           onTap: onTap,
-          splashColor: AppColors.textMuted.withValues(alpha: 0.1),
-          highlightColor: AppColors.textMuted.withValues(alpha: 0.05),
+          highlightColor: palette.pressedRow,
           child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            decoration: const BoxDecoration(
+            padding: AppSpacing.listItemPadding,
+            decoration: BoxDecoration(
               border: Border(
-                bottom: BorderSide(color: AppColors.border, width: 0.5),
+                bottom: BorderSide(color: palette.hairline, width: 0.5),
               ),
             ),
             child: Row(
@@ -72,7 +77,6 @@ class CommunityListTile extends StatelessWidget {
                   avatarUrl: community.avatar,
                   size: 48,
                   shape: CommunityAvatarShape.roundedRect,
-                  showLoadingIndicator: true,
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -81,20 +85,31 @@ class CommunityListTile extends StatelessWidget {
                     children: [
                       Text(
                         community.displayName ?? community.name,
-                        style: const TextStyle(
-                          color: AppColors.textPrimary,
+                        style: TextStyle(
+                          color: palette.textPrimary,
                           fontSize: 16,
                           fontWeight: FontWeight.bold,
                         ),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
-                      if (statsLine.isNotEmpty) ...[
+                      if (instance case final domain?)
+                        Text(
+                          domain,
+                          style: TextStyle(
+                            color: palette.textMeta,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w400,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      if (stats == null && statsLine.isNotEmpty) ...[
                         const SizedBox(height: 3),
                         Text(
                           statsLine,
-                          style: const TextStyle(
-                            color: AppColors.textMuted,
+                          style: TextStyle(
+                            color: palette.textMuted,
                             fontSize: 12,
                           ),
                           maxLines: 1,
@@ -105,13 +120,17 @@ class CommunityListTile extends StatelessWidget {
                         const SizedBox(height: 3),
                         Text(
                           community.description!,
-                          style: const TextStyle(
-                            color: AppColors.textSecondary,
+                          style: TextStyle(
+                            color: palette.textSecondary,
                             fontSize: 13,
                           ),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
+                      ],
+                      if (stats case final counts?) ...[
+                        const SizedBox(height: 6),
+                        counts,
                       ],
                     ],
                   ),

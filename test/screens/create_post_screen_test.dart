@@ -93,6 +93,38 @@ void main() {
       expect(find.text('English'), findsOneWidget);
     });
 
+    testWidgets(
+      'scrolling the composer closes the language menu and keeps its value',
+      (tester) async {
+        tester.view.physicalSize = const Size(400, 560);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        await tester.pumpWidget(createTestWidget());
+        await tester.pumpAndSettle();
+        final field = find.text('English');
+        await tester.ensureVisible(field);
+        await tester.pumpAndSettle();
+        final scroll = Scrollable.of(tester.element(field)).position;
+        expect(scroll.pixels, greaterThan(0));
+        await tester.tap(field);
+        await tester.pumpAndSettle();
+        expect(find.text('Spanish'), findsOneWidget);
+        // Scrolling must dismiss the menu without a tap outside it.
+        final before = scroll.pixels;
+        unawaited(
+          scroll.animateTo(
+            before - 8,
+            duration: const Duration(milliseconds: 150),
+            curve: Curves.linear,
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(scroll.pixels, lessThan(before));
+        expect(find.text('Spanish'), findsNothing);
+        expect(field, findsOneWidget);
+      },
+    );
+
     testWidgets('should display NSFW toggle', (tester) async {
       await tester.pumpWidget(createTestWidget());
       await tester.pumpAndSettle();

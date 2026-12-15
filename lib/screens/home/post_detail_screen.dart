@@ -7,7 +7,6 @@ import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
-import '../../constants/app_colors.dart';
 import '../../models/comment.dart';
 import '../../models/post.dart';
 import '../../models/post_embed_input.dart';
@@ -19,6 +18,7 @@ import '../../services/comments_provider_cache.dart';
 import '../../services/coves_api_service.dart';
 import '../../services/post_change_broadcast.dart';
 import '../../services/viewer_state_hydrator.dart';
+import '../../theme/coves_palette.dart';
 import '../../utils/community_handle_utils.dart';
 import '../../utils/error_messages.dart';
 import '../../utils/image_preparation.dart';
@@ -27,6 +27,7 @@ import '../../utils/post_web_link.dart';
 import '../../utils/removal_copy.dart';
 import '../../utils/responsive_utils.dart';
 import '../../utils/web_link_builder.dart';
+import '../../widgets/app_snack_bar.dart';
 import '../../widgets/comment_thread.dart';
 import '../../widgets/comments_header.dart';
 import '../../widgets/community_avatar.dart';
@@ -385,13 +386,11 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
-        SnackBar(
-          content: const Text("Couldn't load your vote on this post."),
-          backgroundColor: AppColors.primary,
-          behavior: SnackBarBehavior.floating,
+        appSnackBar(
+          "Couldn't load your vote on this post.",
+          kind: SnackBarKind.error,
           action: SnackBarAction(
             label: 'Retry',
-            textColor: AppColors.textPrimary,
             onPressed: _retryPostVoteRefresh,
           ),
         ),
@@ -741,9 +740,9 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
 
   void _showFocusFailed(ScaffoldMessengerState messenger) {
     messenger.showSnackBar(
-      const SnackBar(
-        content: Text("Couldn't find that comment. It may have been deleted."),
-        behavior: SnackBarBehavior.floating,
+      appSnackBar(
+        "Couldn't find that comment. It may have been deleted.",
+        kind: SnackBarKind.error,
       ),
     );
   }
@@ -756,14 +755,11 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
     // its unavailable state instead: retrying the sort cannot help.
     if (!success && mounted && !_isPostUnavailable(_commentsProvider)) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: const Text('Failed to change sort order. Please try again.'),
-          backgroundColor: AppColors.primary,
-          behavior: SnackBarBehavior.floating,
-          duration: const Duration(seconds: 3),
+        appSnackBar(
+          'Failed to change sort order. Please try again.',
+          kind: SnackBarKind.error,
           action: SnackBarAction(
             label: 'Retry',
-            textColor: AppColors.textPrimary,
             onPressed: () {
               _onSortChanged(newSort);
             },
@@ -816,20 +812,22 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
+
     // Show loading until provider is initialized
     if (!_isInitialized) {
-      return const Scaffold(
-        backgroundColor: AppColors.background,
-        body: FullScreenLoading(),
+      return Scaffold(
+        backgroundColor: palette.canvas,
+        body: const FullScreenLoading(),
       );
     }
 
     // If provider was invalidated (sign-out), show loading while navigating
     // away
     if (_providerInvalidated) {
-      return const Scaffold(
-        backgroundColor: AppColors.background,
-        body: FullScreenLoading(),
+      return Scaffold(
+        backgroundColor: palette.canvas,
+        body: const FullScreenLoading(),
       );
     }
 
@@ -846,7 +844,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
     return ChangeNotifierProvider.value(
       value: _commentsProvider,
       child: Scaffold(
-        backgroundColor: AppColors.background,
+        backgroundColor: palette.canvas,
         body: _buildContent(),
         // Commenting on or voting for a post that is gone can never succeed.
         bottomNavigationBar: Selector<CommentsProvider, bool>(
@@ -896,13 +894,13 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  // Community name with ! prefix - bigger, teal
+                  // Community name with ! prefix
                   Text(
                     '!${community.name}',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 17,
                       fontWeight: FontWeight.w700,
-                      color: AppColors.communityName,
+                      color: context.palette.community,
                     ),
                     overflow: TextOverflow.ellipsis,
                   ),
@@ -913,7 +911,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w400,
-                        color: AppColors.textSecondary.withValues(alpha: 0.8),
+                        color: context.palette.textMeta,
                       ),
                     ),
                 ],
@@ -964,10 +962,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
     } on Exception catch (e) {
       if (mounted) {
         messenger.showSnackBar(
-          SnackBar(
-            content: Text(ErrorMessage.vote(e)),
-            behavior: SnackBarBehavior.floating,
-          ),
+          appSnackBar(ErrorMessage.vote(e), kind: SnackBarKind.error),
         );
       }
     }
@@ -1001,10 +996,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
           onVoteTap: () => _handleVote(voteProvider, direction: 'up'),
           onSaveTap: () {
             ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(
-                content: Text('Save feature coming soon!'),
-                behavior: SnackBarBehavior.floating,
-              ),
+              appSnackBar('Save feature coming soon!', kind: SnackBarKind.info),
             );
           },
         );
@@ -1066,21 +1058,13 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
 
       if (mounted) {
         messenger.showSnackBar(
-          const SnackBar(
-            content: Text('Comment posted'),
-            behavior: SnackBarBehavior.floating,
-            duration: Duration(seconds: 2),
-          ),
+          appSnackBar('Comment posted', kind: SnackBarKind.success),
         );
       }
     } on Exception catch (e) {
       if (messenger.mounted) {
         messenger.showSnackBar(
-          SnackBar(
-            content: Text(ErrorMessage.comment(e)),
-            behavior: SnackBarBehavior.floating,
-            backgroundColor: AppColors.primary,
-          ),
+          appSnackBar(ErrorMessage.comment(e), kind: SnackBarKind.error),
         );
       }
       rethrow; // Let ReplyScreen know submission failed
@@ -1108,21 +1092,13 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
 
       if (mounted) {
         messenger.showSnackBar(
-          const SnackBar(
-            content: Text('Reply posted'),
-            behavior: SnackBarBehavior.floating,
-            duration: Duration(seconds: 2),
-          ),
+          appSnackBar('Reply posted', kind: SnackBarKind.success),
         );
       }
     } on Exception catch (e) {
       if (messenger.mounted) {
         messenger.showSnackBar(
-          SnackBar(
-            content: Text(ErrorMessage.comment(e)),
-            behavior: SnackBarBehavior.floating,
-            backgroundColor: AppColors.primary,
-          ),
+          appSnackBar(ErrorMessage.comment(e), kind: SnackBarKind.error),
         );
       }
       rethrow; // Let ReplyScreen know submission failed
@@ -1220,11 +1196,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
     } on Exception catch (e) {
       if (messenger.mounted) {
         messenger.showSnackBar(
-          SnackBar(
-            content: Text(ErrorMessage.updateComment(e)),
-            behavior: SnackBarBehavior.floating,
-            backgroundColor: AppColors.primary,
-          ),
+          appSnackBar(ErrorMessage.updateComment(e), kind: SnackBarKind.error),
         );
       }
       rethrow; // Let ReplyScreen know submission failed
@@ -1284,13 +1256,11 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
     }
     final commentsProvider = _commentsProvider;
     messenger.showSnackBar(
-      SnackBar(
-        content: Text(
-          error == null || _isOptimisticPostGone(commentsProvider)
-              ? _loadRepliesFailedMessage
-              : ErrorMessage.loadReplies(error),
-        ),
-        behavior: SnackBarBehavior.floating,
+      appSnackBar(
+        error == null || _isOptimisticPostGone(commentsProvider)
+            ? _loadRepliesFailedMessage
+            : ErrorMessage.loadReplies(error),
+        kind: SnackBarKind.error,
         action: _isOptimisticPostGone(commentsProvider)
             ? SnackBarAction(
                 label: 'Retry',
@@ -1332,10 +1302,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
               children: [
                 Align(
                   alignment: Alignment.centerLeft,
-                  child: BackButton(
-                    color: AppColors.textPrimary,
-                    onPressed: _goBack,
-                  ),
+                  child: BackButton(onPressed: _goBack),
                 ),
                 Expanded(
                   // RootNotFound also means not indexed yet or not visible
@@ -1370,54 +1337,82 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                 hasMore: commentsProvider.hasMore,
               );
 
+        final palette = context.palette;
+
         // Content with RefreshIndicator and floating SliverAppBar
         // Wrapped in Stack to add solid status bar background overlay
         return Stack(
           children: [
             RefreshIndicator(
               onRefresh: _onRefresh,
-              color: AppColors.primary,
+              color: palette.accent,
               child: CustomScrollView(
                 controller: _scrollController,
                 physics: const AlwaysScrollableScrollPhysics(),
                 slivers: [
                   // Pinned app bar that stays visible when scrolling
                   SliverAppBar(
-                    backgroundColor: AppColors.background,
+                    backgroundColor: palette.canvas,
                     surfaceTintColor: Colors.transparent,
-                    foregroundColor: AppColors.textPrimary,
+                    foregroundColor: palette.textPrimary,
                     // A deep-linked post is the sole route, so there is no
                     // implied back control; give it one that goes to the feed.
                     leading: (ModalRoute.canPopOf(context) ?? false)
                         ? null
-                        : BackButton(
-                            color: AppColors.textPrimary,
-                            onPressed: _goBack,
-                          ),
+                        : BackButton(onPressed: _goBack),
                     title: _buildCommunityTitle(),
                     centerTitle: false,
                     elevation: 0,
                     pinned: true,
                     actions: [
+                      // Share + horizontal ellipsis spaced 14px apart
+                      // (7px + 7px) to mirror the feed card action spacing
+                      // while keeping full 48x48 tap targets.
                       ShareButton(
                         url: _postWebUrl,
-                        useIconButton: true,
-                        color: AppColors.textPrimary,
+                        color: palette.textPrimary,
+                        alignment: Alignment.centerRight,
+                        padding: const EdgeInsets.only(right: 7),
                       ),
                       PostOptionsMenu(
                         post: _post,
                         sessionStamp: widget.sessionStamp,
                         onDeleted: _leaveAfterDelete,
-                        anchorBuilder: (context, controller) => IconButton(
-                          icon: const Icon(Icons.more_vert),
-                          tooltip: 'More options',
-                          onPressed: () {
-                            if (controller.isOpen) {
-                              controller.close();
-                            } else {
-                              controller.open();
-                            }
-                          },
+                        anchorBuilder: (context, controller) => Tooltip(
+                          message: 'More options',
+                          child: Semantics(
+                            button: true,
+                            label: 'More options',
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(24),
+                              onTap: () {
+                                if (controller.isOpen) {
+                                  controller.close();
+                                } else {
+                                  controller.open();
+                                }
+                              },
+                              child: ConstrainedBox(
+                                constraints: const BoxConstraints(
+                                  minWidth: 48,
+                                  minHeight: 48,
+                                ),
+                                child: Align(
+                                  alignment: Alignment.centerLeft,
+                                  widthFactor: 1,
+                                  heightFactor: 1,
+                                  child: Padding(
+                                    padding: const EdgeInsets.only(left: 7),
+                                    child: Icon(
+                                      Icons.more_horiz,
+                                      size: 18,
+                                      color: palette.textPrimary,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
                         ),
                       ),
                     ],
@@ -1450,11 +1445,9 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
 
                                   // Visual divider before comments section
                                   Container(
-                                    margin: const EdgeInsets.symmetric(
-                                      vertical: 16,
-                                    ),
-                                    height: 1,
-                                    color: AppColors.border,
+                                    margin: const EdgeInsets.only(top: 12),
+                                    height: 0.5,
+                                    color: palette.hairline,
                                   ),
 
                                   // Comments header with sort dropdown.

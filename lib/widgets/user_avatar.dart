@@ -3,7 +3,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 
-import '../constants/app_colors.dart';
 import '../constants/default_avatars.dart';
 import '../utils/default_avatar.dart';
 import '../utils/image_decode_size.dart';
@@ -34,7 +33,6 @@ class UserAvatar extends StatelessWidget {
     this.avatarUrl,
     this.fallbackColor,
     this.fallbackTextColor,
-    this.showLoadingIndicator = false,
     this.cacheManager,
     super.key,
   }) : assert(
@@ -62,9 +60,6 @@ class UserAvatar extends StatelessWidget {
   /// Bluesky-mode fallback initial colour. Defaults to white.
   final Color? fallbackTextColor;
 
-  /// Whether to show a loading spinner while the real avatar loads.
-  final bool showLoadingIndicator;
-
   /// Cache manager handed to every image this widget loads (test seam).
   final BaseCacheManager? cacheManager;
 
@@ -86,11 +81,10 @@ class UserAvatar extends StatelessWidget {
         // Disable fade animation to prevent scroll jitter
         fadeInDuration: Duration.zero,
         fadeOutDuration: Duration.zero,
-        placeholder: (context, url) =>
-            showLoadingIndicator ? _buildLoading() : _buildPlaceholderCircle(),
+        placeholder: (context, url) => _buildPlaceholderCircle(),
         errorWidget: (context, url, error) {
           if (kDebugMode) {
-            debugPrint('Error loading user avatar for $name: $error');
+            debugPrint('Error loading user avatar: ${error.runtimeType}');
           }
           return _buildFallback(context);
         },
@@ -109,7 +103,7 @@ class UserAvatar extends StatelessWidget {
     return _buildDefaultAvatar(context, DefaultAvatar.forDid(did));
   }
 
-  /// The circle shown while a real avatar loads without a spinner.
+  /// The circle shown while a real avatar loads.
   Widget _buildPlaceholderCircle() {
     if (fallbackColor != null) {
       return _buildInitial(fallbackColor!);
@@ -169,27 +163,6 @@ class UserAvatar extends StatelessWidget {
               fontWeight: FontWeight.bold,
               color: fallbackTextColor ?? Colors.white,
             ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildLoading() {
-    return Container(
-      width: size,
-      height: size,
-      decoration: const BoxDecoration(
-        color: AppColors.backgroundSecondary,
-        shape: BoxShape.circle,
-      ),
-      child: Center(
-        child: SizedBox(
-          width: size * 0.33,
-          height: size * 0.33,
-          child: const CircularProgressIndicator(
-            strokeWidth: 2,
-            color: AppColors.primary,
           ),
         ),
       ),

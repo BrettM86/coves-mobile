@@ -717,7 +717,8 @@ void main() {
     stubLikesPages(<Object>[
       LikesResponse(feed: <LikedItem>[_liked(_likedPost())]),
     ]);
-    await pumpProfile(tester);
+    const size = Size(390, 844);
+    await pumpProfile(tester, size: size);
     await tester.tap(find.text('Likes'));
     await pumpFrames(tester);
     expect(find.text('All'), findsNothing);
@@ -740,6 +741,8 @@ void main() {
     expect(find.text('All'), findsOneWidget);
     expect(find.text('Posts'), findsNWidgets(2));
     expect(find.text('Comments'), findsNWidgets(2));
+    final row = find.widgetWithText(MenuItemButton, 'All');
+    expect(size.width - tester.getTopRight(row).dx, greaterThanOrEqualTo(16));
   });
 
   testWidgets('scrolling the likes list closes an open filter menu without '

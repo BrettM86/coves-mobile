@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../constants/app_colors.dart';
+import '../theme/coves_palette.dart';
 import 'icons/lucide_icon_painter.dart';
 import 'icons/lucide_paths.dart';
 
@@ -34,7 +34,7 @@ class BotBadge extends StatelessWidget {
           child: LucideGlyph(
             LucidePaths.bot,
             size: size,
-            color: color ?? AppColors.textSecondary,
+            color: color ?? context.palette.textSecondary,
           ),
         ),
       ),

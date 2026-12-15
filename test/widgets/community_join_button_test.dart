@@ -83,6 +83,92 @@ void main() {
     );
   }
 
+  for (final style in CommunityJoinButtonStyle.values) {
+    testWidgets('$style keeps its size while join and leave are pending', (
+      tester,
+    ) async {
+      var parentTaps = 0;
+      final join = Completer<String>();
+      final leave = Completer<void>();
+      when(apiService.subscribeToCommunity(community: _communityDid))
+          .thenAnswer((_) => join.future);
+      when(apiService.unsubscribeFromCommunity(community: _communityDid))
+          .thenAnswer((_) => leave.future);
+      await pumpUnderAppTheme(
+        tester,
+        signedIn(
+          ChangeNotifierProvider<CommunitySubscriptionProvider>(
+            create: (_) => CommunitySubscriptionProvider(
+              authProvider: authProvider,
+              apiService: apiService,
+            ),
+            child: InkWell(
+              onTap: () => parentTaps++,
+              child: Center(
+                child: CommunityJoinButton(
+                  communityDid: _communityDid,
+                  style: style,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      final button = find.byType(CommunityJoinButton);
+      final target = tester.getRect(button);
+      expect(target.width, greaterThanOrEqualTo(48));
+      expect(target.height, greaterThanOrEqualTo(48));
+      await tester.tapAt(target.bottomRight - const Offset(2, 2));
+      await tester.pump();
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(tester.getRect(button), target);
+      await tester.tap(find.byType(CircularProgressIndicator));
+      await tester.pump();
+      expect(parentTaps, 0);
+      expect(
+        tester.getSemantics(find.bySemanticsLabel('Joining community')),
+        isSemantics(
+          isButton: true,
+          hasEnabledState: true,
+          isEnabled: false,
+          hasTapAction: false,
+        ),
+      );
+
+      join.complete('subscription');
+      await tester.pumpAndSettle();
+
+      final joinedTarget = tester.getRect(button);
+      expect(joinedTarget.width, greaterThanOrEqualTo(48));
+      expect(joinedTarget.height, greaterThanOrEqualTo(48));
+      await tester.tapAt(joinedTarget.bottomRight - const Offset(2, 2));
+      await tester.pump();
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(tester.getRect(button), joinedTarget);
+      await tester.tap(find.byType(CircularProgressIndicator));
+      await tester.pump();
+      expect(parentTaps, 0);
+      expect(
+        tester.getSemantics(find.bySemanticsLabel('Leaving community')),
+        isSemantics(
+          isButton: true,
+          hasEnabledState: true,
+          isEnabled: false,
+          hasTapAction: false,
+        ),
+      );
+
+      leave.complete();
+      await tester.pumpAndSettle();
+      expect(find.text('Join'), findsOneWidget);
+      verify(apiService.subscribeToCommunity(community: _communityDid))
+          .called(1);
+      verify(apiService.unsubscribeFromCommunity(community: _communityDid))
+          .called(1);
+    });
+  }
+
   group('CommunityJoinButton join failure SnackBar', () {
     testWidgets(
       'given subscribe throws a non-ApiException, when the user taps Join, '

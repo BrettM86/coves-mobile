@@ -7,7 +7,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 
-import '../../constants/app_colors.dart';
+import '../../constants/app_spacing.dart';
 import '../../constants/embed_types.dart';
 import '../../models/community.dart';
 import '../../models/image_attachment.dart';
@@ -22,12 +22,15 @@ import '../../services/coves_api_service.dart';
 import '../../services/mention_resolver.dart';
 import '../../services/own_profile_refresher.dart';
 import '../../services/profile_cache.dart';
+import '../../theme/coves_palette.dart';
 import '../../utils/error_messages.dart';
 import '../../utils/image_format.dart';
 import '../../utils/image_picker_utils.dart';
 import '../../utils/image_preparation.dart';
 import '../../utils/rich_text_composer.dart';
 import '../../utils/url_policy.dart';
+import '../../widgets/app_menu_item.dart';
+import '../../widgets/app_snack_bar.dart';
 import '../../widgets/composer/facet_editing_controller.dart';
 import '../../widgets/composer/facet_serialization.dart';
 import '../../widgets/composer/facet_text_field.dart';
@@ -39,6 +42,7 @@ import '../../widgets/icons/lucide_icon_painter.dart';
 import '../../widgets/icons/lucide_paths.dart';
 import '../../widgets/image_source_picker.dart';
 import '../../widgets/sign_in_again_dialog.dart';
+import '../../widgets/squish_on_press.dart';
 import '../compose/community_picker_screen.dart';
 import 'post_detail_screen.dart';
 
@@ -316,13 +320,8 @@ class _CreatePostScreenState extends State<CreatePostScreen>
     if (!mounted) {
       return;
     }
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        backgroundColor: Colors.red[700],
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
+    ScaffoldMessenger.of(context)
+        .showSnackBar(appSnackBar(message, kind: SnackBarKind.error));
   }
 
   Future<void> _handleSubmit() async {
@@ -342,12 +341,9 @@ class _CreatePostScreenState extends State<CreatePostScreen>
       );
     } on FacetLimitExceededException {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Too much formatting to send. Remove some and try again.',
-          ),
-          backgroundColor: AppColors.primary,
-          behavior: SnackBarBehavior.floating,
+        appSnackBar(
+          'Too much formatting to send. Remove some and try again.',
+          kind: SnackBarKind.error,
         ),
       );
       return;
@@ -384,10 +380,9 @@ class _CreatePostScreenState extends State<CreatePostScreen>
         if (!isAllowedWebUrl(url)) {
           if (mounted) {
             ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: const Text('Please enter a valid URL (http or https)'),
-                backgroundColor: Colors.red[700],
-                behavior: SnackBarBehavior.floating,
+              appSnackBar(
+                'Please enter a valid URL (http or https)',
+                kind: SnackBarKind.error,
               ),
             );
           }
@@ -514,11 +509,7 @@ class _CreatePostScreenState extends State<CreatePostScreen>
     } on Exception catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(ErrorMessage.createPost(e)),
-            backgroundColor: Colors.red[700],
-            behavior: SnackBarBehavior.floating,
-          ),
+          appSnackBar(ErrorMessage.createPost(e), kind: SnackBarKind.error),
         );
       }
     } finally {
@@ -667,17 +658,18 @@ class _CreatePostScreenState extends State<CreatePostScreen>
   Widget build(BuildContext context) {
     final authProvider = context.watch<AuthProvider>();
     final userHandle = authProvider.handle ?? 'Unknown';
+    final palette = context.palette;
 
     // NOTE: no PopScope here. When embedded in MainShellScreen's IndexedStack
     // this widget stays alive on every tab, so a local PopScope would hijack
     // system back shell-wide. The shell owns back handling: back on this tab
     // switches to Home and the draft stays alive in the IndexedStack.
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: palette.canvas,
       appBar: AppBar(
-        backgroundColor: AppColors.background,
+        backgroundColor: palette.canvas,
         surfaceTintColor: Colors.transparent,
-        foregroundColor: AppColors.textPrimary,
+        foregroundColor: palette.textPrimary,
         title: const Text('Create Post'),
         elevation: 0,
         automaticallyImplyLeading: false,
@@ -696,33 +688,36 @@ class _CreatePostScreenState extends State<CreatePostScreen>
         actions: [
           Padding(
             padding: const EdgeInsets.only(right: 8),
-            child: TextButton(
-              onPressed: _canSubmit ? _handleSubmit : null,
-              style: TextButton.styleFrom(
-                backgroundColor: _canSubmit
-                    ? AppColors.primary
-                    : AppColors.textSecondary.withValues(alpha: 0.3),
-                foregroundColor: AppColors.textPrimary,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 8,
+            child: SquishOnPress.subtle(
+              enabled: _canSubmit,
+              child: TextButton(
+                onPressed: _canSubmit ? _handleSubmit : null,
+                style: TextButton.styleFrom(
+                  backgroundColor: _canSubmit
+                      ? palette.accent
+                      : palette.textSecondary.withValues(alpha: 0.3),
+                  foregroundColor: palette.onPrimary,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 8,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(20),
+                  ),
                 ),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(20),
-                ),
-              ),
-              child: _isSubmitting
-                  ? const SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        valueColor: AlwaysStoppedAnimation<Color>(
-                          AppColors.textPrimary,
+                child: _isSubmitting
+                    ? SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          valueColor: AlwaysStoppedAnimation<Color>(
+                            palette.textPrimary,
+                          ),
                         ),
-                      ),
-                    )
-                  : const Text('Post'),
+                      )
+                    : const Text('Post'),
+              ),
             ),
           ),
         ],
@@ -733,7 +728,7 @@ class _CreatePostScreenState extends State<CreatePostScreen>
             Expanded(
               child: SingleChildScrollView(
                 controller: _scrollController,
-                padding: const EdgeInsets.all(16),
+                padding: AppSpacing.screenPadding,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -745,7 +740,7 @@ class _CreatePostScreenState extends State<CreatePostScreen>
                     // User info row
                     _buildUserInfo(userHandle),
 
-                    const SizedBox(height: 24),
+                    const SizedBox(height: AppSpacing.sectionGap),
 
                     // Title field
                     _buildTextField(
@@ -788,13 +783,13 @@ class _CreatePostScreenState extends State<CreatePostScreen>
 
                     _buildAddImageButton(),
 
-                    const SizedBox(height: 24),
+                    const SizedBox(height: AppSpacing.sectionGap),
 
                     // Language dropdown and NSFW toggle
                     Row(
                       children: [
                         // Language dropdown
-                        Expanded(child: _buildLanguageDropdown()),
+                        Expanded(child: _buildLanguageMenu()),
 
                         const SizedBox(width: 16),
 
@@ -809,7 +804,7 @@ class _CreatePostScreenState extends State<CreatePostScreen>
                       ],
                     ),
 
-                    const SizedBox(height: 24),
+                    const SizedBox(height: AppSpacing.sectionGap),
                   ],
                 ),
               ),
@@ -819,7 +814,7 @@ class _CreatePostScreenState extends State<CreatePostScreen>
               listenable: _bodyFocusNode,
               builder: (context, _) => _bodyFocusNode.hasFocus
                   ? ColoredBox(
-                      color: AppColors.backgroundSecondary,
+                      color: palette.surface,
                       child: Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 8),
                         child: FormattingToolbar(controller: _bodyController),
@@ -834,6 +829,7 @@ class _CreatePostScreenState extends State<CreatePostScreen>
   }
 
   Widget _buildBodyField() {
+    final palette = context.palette;
     return FacetTextField(
       controller: _bodyController,
       focusNode: _bodyFocusNode,
@@ -841,53 +837,56 @@ class _CreatePostScreenState extends State<CreatePostScreen>
       maxLength: kContentMaxLength,
       autocorrect: false,
       textCapitalization: TextCapitalization.sentences,
-      style: const TextStyle(color: AppColors.textPrimary, fontSize: 16),
+      style: TextStyle(color: palette.textPrimary, fontSize: 16),
       decoration: _inputDecoration('What are your thoughts?'),
     );
   }
 
   Widget _buildCommunitySelector() {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: _selectCommunity,
-        borderRadius: BorderRadius.circular(12),
-        child: Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: AppColors.backgroundSecondary,
-            border: Border.all(color: AppColors.border),
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: Row(
-            children: [
-              const Icon(
-                Icons.workspaces_outlined,
-                color: AppColors.textSecondary,
-                size: 20,
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  _selectedCommunity?.displayName ??
-                      _selectedCommunity?.name ??
-                      'Select a community',
-                  style: TextStyle(
-                    color: _selectedCommunity != null
-                        ? AppColors.textPrimary
-                        : AppColors.textSecondary,
-                    fontSize: 16,
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+    final palette = context.palette;
+    return SquishOnPress.subtle(
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: _selectCommunity,
+          borderRadius: BorderRadius.circular(12),
+          child: Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: palette.surface,
+              border: Border.all(color: palette.border),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Row(
+              children: [
+                Icon(
+                  Icons.workspaces_outlined,
+                  color: palette.textSecondary,
+                  size: 20,
                 ),
-              ),
-              const Icon(
-                Icons.chevron_right,
-                color: AppColors.textSecondary,
-                size: 20,
-              ),
-            ],
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    _selectedCommunity?.displayName ??
+                        _selectedCommunity?.name ??
+                        'Select a community',
+                    style: TextStyle(
+                      color: _selectedCommunity != null
+                          ? palette.textPrimary
+                          : palette.textSecondary,
+                      fontSize: 16,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                Icon(
+                  Icons.chevron_right,
+                  color: palette.textSecondary,
+                  size: 20,
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -895,6 +894,7 @@ class _CreatePostScreenState extends State<CreatePostScreen>
   }
 
   Widget _buildAddImageButton() {
+    final palette = context.palette;
     final onTap =
         _images.remaining > 0 && !_isSubmitting && _preparingImageCount == 0
         ? _addImages
@@ -909,37 +909,36 @@ class _CreatePostScreenState extends State<CreatePostScreen>
         label: 'Add image…',
         excludeSemantics: true,
         onTap: onTap,
-        child: TextButton.icon(
-          onPressed: onTap,
-          style: TextButton.styleFrom(
-            foregroundColor: AppColors.textSecondary,
-            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 12),
+        child: SquishOnPress.subtle(
+          enabled: onTap != null,
+          child: TextButton.icon(
+            onPressed: onTap,
+            style: TextButton.styleFrom(
+              foregroundColor: palette.textSecondary,
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 12),
+            ),
+            icon: LucideGlyph(
+              LucidePaths.imagePlus,
+              size: 20,
+              color: onTap != null ? palette.textSecondary : palette.textMuted,
+            ),
+            label: const Text('Add image', style: TextStyle(fontSize: 16)),
           ),
-          icon: LucideGlyph(
-            LucidePaths.imagePlus,
-            size: 20,
-            color: onTap != null
-                ? AppColors.textSecondary
-                : AppColors.textMuted,
-          ),
-          label: const Text('Add image', style: TextStyle(fontSize: 16)),
         ),
       ),
     );
   }
 
   Widget _buildUserInfo(String handle) {
+    final palette = context.palette;
     return Row(
       children: [
-        const Icon(Icons.person, color: AppColors.textSecondary, size: 16),
+        Icon(Icons.person, color: palette.textSecondary, size: 16),
         const SizedBox(width: 8),
         Flexible(
           child: Text(
             '@$handle',
-            style: const TextStyle(
-              color: AppColors.textSecondary,
-              fontSize: 14,
-            ),
+            style: TextStyle(color: palette.textSecondary, fontSize: 14),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),
@@ -959,6 +958,7 @@ class _CreatePostScreenState extends State<CreatePostScreen>
     TextInputAction? textInputAction,
     TextCapitalization textCapitalization = TextCapitalization.sentences,
   }) {
+    final palette = context.palette;
     // For multiline fields, use newline action and multiline keyboard
     final isMultiline = minLines != null && minLines > 1;
     final effectiveKeyboardType =
@@ -977,69 +977,71 @@ class _CreatePostScreenState extends State<CreatePostScreen>
       keyboardType: effectiveKeyboardType,
       textInputAction: effectiveTextInputAction,
       textCapitalization: textCapitalization,
-      style: const TextStyle(color: AppColors.textPrimary, fontSize: 16),
+      style: TextStyle(color: palette.textPrimary, fontSize: 16),
       decoration: _inputDecoration(hintText),
     );
   }
 
   InputDecoration _inputDecoration(String hintText) {
+    final palette = context.palette;
     return InputDecoration(
       hintText: hintText,
-      hintStyle: const TextStyle(color: AppColors.textPlaceholder),
+      hintStyle: TextStyle(color: palette.textMuted),
       filled: true,
-      fillColor: AppColors.backgroundTertiary,
-      counterStyle: const TextStyle(color: AppColors.textSecondary),
+      fillColor: palette.recessed,
+      counterStyle: TextStyle(color: palette.textSecondary),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: AppColors.inputBorder),
+        borderSide: BorderSide(color: palette.border),
       ),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: AppColors.inputBorder),
+        borderSide: BorderSide(color: palette.border),
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: AppColors.primary, width: 2),
+        borderSide: BorderSide(color: palette.accent, width: 2),
       ),
       contentPadding: const EdgeInsets.all(16),
     );
   }
 
-  Widget _buildLanguageDropdown() {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12),
-      decoration: BoxDecoration(
-        color: AppColors.backgroundSecondary,
-        border: Border.all(color: AppColors.border),
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: DropdownButtonHideUnderline(
-        child: DropdownButton<String>(
-          value: _language,
-          isExpanded: true,
-          dropdownColor: AppColors.backgroundSecondary,
-          style: const TextStyle(color: AppColors.textPrimary, fontSize: 16),
-          icon: const Icon(
-            Icons.arrow_drop_down,
-            color: AppColors.textSecondary,
+  Widget _buildLanguageMenu() {
+    final palette = context.palette;
+    return MenuAnchor(
+      menuChildren: [
+        for (final entry in languages.entries)
+          AppMenuItem(
+            label: entry.value,
+            selected: _language == entry.key,
+            onPressed: () => setState(() => _language = entry.key),
           ),
-          items: languages.entries.map((entry) {
-            return DropdownMenuItem<String>(
-              value: entry.key,
+      ],
+      builder: (context, controller, _) => OutlinedButton(
+        style: OutlinedButton.styleFrom(
+          backgroundColor: palette.surface,
+          foregroundColor: palette.textPrimary,
+          side: BorderSide(color: palette.border),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          minimumSize: const Size(0, 48),
+        ),
+        onPressed: () =>
+            controller.isOpen ? controller.close() : controller.open(),
+        child: Row(
+          children: [
+            Expanded(
               child: Text(
-                entry.value,
+                languages[_language]!,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 16),
               ),
-            );
-          }).toList(),
-          onChanged: (value) {
-            if (value != null) {
-              setState(() {
-                _language = value;
-              });
-            }
-          },
+            ),
+            Icon(Icons.arrow_drop_down, color: palette.textSecondary),
+          ],
         ),
       ),
     );

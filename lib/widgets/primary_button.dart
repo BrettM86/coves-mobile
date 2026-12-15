@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
-import '../constants/app_colors.dart';
+import '../constants/app_motion.dart';
+import '../theme/coves_palette.dart';
+import 'squish_on_press.dart';
 
 enum ButtonVariant { solid, outline, tertiary }
 
@@ -46,6 +48,8 @@ class _PrimaryButtonState extends State<PrimaryButton> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
+    final onPrimary = Theme.of(context).colorScheme.onPrimary;
     return SizedBox(
       width: MediaQuery.of(context).size.width * 0.75,
       height: 52,
@@ -59,48 +63,52 @@ class _PrimaryButtonState extends State<PrimaryButton> {
         label: widget.title,
         onTap: widget.disabled ? null : widget.onPressed,
         excludeSemantics: true,
-        child: GestureDetector(
-          onTapDown: (_) => setState(() => _isPressed = true),
-          onTapUp: (_) => setState(() => _isPressed = false),
-          onTapCancel: () => setState(() => _isPressed = false),
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 150),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(100),
-              color: _getBackgroundColor(),
-              border: _getBorder(),
-              boxShadow: _getBoxShadow(),
-            ),
-            child: Material(
-              color: Colors.transparent,
-              child: InkWell(
-                onTap: widget.disabled ? null : widget.onPressed,
+        child: SquishOnPress.subtle(
+          enabled: !widget.disabled,
+          child: GestureDetector(
+            onTapDown: (_) => setState(() => _isPressed = true),
+            onTapUp: (_) => setState(() => _isPressed = false),
+            onTapCancel: () => setState(() => _isPressed = false),
+            child: AnimatedContainer(
+              duration: AppMotion.duration(
+                context,
+                _isPressed ? AppMotion.press : AppMotion.release,
+              ),
+              decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(100),
-                splashFactory: NoSplash.splashFactory,
-                highlightColor: Colors.transparent,
-                child: Center(
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (widget.icon != null) ...[
-                        widget.icon!,
-                        const SizedBox(width: 10),
-                      ],
-                      Text(
-                        widget.title,
-                        style: TextStyle(
-                          fontSize: widget.variant == ButtonVariant.tertiary
-                              ? 14
-                              : 16,
-                          fontWeight: widget.variant == ButtonVariant.tertiary
-                              ? FontWeight.w600
-                              : FontWeight.w700,
-                          color: _getTextColor(),
-                          letterSpacing: 0.3,
+                color: _getBackgroundColor(palette),
+                border: _getBorder(palette),
+                boxShadow: _getBoxShadow(palette),
+              ),
+              child: Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  onTap: widget.disabled ? null : widget.onPressed,
+                  borderRadius: BorderRadius.circular(100),
+                  child: Center(
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (widget.icon != null) ...[
+                          widget.icon!,
+                          const SizedBox(width: 10),
+                        ],
+                        Text(
+                          widget.title,
+                          style: TextStyle(
+                            fontSize: widget.variant == ButtonVariant.tertiary
+                                ? 14
+                                : 16,
+                            fontWeight: widget.variant == ButtonVariant.tertiary
+                                ? FontWeight.w600
+                                : FontWeight.w700,
+                            color: _getTextColor(palette, onPrimary),
+                            letterSpacing: 0.3,
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -111,75 +119,75 @@ class _PrimaryButtonState extends State<PrimaryButton> {
     );
   }
 
-  Color _getBackgroundColor() {
+  Color _getBackgroundColor(CovesPalette palette) {
     if (widget.disabled) {
-      return _getBaseBackgroundColor().withValues(alpha: 0.4);
+      return _getBaseBackgroundColor(palette).withValues(alpha: 0.4);
     }
     if (_isPressed) {
-      return _getPressedBackgroundColor();
+      return _getPressedBackgroundColor(palette);
     }
-    return _getBaseBackgroundColor();
+    return _getBaseBackgroundColor(palette);
   }
 
-  Color _getBaseBackgroundColor() {
+  Color _getBaseBackgroundColor(CovesPalette palette) {
     switch (widget.variant) {
       case ButtonVariant.solid:
-        return AppColors.coral;
+        return palette.accent;
       case ButtonVariant.outline:
         return Colors.transparent;
       case ButtonVariant.tertiary:
-        return AppColors.backgroundSecondary;
+        return palette.surface;
     }
   }
 
-  Color _getPressedBackgroundColor() {
+  Color _getPressedBackgroundColor(CovesPalette palette) {
     switch (widget.variant) {
       case ButtonVariant.solid:
-        return AppColors.coralDark;
+        return palette.accent.withValues(alpha: 0.85);
       case ButtonVariant.outline:
-        return AppColors.coral.withValues(alpha: 0.1);
+        return palette.accent.withValues(alpha: 0.1);
       case ButtonVariant.tertiary:
-        return AppColors.backgroundTertiary;
+        return palette.recessed;
     }
   }
 
-  Color _getTextColor() {
+  Color _getTextColor(CovesPalette palette, Color onPrimary) {
     if (widget.disabled) {
-      return _getBaseTextColor().withValues(alpha: 0.5);
+      return _getBaseTextColor(palette, onPrimary).withValues(alpha: 0.5);
     }
-    return _getBaseTextColor();
+    return _getBaseTextColor(palette, onPrimary);
   }
 
-  Color _getBaseTextColor() {
+  Color _getBaseTextColor(CovesPalette palette, Color onPrimary) {
     switch (widget.variant) {
       case ButtonVariant.solid:
-        return AppColors.background;
+        return onPrimary;
       case ButtonVariant.outline:
-        return AppColors.textPrimary;
+        return palette.textPrimary;
       case ButtonVariant.tertiary:
-        return AppColors.textSecondary;
+        return palette.textSecondary;
     }
   }
 
-  Border? _getBorder() {
+  Border? _getBorder(CovesPalette palette) {
     switch (widget.variant) {
       case ButtonVariant.solid:
         return null;
       case ButtonVariant.outline:
         return Border.all(
           color: widget.disabled
-              ? AppColors.coral.withValues(alpha: 0.3)
+              ? palette.accent.withValues(alpha: 0.3)
               : _isPressed
-              ? AppColors.coralLight
-              : AppColors.coral,
+              ? palette.accent.withValues(alpha: 0.75)
+              : palette.accent,
           width: 2,
         );
       case ButtonVariant.tertiary:
-        return Border.all(color: AppColors.border);
+        return Border.all(color: palette.border);
     }
   }
 
-  List<BoxShadow>? _getBoxShadow() {
+  List<BoxShadow>? _getBoxShadow(CovesPalette palette) {
     if (widget.disabled || widget.variant != ButtonVariant.solid) {
       return null;
     }
@@ -191,7 +199,7 @@ class _PrimaryButtonState extends State<PrimaryButton> {
     return [
       // Subtle bottom shadow
       BoxShadow(
-        color: AppColors.coralDark.withValues(alpha: 0.3),
+        color: palette.accent.withValues(alpha: 0.3),
         blurRadius: 8,
         offset: const Offset(0, 4),
       ),

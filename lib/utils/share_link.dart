@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 
 import '../services/link_sharer.dart';
+import '../widgets/app_snack_bar.dart';
 
 /// Hands [url] to the ambient [LinkSharer] and reports the two ways that
 /// fails: no link could be built, or the share itself did not go through.
@@ -89,7 +90,6 @@ Rect globalRectOf(BuildContext? context) {
 }
 
 void _showFailure(BuildContext context, String message) {
-  ScaffoldMessenger.of(context).showSnackBar(
-    SnackBar(content: Text(message), behavior: SnackBarBehavior.floating),
-  );
+  ScaffoldMessenger.of(context)
+      .showSnackBar(appSnackBar(message, kind: SnackBarKind.error));
 }

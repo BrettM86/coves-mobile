@@ -33,6 +33,104 @@ void main() {
     return (topRight.dx - topLeft.dx) / 40;
   }
 
+  Widget subtleControl({bool enabled = true}) => SquishOnPress.subtle(
+    enabled: enabled,
+    child: const ColoredBox(
+      color: Color(0xFF000000),
+      child: SizedBox(key: targetKey, width: 40, height: 40),
+    ),
+  );
+
+  testWidgets('disabled subtle controls stay full size while held', (
+    tester,
+  ) async {
+    await tester.pumpWidget(Center(child: subtleControl(enabled: false)));
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.byKey(targetKey)),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 90));
+    expect(drawnScale(tester), 1.0);
+    await gesture.up();
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets(
+    'disabling a held subtle control restores full size immediately',
+    (tester) async {
+      await tester.pumpWidget(Center(child: subtleControl()));
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.byKey(targetKey)),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 90));
+      expect(drawnScale(tester), closeTo(0.97, 0.001));
+
+      await tester.pumpWidget(Center(child: subtleControl(enabled: false)));
+      expect(drawnScale(tester), 1.0);
+      await gesture.up();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 75));
+      expect(drawnScale(tester), 1.0);
+    },
+  );
+
+  testWidgets('subtle press releases as a drag scrolls before lift', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: SingleChildScrollView(
+          child: Column(
+            children: [
+              const SizedBox(height: 200),
+              subtleControl(),
+              const SizedBox(height: 1200),
+            ],
+          ),
+        ),
+      ),
+    );
+    final target = find.byKey(targetKey);
+    final start = tester.getCenter(target);
+    final gesture = await tester.startGesture(start);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 90));
+    expect(drawnScale(tester), closeTo(0.97, 0.001));
+
+    await gesture.moveBy(const Offset(0, -40));
+    await tester.pump();
+    await gesture.moveBy(const Offset(0, -40));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 150));
+    expect(tester.getCenter(target).dy, lessThan(start.dy));
+    expect(drawnScale(tester), 1.0);
+    await gesture.up();
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('subtle controls compress in 90ms and return in 150ms', (
+    tester,
+  ) async {
+    await tester.pumpWidget(Center(child: subtleControl()));
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.byKey(targetKey)),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 45));
+    expect(drawnScale(tester), inExclusiveRange(0.97, 1.0));
+    await tester.pump(const Duration(milliseconds: 45));
+    expect(drawnScale(tester), closeTo(0.97, 0.001));
+
+    await gesture.up();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 75));
+    expect(drawnScale(tester), inExclusiveRange(0.97, 1.0));
+    await tester.pump(const Duration(milliseconds: 75));
+    expect(drawnScale(tester), 1.0);
+  });
+
   testWidgets('shrinks while held, overshoots on release, settles at full '
       'size, and the tap still lands', (tester) async {
     var taps = 0;

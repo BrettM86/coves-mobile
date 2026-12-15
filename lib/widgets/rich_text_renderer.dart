@@ -7,9 +7,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:go_router/go_router.dart';
 
-import '../constants/app_colors.dart';
 import '../models/facet.dart';
-import '../theme/rich_text_palette.dart';
+import '../theme/coves_palette.dart';
 import '../utils/block_lines.dart';
 import '../utils/image_layout.dart';
 import '../utils/url_launcher.dart';
@@ -554,9 +553,10 @@ class _RichTextRendererState extends State<RichTextRenderer> {
     List<_ResolvedFacet> inlineFacets,
     TextStyle? baseStyle,
   ) {
+    final palette = context.palette;
     final level = (block.feature as BlockquoteFacetFeature).level;
     final quoteStyle = (baseStyle ?? const TextStyle()).merge(
-      const TextStyle(color: AppColors.textSecondary),
+      TextStyle(color: palette.textSecondary),
     );
 
     final children = _blockWidgets(
@@ -590,7 +590,7 @@ class _RichTextRendererState extends State<RichTextRenderer> {
         decoration: BoxDecoration(
           border: Border(
             left: BorderSide(
-              color: AppColors.teal.withValues(alpha: 0.6),
+              color: palette.link.withValues(alpha: 0.6),
               width: 3,
             ),
           ),
@@ -672,18 +672,14 @@ class _RichTextRendererState extends State<RichTextRenderer> {
       fit: BoxFit.cover,
       fadeInDuration: Duration.zero,
       fadeOutDuration: Duration.zero,
-      placeholder: (context, url) => MediaFill(
-        iconColor: kDetailMediaFill.iconColor,
-        iconSize: kDetailMediaFill.iconSize,
-      ),
+      placeholder: (context, url) => const MediaFill(style: kDetailMediaFill),
       errorWidget: (context, url, error) => ImageLoadError(
         url: url,
         error: error,
         cacheManager: cacheManager,
-        fallback: MediaFill(
+        fallback: const MediaFill(
           icon: Icons.broken_image,
-          iconColor: kDetailMediaFill.iconColor,
-          iconSize: kDetailMediaFill.iconSize,
+          style: kDetailMediaFill,
         ),
       ),
     );
@@ -721,16 +717,19 @@ class _RichTextRendererState extends State<RichTextRenderer> {
     List<_ResolvedFacet> inlineFacets,
     TextStyle? baseStyle,
   ) {
-    final codeStyle = _monospace(baseStyle ?? const TextStyle());
+    final palette = context.palette;
+    final codeStyle = _monospace(
+      (baseStyle ?? const TextStyle()).copyWith(color: palette.textPrimary),
+    );
     final language = feature.language;
 
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
-        color: AppColors.backgroundTertiary,
+        color: palette.recessed,
         borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: AppColors.border),
+        border: Border.all(color: palette.border),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -744,7 +743,7 @@ class _RichTextRendererState extends State<RichTextRenderer> {
                 child: Text(
                   language,
                   style: _monospace(
-                    const TextStyle(color: AppColors.textMuted, fontSize: 11),
+                    TextStyle(color: palette.textMeta, fontSize: 11),
                   ),
                 ),
               ),
@@ -755,7 +754,7 @@ class _RichTextRendererState extends State<RichTextRenderer> {
               // Code is literal (no inline facet styling), except spoilers:
               // concealment beats literalness, so spoiler ranges are
               // redacted here too instead of leaking in plain sight
-              TextSpan(children: _codeBlockSpans(block, inlineFacets)),
+              TextSpan(children: _codeBlockSpans(context, block, inlineFacets)),
               style: codeStyle,
               softWrap: false,
             ),
@@ -787,9 +786,11 @@ class _RichTextRendererState extends State<RichTextRenderer> {
   /// reveal/hide), keyed by the spoiler's full char range so reveal state
   /// is shared with any inline rendering of the same facet.
   List<InlineSpan> _codeBlockSpans(
+    BuildContext context,
     _ResolvedBlock block,
     List<_ResolvedFacet> inlineFacets,
   ) {
+    final palette = context.palette;
     final text = widget.text;
     final spoilers = inlineFacets
         .where(
@@ -833,9 +834,7 @@ class _RichTextRendererState extends State<RichTextRenderer> {
           TextSpan(
             text: text.substring(segStart, segEnd),
             style: TextStyle(
-              backgroundColor: AppColors.backgroundTertiary.withValues(
-                alpha: 0.5,
-              ),
+              backgroundColor: palette.recessed.withValues(alpha: 0.5),
             ),
             recognizer: tapRecognizer,
           ),
@@ -848,9 +847,9 @@ class _RichTextRendererState extends State<RichTextRenderer> {
         spans.add(
           TextSpan(
             text: _concealed(text.substring(segStart, segEnd)),
-            style: const TextStyle(
+            style: TextStyle(
               color: Colors.transparent,
-              backgroundColor: AppColors.backgroundTertiary,
+              backgroundColor: palette.recessed,
             ),
             recognizer: tapRecognizer,
             semanticsLabel: reason != null
@@ -971,7 +970,7 @@ class _RichTextRendererState extends State<RichTextRenderer> {
             decorations.add(TextDecoration.lineThrough);
           case CodeFacetFeature():
             style = _monospace(style)
-                .copyWith(backgroundColor: AppColors.backgroundTertiary);
+                .copyWith(backgroundColor: context.palette.recessed);
           case LinkFacetFeature(uri: final uri):
             // A link the app won't open is never drawn as a link: a non
             // http(s) or hostless uri renders as plain body text with no
@@ -980,7 +979,7 @@ class _RichTextRendererState extends State<RichTextRenderer> {
               if (widget.linkStyle != null) {
                 style = style.merge(widget.linkStyle);
               } else {
-                style = style.copyWith(color: RichTextPalette.link);
+                style = style.copyWith(color: context.palette.link);
                 decorations.add(TextDecoration.underline);
               }
               onTap ??= () {
@@ -989,7 +988,7 @@ class _RichTextRendererState extends State<RichTextRenderer> {
             }
           case MentionFacetFeature(did: final did):
             style = style.copyWith(
-              color: RichTextPalette.mention,
+              color: context.palette.accent,
               // Only set a weight when none is set yet, so an already-merged
               // bold (w700) isn't clobbered down to w600
               fontWeight: style.fontWeight ?? FontWeight.w600,
@@ -1016,7 +1015,7 @@ class _RichTextRendererState extends State<RichTextRenderer> {
                 fontStyle: FontStyle.italic,
                 // Muted color only when no earlier feature (link/mention)
                 // already set one
-                color: style.color ?? AppColors.textSecondary,
+                color: style.color ?? context.palette.textSecondary,
               );
             }
           case HeadingFacetFeature():
@@ -1026,7 +1025,7 @@ class _RichTextRendererState extends State<RichTextRenderer> {
           case CodeBlockFacetFeature():
             if (approximateBlocks) {
               style = _monospace(style)
-                  .copyWith(backgroundColor: AppColors.backgroundTertiary);
+                  .copyWith(backgroundColor: context.palette.recessed);
             }
           case ImageFacetFeature():
             break; // Accepted placements render as blocks, rejected as text
@@ -1042,10 +1041,11 @@ class _RichTextRendererState extends State<RichTextRenderer> {
 
     String? semanticsLabel;
     if (spoiler != null) {
+      final palette = context.palette;
       final key = '${spoiler.charStart}:${spoiler.charEnd}';
       if (_revealedSpoilers.contains(key)) {
         style = style.copyWith(
-          backgroundColor: AppColors.backgroundTertiary.withValues(alpha: 0.5),
+          backgroundColor: palette.recessed.withValues(alpha: 0.5),
         );
         // Revealed: onTap YIELDS to link/mention, so a revealed spoilered
         // link launches (and consequently cannot be re-hidden) — deliberate
@@ -1056,7 +1056,7 @@ class _RichTextRendererState extends State<RichTextRenderer> {
         runText = _concealed(runText);
         style = style.copyWith(
           color: Colors.transparent,
-          backgroundColor: AppColors.backgroundTertiary,
+          backgroundColor: palette.recessed,
           decoration: TextDecoration.none,
         );
         // Screen readers must not speak the concealed text

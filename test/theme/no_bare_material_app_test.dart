@@ -22,7 +22,7 @@ const _maxArgLines = 40;
 ///
 /// This list may SHRINK and must never grow: it is harness debt, not a
 /// design. Each entry renders in Material's stock light theme - Roboto,
-/// `black87` - while production renders Inter on `0xFF0B0F14`, so whatever
+/// `black87` - while production uses the app theme, so whatever
 /// they assert about layout or color is asserted about an app that does not
 /// exist. Porting one to `pumpUnderAppTheme` is the fix; deleting its line
 /// here is how you record that.

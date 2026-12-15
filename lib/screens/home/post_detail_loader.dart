@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
-import '../../constants/app_colors.dart';
 import '../../models/community_moderation.dart';
 import '../../models/moderation.dart';
 import '../../models/post.dart';
@@ -18,6 +17,7 @@ import '../../services/community_record_catch_up.dart';
 import '../../services/coves_api_service.dart';
 import '../../services/post_change_broadcast.dart';
 import '../../services/viewer_state_hydrator.dart';
+import '../../theme/coves_palette.dart';
 import '../../utils/community_handle_utils.dart';
 import '../../utils/error_messages.dart';
 import '../../utils/post_detail_route.dart';
@@ -508,11 +508,12 @@ class _PostDetailLoaderState extends State<PostDetailLoader> {
 
   /// Wraps loading/error bodies in a Scaffold so the user can always leave
   Widget _buildScaffold(Widget body) {
+    final palette = context.palette;
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: palette.canvas,
       appBar: AppBar(
-        backgroundColor: AppColors.background,
-        foregroundColor: AppColors.textPrimary,
+        backgroundColor: palette.canvas,
+        foregroundColor: palette.textPrimary,
         elevation: 0,
         leading: BackButton(onPressed: _goBack),
       ),

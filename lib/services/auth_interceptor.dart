@@ -105,6 +105,7 @@ InterceptorsWrapper createAuthInterceptor({
       // and are logged the same way.
       final privateNotification =
           isPrivateNotificationPath(error.requestOptions.path) ||
+          isPrivateSearchPath(error.requestOptions.path) ||
           isPrivateLikesPath(error.requestOptions.path) ||
           isPrivateFeedInteractionsPath(error.requestOptions.path) ||
           isPrivateEmailVerificationPath(error.requestOptions.path);

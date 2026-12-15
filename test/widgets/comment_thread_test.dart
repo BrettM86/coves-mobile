@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:coves_flutter/constants/app_colors.dart';
+import 'package:coves_flutter/constants/app_theme.dart';
 import 'package:coves_flutter/models/comment.dart';
 import 'package:coves_flutter/models/post.dart';
 import 'package:coves_flutter/providers/auth_provider.dart';
@@ -129,6 +130,7 @@ void main() {
     List<ThreadViewComment> ancestors = const [],
     String? focusedCommentUri,
     Key? focusedCommentKey,
+    bool disableAnimations = false,
   }) {
     return MultiProvider(
       providers: [
@@ -137,6 +139,12 @@ void main() {
         ChangeNotifierProvider<BlockProvider>.value(value: blockProvider),
       ],
       child: MaterialApp(
+        theme: AppTheme.dark,
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context)
+              .copyWith(disableAnimations: disableAnimations),
+          child: child!,
+        ),
         home: Scaffold(
           body: SingleChildScrollView(
             child: CommentThread(
@@ -159,6 +167,90 @@ void main() {
       ),
     );
   }
+
+  group('CommentThread motion', () {
+    final thread = createThread(
+      uri: 'parent',
+      replyCount: 10,
+      replies: List.generate(10, (index) => createThread(uri: 'reply/$index')),
+    );
+
+    Widget conversation({required bool collapsed, bool reduced = false}) =>
+        createTestWidget(
+          thread,
+          disableAnimations: reduced,
+          collapsedComments: collapsed ? const {'parent'} : const {},
+        );
+
+    testWidgets('a long reply list stays close to its parent and resizes '
+        'in 250ms each way', (tester) async {
+      final parent = find.byType(CommentCard).first;
+      final replies = find.byKey(const ValueKey('reply/0'));
+      await tester.pumpWidget(conversation(collapsed: true));
+      await tester.pumpAndSettle();
+      final top = tester.getTopLeft(parent);
+      final collapsedHeight = tester.getSize(parent).height;
+
+      await tester.pumpWidget(conversation(collapsed: false));
+      await tester.pump(const Duration(milliseconds: 40));
+      expect(tester.getTopLeft(parent), top);
+      expect(
+        tester.getTopLeft(replies).dy,
+        closeTo(tester.getBottomLeft(parent).dy, 6),
+      );
+      await tester.pump(const Duration(milliseconds: 210));
+      final height = tester.getSize(find.byType(CommentThread).first).height;
+      await tester.pumpAndSettle();
+      expect(tester.getSize(find.byType(CommentThread).first).height, height);
+
+      await tester.pumpWidget(conversation(collapsed: true));
+      await tester.pump(const Duration(milliseconds: 250));
+      await tester.pump();
+      expect(tester.getTopLeft(parent), top);
+      expect(
+        tester.getSize(find.byType(CommentThread).first).height,
+        collapsedHeight,
+      );
+    });
+
+    testWidgets('switching reduced motion preserves expanded reply state', (
+      tester,
+    ) async {
+      final replyCard = find.descendant(
+        of: find.byKey(const ValueKey('reply/0')),
+        matching: find.byType(CommentCard),
+      );
+      await tester.pumpWidget(conversation(collapsed: false));
+      final replyBody = find.descendant(
+        of: replyCard,
+        matching: find.text('Test comment'),
+      );
+      final original = tester.state(replyCard);
+      final originalBody = tester.element(replyBody);
+      await tester.pumpWidget(conversation(collapsed: false, reduced: true));
+      expect(tester.state(replyCard), same(original));
+      expect(tester.element(replyBody), same(originalBody));
+      await tester.pumpWidget(conversation(collapsed: false));
+      expect(tester.state(replyCard), same(original));
+      expect(tester.element(replyBody), same(originalBody));
+    });
+
+    testWidgets('reduced motion shows the final layout immediately', (
+      tester,
+    ) async {
+      final root = find.byType(CommentThread).first;
+      await tester.pumpWidget(conversation(collapsed: false, reduced: true));
+      await tester.pumpAndSettle();
+      final expandedHeight = tester.getSize(root).height;
+      await tester.pumpWidget(conversation(collapsed: true, reduced: true));
+      expect(find.byKey(const ValueKey('reply/0')), findsNothing);
+      final collapsedHeight = tester.getSize(root).height;
+      await tester.pumpAndSettle();
+      expect(tester.getSize(root).height, collapsedHeight);
+      await tester.pumpWidget(conversation(collapsed: false, reduced: true));
+      expect(tester.getSize(root).height, expandedHeight);
+    });
+  });
 
   group('CommentThread rendering', () {
     testWidgets('renders comment content', (tester) async {

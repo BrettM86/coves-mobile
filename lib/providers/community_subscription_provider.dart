@@ -46,8 +46,8 @@ class CommunitySubscriptionProvider with ChangeNotifier {
   // Map of community DID -> subscribed state
   final Map<String, bool> _subscriptions = {};
 
-  // Map of community DID -> in-flight request flag
-  final Map<String, bool> _pendingRequests = {};
+  // Each in-flight toggle retains the subscription state it started with.
+  final Map<String, bool> _pendingToggles = {};
 
   // Communities the user explicitly toggled this session. Their local state
   // is authoritative: viewer snapshots fetched right after a toggle can
@@ -67,7 +67,12 @@ class CommunitySubscriptionProvider with ChangeNotifier {
 
   /// Check if a request is pending for a community
   bool isPending(String communityDid) =>
-      _pendingRequests[communityDid] ?? false;
+      _pendingToggles.containsKey(communityDid);
+
+  /// Null when idle. Unlike the optimistic value, this stays stable through
+  /// rollback while an unexpected error is being reported.
+  bool? subscriptionBeforePendingToggle(String communityDid) =>
+      _pendingToggles[communityDid];
 
   /// Check if initial subscription load is in progress
   bool get isLoading => _isLoading;
@@ -93,7 +98,7 @@ class CommunitySubscriptionProvider with ChangeNotifier {
   /// - ApiException if the request fails
   Future<bool> toggleSubscription({required String communityDid}) async {
     // Prevent concurrent requests for the same community
-    if (_pendingRequests[communityDid] ?? false) {
+    if (isPending(communityDid)) {
       if (kDebugMode) {
         debugPrint(
           '⚠️ Subscription request already in progress for $communityDid',
@@ -114,7 +119,7 @@ class CommunitySubscriptionProvider with ChangeNotifier {
     // seeds), while an earlier successful toggle keeps its authority.
     final newlyToggled = _userToggled.add(communityDid);
     _subscriptions[communityDid] = willSubscribe;
-    _pendingRequests[communityDid] = true;
+    _pendingToggles[communityDid] = wasSubscribed;
     notifyListeners();
 
     try {
@@ -164,7 +169,7 @@ class CommunitySubscriptionProvider with ChangeNotifier {
       // Clear the pending flag AND notify: without this, widgets that
       // rebuilt during the request (showing the pending spinner) are never
       // rebuilt on completion and the spinner sticks forever.
-      _pendingRequests.remove(communityDid);
+      _pendingToggles.remove(communityDid);
       notifyListeners();
     }
   }
@@ -251,7 +256,7 @@ class CommunitySubscriptionProvider with ChangeNotifier {
   /// Clear all subscription state (e.g., on sign out)
   void clear() {
     _subscriptions.clear();
-    _pendingRequests.clear();
+    _pendingToggles.clear();
     _userToggled.clear();
     _error = null;
     _isLoading = false;

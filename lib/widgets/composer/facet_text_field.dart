@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 
+import '../../theme/coves_palette.dart';
 import 'facet_block_painter.dart';
 import 'facet_editing_controller.dart';
 
@@ -262,6 +263,7 @@ class _FacetTextFieldState extends State<FacetTextField>
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final palette = context.palette;
     final textDirection = Directionality.of(context);
     final decoration = (widget.decoration ?? const InputDecoration())
         .applyDefaults(theme.inputDecorationTheme);
@@ -295,6 +297,7 @@ class _FacetTextFieldState extends State<FacetTextField>
               const UnderlineInputBorder(),
           textDirection: textDirection,
           startRoom: startRoom,
+          blockColor: palette.recessed,
           repaint: repaint,
         ),
         foregroundPainter: FacetBlockPainter(
@@ -302,6 +305,7 @@ class _FacetTextFieldState extends State<FacetTextField>
           fieldKey: _paintKey,
           layer: FacetBlockLayer.quoteBars,
           startRoom: startRoom,
+          blockColor: palette.link.withValues(alpha: 0.6),
           repaint: repaint,
         ),
         child: TextField(

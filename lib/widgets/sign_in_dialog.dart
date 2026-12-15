@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
-import '../constants/app_colors.dart';
+import '../theme/coves_palette.dart';
+import 'app_confirm_dialog.dart';
+import 'app_snack_bar.dart';
 
 /// Asks a signed-out viewer to sign in. Confirming opens /login; declining
 /// shows [declinedMessage] when one is given. The triggering action is not
@@ -20,12 +22,8 @@ Future<void> promptSignIn(
     // never resume.
     context.push('/login').ignore();
   } else if (declinedMessage != null) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(declinedMessage),
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
+    ScaffoldMessenger.of(context)
+        .showSnackBar(appSnackBar(declinedMessage, kind: SnackBarKind.info));
   }
 }
 
@@ -60,33 +58,22 @@ class SignInDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     return AlertDialog(
-      backgroundColor: AppColors.background,
-      title: Text(
-        title,
-        style: const TextStyle(
-          color: AppColors.textPrimary,
-          fontSize: 18,
-          fontWeight: FontWeight.bold,
-        ),
-      ),
-      content: Text(
-        message,
-        style: const TextStyle(color: AppColors.textSecondary, fontSize: 14),
-      ),
+      contentPadding: AppConfirmDialog.contentPadding,
+      scrollable: true,
+      title: Text(title),
+      content: Text(message),
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(false),
-          child: const Text(
-            'Cancel',
-            style: TextStyle(color: AppColors.textSecondary),
-          ),
+          child: Text('Cancel', style: TextStyle(color: palette.textSecondary)),
         ),
         ElevatedButton(
           onPressed: () => Navigator.of(context).pop(true),
           style: ElevatedButton.styleFrom(
-            backgroundColor: AppColors.primary,
-            foregroundColor: AppColors.textPrimary,
+            backgroundColor: palette.primary,
+            foregroundColor: palette.onPrimary,
           ),
           child: const Text('Sign In'),
         ),

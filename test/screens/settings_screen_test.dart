@@ -1,16 +1,20 @@
 import 'dart:async';
 
+import 'package:coves_flutter/constants/app_colors.dart';
 import 'package:coves_flutter/models/notification_preferences.dart';
 import 'package:coves_flutter/providers/display_preferences_provider.dart';
 import 'package:coves_flutter/screens/settings/settings_screen.dart';
 import 'package:coves_flutter/services/api_exceptions.dart';
+import 'package:coves_flutter/theme/coves_palette.dart';
 import 'package:coves_flutter/widgets/icons/lucide_paths.dart';
+import 'package:coves_flutter/widgets/primary_button.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mockito/mockito.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../test_helpers/lucide_glyph_finder.dart';
+import '../test_helpers/press_feedback.dart';
 import '../test_helpers/settings_screen_harness.dart';
 
 const _loadedPreferences = NotificationPreferences(
@@ -656,6 +660,21 @@ void main() {
     }
   });
 
+  testWidgets('signed-out button does not inherit the row tint', (
+    tester,
+  ) async {
+    final harness = SettingsHarness(signedInDid: null);
+    try {
+      await harness.pump(tester);
+      await tester.pumpAndSettle();
+      final button = find.byType(PrimaryButton);
+      await tester.ensureVisible(button);
+      await expectPressFeedback(tester, button, tinted: false);
+    } finally {
+      await harness.dispose(tester);
+    }
+  });
+
   testWidgets('B6b the signed-out prompt shows the Lucide bell', (
     tester,
   ) async {
@@ -672,7 +691,7 @@ void main() {
         tester,
         within: find.byType(SettingsScreen),
         paths: LucidePaths.bell,
-        color: const Color(0xFFFF8040),
+        color: AppColors.coral,
         size: 64,
       );
       expect(find.byIcon(Icons.notifications_outlined), findsNothing);
@@ -703,26 +722,69 @@ void main() {
       expect(
         onSwitch,
         paints
-          // Track: solid coral.
-          ..rrect(color: const Color(0xFFFF8040), style: PaintingStyle.fill)
+          // Track: solid accent.
+          ..rrect(color: CovesPalette.dark.accent, style: PaintingStyle.fill)
           // Track outline: transparent.
           ..rrect(color: const Color(0x00000000), style: PaintingStyle.stroke)
-          // Thumb: textPrimary.
-          ..rrect(color: const Color(0xFFFFF8F0), style: PaintingStyle.fill),
+          // Thumb: canvas ink contrast.
+          ..rrect(color: CovesPalette.dark.canvas, style: PaintingStyle.fill),
       );
       expect(
         offSwitch,
         paints
-          // Track: textMuted.
-          ..rrect(color: const Color(0xFF5A6B70), style: PaintingStyle.fill)
+          // Track: border.
+          ..rrect(color: CovesPalette.dark.border, style: PaintingStyle.fill)
           // Track outline: transparent.
           ..rrect(color: const Color(0x00000000), style: PaintingStyle.stroke)
-          // Thumb: textPrimary.
-          ..rrect(color: const Color(0xFFFFF8F0), style: PaintingStyle.fill),
+          // Thumb: canvas ink contrast.
+          ..rrect(color: CovesPalette.dark.canvas, style: PaintingStyle.fill),
       );
     } finally {
       await harness.dispose(tester);
     }
+  });
+
+  group('Display: Appearance', () {
+    Set<ThemeMode> selected(WidgetTester tester) => tester
+        .widget<SegmentedButton<ThemeMode>>(
+          find.byType(SegmentedButton<ThemeMode>),
+        )
+        .selected;
+
+    testWidgets('shows the stored mode and saves a new choice', (tester) async {
+      SharedPreferences.setMockInitialValues({
+        DisplayPreferencesProvider.themeModeKey: 'light',
+      });
+      final harness = SettingsHarness();
+      await harness.display.initialize();
+      try {
+        await _pumpLoadedSettings(tester, harness, []);
+        expect(selected(tester), {ThemeMode.light});
+
+        final prefs = await SharedPreferences.getInstance();
+        for (final (label, mode) in [
+          ('Dark', ThemeMode.dark),
+          ('System', ThemeMode.system),
+        ]) {
+          final choice = find.descendant(
+            of: find.byType(SegmentedButton<ThemeMode>),
+            matching: find.text(label),
+          );
+          await tester.ensureVisible(choice);
+          await tester.tap(choice);
+          await tester.pumpAndSettle();
+
+          expect(harness.display.themeMode, mode);
+          expect(selected(tester), {mode});
+          expect(
+            prefs.getString(DisplayPreferencesProvider.themeModeKey),
+            mode.name,
+          );
+        }
+      } finally {
+        await harness.dispose(tester);
+      }
+    });
   });
 
   group('Display: Show software logos', () {
@@ -796,6 +858,8 @@ void main() {
         expect(tester.takeException(), isNull);
         expect(logosSwitch(), findsOneWidget);
         await tester.scrollUntilVisible(find.text('Sign in'), 100);
+        await tester.ensureVisible(find.text('Sign in'));
+        await tester.pumpAndSettle();
         expect(find.text('Sign in').hitTestable(), findsOneWidget);
       } finally {
         await harness.dispose(tester);

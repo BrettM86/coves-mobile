@@ -1,4 +1,6 @@
 import 'package:coves_flutter/constants/app_theme.dart';
+import 'package:coves_flutter/theme/coves_palette.dart';
+import 'package:coves_flutter/widgets/status_bar_overlay.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -19,4 +21,40 @@ Future<void> pumpUnderAppTheme(WidgetTester tester, Widget child) {
       home: Scaffold(body: child),
     ),
   );
+}
+
+/// Both collapsing headers protect the full top inset as the banner recedes.
+Future<void> expectStatusBarFade(
+  WidgetTester tester, {
+  required double collapseOffset,
+}) async {
+  final scroll = find.byType(CustomScrollView);
+  final controller = tester.widget<CustomScrollView>(scroll).controller!;
+  final context = tester.element(scroll);
+  final inset = MediaQuery.paddingOf(context).top;
+  expect(inset, greaterThan(0));
+  final canvas = context.palette.canvas;
+  final strip = find.descendant(
+    of: find.byType(StatusBarOverlay),
+    matching: find.byType(ColoredBox),
+  );
+  Future<Color> colorAt(double offset) async {
+    controller.jumpTo(offset);
+    await tester.pump();
+    expect(strip, findsOneWidget);
+    expect(
+      tester.getRect(strip),
+      Rect.fromLTWH(0, 0, tester.getSize(scroll).width, inset),
+    );
+    return tester.widget<ColoredBox>(strip).color;
+  }
+
+  expect((await colorAt(0)).a, 0);
+  final halfway = await colorAt(collapseOffset / 2);
+  expect(halfway.a, allOf(greaterThan(0), lessThan(1)));
+  expect(await colorAt(collapseOffset), canvas);
+  expect(await colorAt(collapseOffset + kToolbarHeight / 2), canvas);
+  expect(await colorAt(collapseOffset + kToolbarHeight + inset), canvas);
+  expect(await colorAt(collapseOffset / 2), halfway);
+  expect((await colorAt(0)).a, 0);
 }

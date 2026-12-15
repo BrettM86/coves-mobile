@@ -2,7 +2,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../../constants/app_colors.dart';
+import '../../constants/app_spacing.dart';
 import '../../models/bluesky_profile_import.dart';
 import '../../models/picked_image.dart';
 import '../../models/user_profile.dart';
@@ -12,9 +12,11 @@ import '../../services/api_exceptions.dart';
 import '../../services/coves_api_service.dart';
 import '../../services/own_profile_refresher.dart';
 import '../../services/profile_cache.dart';
+import '../../theme/coves_palette.dart';
 import '../../utils/error_messages.dart';
 import '../../utils/image_crop_utils.dart';
 import '../../utils/image_picker_utils.dart';
+import '../../widgets/app_snack_bar.dart';
 import '../../widgets/bluesky_profile_import_dialog.dart';
 import '../../widgets/image_source_picker.dart';
 import '../../widgets/user_avatar.dart';
@@ -104,20 +106,13 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       }
     } on ImageValidationException catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(e.message),
-            backgroundColor: Colors.red.shade700,
-          ),
-        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(appSnackBar(e.message, kind: SnackBarKind.error));
       }
     } on Exception catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Failed to process image: $e'),
-            backgroundColor: Colors.red.shade700,
-          ),
+          appSnackBar('Failed to process image: $e', kind: SnackBarKind.error),
         );
       }
     }
@@ -142,20 +137,13 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       }
     } on ImageValidationException catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(e.message),
-            backgroundColor: Colors.red.shade700,
-          ),
-        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(appSnackBar(e.message, kind: SnackBarKind.error));
       }
     } on Exception catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Failed to process image: $e'),
-            backgroundColor: Colors.red.shade700,
-          ),
+          appSnackBar('Failed to process image: $e', kind: SnackBarKind.error),
         );
       }
     }
@@ -196,10 +184,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       }
 
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Profile updated successfully'),
-          backgroundColor: AppColors.primary,
-        ),
+        appSnackBar('Profile updated successfully', kind: SnackBarKind.success),
       );
 
       Navigator.pop(context);
@@ -209,10 +194,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       }
 
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(ErrorMessage.updateProfile(e)),
-          backgroundColor: Colors.red.shade700,
-        ),
+        appSnackBar(ErrorMessage.updateProfile(e), kind: SnackBarKind.error),
       );
     } finally {
       if (mounted) {
@@ -262,10 +244,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     } on ApiException catch (e) {
       if (mounted && isSameSession()) {
         messenger.showSnackBar(
-          SnackBar(
-            content: Text(ErrorMessage.blueskyImport(e)),
-            backgroundColor: Colors.red.shade700,
-          ),
+          appSnackBar(ErrorMessage.blueskyImport(e), kind: SnackBarKind.error),
         );
       }
       return;
@@ -290,7 +269,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
           profileImport.status == BlueskyProfileImportStatus.noBlueskyProfile
           ? 'No Bluesky profile found'
           : blueskyImportResultMessage(const []);
-      messenger.showSnackBar(SnackBar(content: Text(message)));
+      messenger.showSnackBar(appSnackBar(message, kind: SnackBarKind.info));
       return;
     }
 
@@ -327,17 +306,21 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     }
     navigator.pop();
     messenger.showSnackBar(
-      SnackBar(content: Text(blueskyImportResultMessage(imported))),
+      appSnackBar(
+        blueskyImportResultMessage(imported),
+        kind: imported.isEmpty ? SnackBarKind.info : SnackBarKind.success,
+      ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: palette.canvas,
       appBar: AppBar(
-        backgroundColor: AppColors.background,
-        foregroundColor: AppColors.textPrimary,
+        backgroundColor: palette.canvas,
+        foregroundColor: palette.textPrimary,
         title: const Text('Edit Profile'),
         leading: IconButton(
           icon: const Icon(Icons.close),
@@ -349,20 +332,20 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                 ? _saveProfile
                 : null,
             child: _isSaving
-                ? const SizedBox(
+                ? SizedBox(
                     width: 20,
                     height: 20,
                     child: CircularProgressIndicator(
                       strokeWidth: 2,
-                      color: AppColors.primary,
+                      color: palette.accent,
                     ),
                   )
                 : Text(
                     'Save',
                     style: TextStyle(
                       color: _hasChanges
-                          ? AppColors.primary
-                          : AppColors.textSecondary,
+                          ? palette.accent
+                          : palette.textSecondary,
                       fontWeight: FontWeight.bold,
                     ),
                   ),
@@ -377,10 +360,10 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
             _buildBannerSection(),
             // Avatar section
             _buildAvatarSection(),
-            const SizedBox(height: 24),
+            const SizedBox(height: AppSpacing.sectionGap),
             // Text fields
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
+              padding: AppSpacing.contentPadding,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -415,7 +398,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                 ],
               ),
             ),
-            const SizedBox(height: 32),
+            const SizedBox(height: AppSpacing.majorSectionGap),
           ],
         ),
       ),
@@ -423,6 +406,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   }
 
   Widget _buildBannerSection() {
+    final palette = context.palette;
     return GestureDetector(
       onTap: _pickBanner,
       child: Stack(
@@ -475,13 +459,13 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                 decoration: BoxDecoration(
-                  color: AppColors.primary,
+                  color: palette.accent,
                   borderRadius: BorderRadius.circular(4),
                 ),
-                child: const Text(
+                child: Text(
                   'NEW',
                   style: TextStyle(
-                    color: Colors.white,
+                    color: palette.onPrimary,
                     fontSize: 10,
                     fontWeight: FontWeight.bold,
                   ),
@@ -494,14 +478,15 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   }
 
   Widget _buildDefaultBanner() {
+    final palette = context.palette;
     return Container(
       decoration: BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: [
-            AppColors.primary.withValues(alpha: 0.6),
-            AppColors.primary.withValues(alpha: 0.3),
+            palette.accent.withValues(alpha: 0.6),
+            palette.accent.withValues(alpha: 0.3),
           ],
         ),
       ),
@@ -509,12 +494,13 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   }
 
   Widget _buildAvatarSection() {
+    final palette = context.palette;
     const avatarSize = 100.0;
 
     return Transform.translate(
       offset: const Offset(0, -40),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16),
+        padding: AppSpacing.contentPadding,
         child: Row(
           children: [
             GestureDetector(
@@ -530,10 +516,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                       height: avatarSize,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        border: Border.all(
-                          color: AppColors.background,
-                          width: 4,
-                        ),
+                        border: Border.all(color: palette.canvas, width: 4),
                         boxShadow: [
                           BoxShadow(
                             color: Colors.black.withValues(alpha: 0.3),
@@ -589,13 +572,13 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                             vertical: 2,
                           ),
                           decoration: BoxDecoration(
-                            color: AppColors.primary,
+                            color: palette.accent,
                             borderRadius: BorderRadius.circular(4),
                           ),
-                          child: const Text(
+                          child: Text(
                             'NEW',
                             style: TextStyle(
-                              color: Colors.white,
+                              color: palette.onPrimary,
                               fontSize: 8,
                               fontWeight: FontWeight.bold,
                             ),
@@ -619,13 +602,14 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     required int maxLength,
     int maxLines = 1,
   }) {
+    final palette = context.palette;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
           label,
-          style: const TextStyle(
-            color: AppColors.textSecondary,
+          style: TextStyle(
+            color: palette.textSecondary,
             fontSize: 14,
             fontWeight: FontWeight.w500,
           ),
@@ -635,14 +619,14 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
           controller: controller,
           maxLength: maxLength,
           maxLines: maxLines,
-          style: const TextStyle(color: AppColors.textPrimary),
+          style: TextStyle(color: palette.textPrimary),
           decoration: InputDecoration(
             hintText: hint,
             hintStyle: TextStyle(
-              color: AppColors.textSecondary.withValues(alpha: 0.5),
+              color: palette.textSecondary.withValues(alpha: 0.5),
             ),
             filled: true,
-            fillColor: AppColors.backgroundSecondary,
+            fillColor: palette.surface,
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(12),
               borderSide: BorderSide.none,
@@ -653,9 +637,9 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
             ),
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(12),
-              borderSide: const BorderSide(color: AppColors.primary, width: 2),
+              borderSide: BorderSide(color: palette.accent, width: 2),
             ),
-            counterStyle: const TextStyle(color: AppColors.textSecondary),
+            counterStyle: TextStyle(color: palette.textSecondary),
           ),
           onChanged: (_) => setState(() {}), // Trigger rebuild for hasChanges
         ),

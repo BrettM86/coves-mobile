@@ -859,6 +859,10 @@ void main() {
 
       expect(_sheet, findsNothing);
       expect(find.text('Post removed'), findsOneWidget);
+      expect(
+        find.widgetWithIcon(SnackBar, Icons.check_circle_outline),
+        findsOneWidget,
+      );
       expect(find.text('Post Removed'), findsWidgets);
       expect(find.textContaining('[Removed by server admin]'), findsWidgets);
       expect(find.text('View moderation log'), findsOneWidget);
@@ -997,6 +1001,10 @@ void main() {
 
         expect(_sheet, findsNothing);
         expect(find.text(row.message), findsOneWidget);
+        expect(
+          find.widgetWithIcon(SnackBar, Icons.info_outline),
+          findsOneWidget,
+        );
         expect(find.text('Post Removed'), findsWidgets);
         expect(find.text('View moderation log'), findsOneWidget);
         expect(find.text('Restore post'), findsOneWidget);

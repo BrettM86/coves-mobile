@@ -125,6 +125,49 @@ void main() {
       },
     );
 
+    for (final wasSubscribed in [false, true]) {
+      test(
+        '${wasSubscribed ? 'Leave' : 'Join'} keeps prior state on rollback',
+        () async {
+          provider.setInitialSubscriptionState(
+            communityDid: did,
+            isSubscribed: wasSubscribed,
+          );
+          // A synchronous throw rolls back before toggleSubscription yields
+          // at the await for Sentry. The spinner is still showing then.
+          const failure = FormatException('Invalid response');
+          if (wasSubscribed) {
+            when(mockApiService.unsubscribeFromCommunity(community: did))
+                .thenThrow(failure);
+          } else {
+            when(mockApiService.subscribeToCommunity(community: did))
+                .thenThrow(failure);
+          }
+
+          final failed = expectLater(
+            provider.toggleSubscription(communityDid: did),
+            throwsA(isA<ApiException>()),
+          );
+          expect(provider.isPending(did), isTrue);
+          expect(provider.isSubscribed(did), wasSubscribed);
+          expect(provider.subscriptionBeforePendingToggle(did), wasSubscribed);
+          final duplicate = provider.toggleSubscription(communityDid: did);
+
+          await failed;
+          expect(await duplicate, wasSubscribed);
+          expect(provider.subscriptionBeforePendingToggle(did), isNull);
+          if (wasSubscribed) {
+            verify(mockApiService.unsubscribeFromCommunity(community: did))
+                .called(1);
+          } else {
+            verify(mockApiService.subscribeToCommunity(community: did))
+                .called(1);
+          }
+          verifyNoMoreInteractions(mockApiService);
+        },
+      );
+    }
+
     test(
       'rollback: failed toggle reverts, notifies, and unblocks seeds',
       () async {

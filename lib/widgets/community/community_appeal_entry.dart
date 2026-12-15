@@ -1,14 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../../constants/app_colors.dart';
 import '../../models/community_moderation.dart';
 import '../../providers/viewer_authority_provider.dart';
 import '../../services/api_exceptions.dart';
 import '../../services/community_moderation_flow.dart';
 import '../../services/coves_api_service.dart';
 import '../../services/moderation_errors.dart';
+import '../../theme/coves_palette.dart';
 import '../../utils/date_time_utils.dart';
+import '../app_snack_bar.dart';
 import 'mod_tools_section.dart';
 
 const String _appealsForbidden =
@@ -42,7 +43,7 @@ class CommunityAppealEntry extends StatefulWidget {
   final VoidCallback onGrant;
 
   /// The appeal was denied or already decided: drop it and show the message.
-  final void Function(String message) onDecided;
+  final void Function(String message, SnackBarKind kind) onDecided;
 
   /// The server refused the viewer the appeal (Forbidden).
   final VoidCallback onAccessLost;
@@ -111,11 +112,11 @@ class _CommunityAppealEntryState extends State<CommunityAppealEntry> {
       return;
     }
     if (outcome is CommunityFlowAppealDenied) {
-      widget.onDecided('Appeal denied.');
+      widget.onDecided('Appeal denied.', SnackBarKind.success);
       return;
     }
     if (outcome is CommunityFlowAppealAlreadyDecided) {
-      widget.onDecided('This appeal was already decided.');
+      widget.onDecided('This appeal was already decided.', SnackBarKind.info);
       return;
     }
     _retained = _flow.retainedSubmission != null;
@@ -149,6 +150,7 @@ class _CommunityAppealEntryState extends State<CommunityAppealEntry> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     final reason = _appeal.reason;
     // One node per entry reading its texts, with its buttons as children.
     return Semantics(
@@ -166,24 +168,18 @@ class _CommunityAppealEntryState extends State<CommunityAppealEntry> {
               runSpacing: 6,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                const ModToolsBadge(
-                  label: 'Appeal',
-                  color: AppColors.nsfwLabel,
-                ),
+                ModToolsBadge(label: 'Appeal', color: palette.warning),
                 Text(
                   'Appealed by ${widget.entry.appellantLabel}',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 12.5,
                     fontWeight: FontWeight.w600,
-                    color: AppColors.textSecondary,
+                    color: palette.textSecondary,
                   ),
                 ),
                 Text(
                   DateTimeUtils.formatTimeAgo(_appeal.createdAt),
-                  style: const TextStyle(
-                    fontSize: 12,
-                    color: AppColors.textMeta,
-                  ),
+                  style: TextStyle(fontSize: 12, color: palette.textMeta),
                 ),
               ],
             ),
@@ -191,10 +187,10 @@ class _CommunityAppealEntryState extends State<CommunityAppealEntry> {
               const SizedBox(height: 10),
               Text(
                 '“$reason”',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 14,
                   height: 1.4,
-                  color: AppColors.textPrimary,
+                  color: palette.textPrimary,
                 ),
               ),
             ],
@@ -205,9 +201,9 @@ class _CommunityAppealEntryState extends State<CommunityAppealEntry> {
                 TextButton(
                   onPressed: _denying ? null : () => _deny(retry: true),
                   style: modToolsActionButtonStyle(
-                    foreground: AppColors.textPrimary,
-                    background: AppColors.insetSurface,
-                    borderColor: AppColors.border,
+                    foreground: palette.textPrimary,
+                    background: palette.recessed,
+                    borderColor: palette.border,
                   ),
                   child: const Text('Retry'),
                 ),
@@ -218,7 +214,7 @@ class _CommunityAppealEntryState extends State<CommunityAppealEntry> {
               child: Divider(
                 height: 1,
                 thickness: 1,
-                color: AppColors.border.withValues(alpha: 0.6),
+                color: palette.border.withValues(alpha: 0.6),
               ),
             ),
             Align(
@@ -232,17 +228,15 @@ class _CommunityAppealEntryState extends State<CommunityAppealEntry> {
                         ? null
                         : () => _deny(retry: false),
                     style: modToolsActionButtonStyle(
-                      foreground: AppColors.textSecondary,
-                      background: AppColors.insetSurface,
-                      borderColor: AppColors.border,
+                      foreground: palette.textSecondary,
+                      background: palette.recessed,
+                      borderColor: palette.border,
                     ),
                     child: const Text('Deny'),
                   ),
                   TextButton(
                     onPressed: _denying || _denyFailed ? null : widget.onGrant,
-                    style: modToolsActionButtonStyle(
-                      foreground: AppColors.teal,
-                    ),
+                    style: modToolsActionButtonStyle(foreground: palette.link),
                     child: const Text('Grant'),
                   ),
                 ],

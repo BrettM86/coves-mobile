@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
-import '../constants/app_colors.dart';
 import '../models/community_moderation.dart';
 import '../models/moderation.dart';
 import '../models/post.dart';
@@ -16,7 +15,11 @@ import '../providers/viewer_authority_provider.dart';
 import '../services/admin_tools_gate.dart';
 import '../services/coves_api_service.dart';
 import '../services/post_change_broadcast.dart';
+import '../theme/coves_palette.dart';
 import '../utils/error_messages.dart';
+import 'app_confirm_dialog.dart';
+import 'app_menu_item.dart';
+import 'app_snack_bar.dart';
 import 'block_action_helpers.dart';
 import 'moderation/edited_version_hold.dart';
 import 'moderation/post_admin_tools.dart';
@@ -203,13 +206,11 @@ class _PostOptionsMenuState extends State<PostOptionsMenu> {
 
       if (mounted) {
         messenger.showSnackBar(
-          SnackBar(
-            content: Text(
-              nowSubscribed
-                  ? 'Subscribed to !$communityName'
-                  : 'Unsubscribed from !$communityName',
-            ),
-            behavior: SnackBarBehavior.floating,
+          appSnackBar(
+            nowSubscribed
+                ? 'Subscribed to !$communityName'
+                : 'Unsubscribed from !$communityName',
+            kind: SnackBarKind.success,
           ),
         );
       }
@@ -219,10 +220,7 @@ class _PostOptionsMenuState extends State<PostOptionsMenu> {
       }
       if (mounted) {
         messenger.showSnackBar(
-          SnackBar(
-            content: Text(ErrorMessage.subscription(e)),
-            behavior: SnackBarBehavior.floating,
-          ),
+          appSnackBar(ErrorMessage.subscription(e), kind: SnackBarKind.error),
         );
       }
     }
@@ -251,12 +249,10 @@ class _PostOptionsMenuState extends State<PostOptionsMenu> {
 
     if ((reported ?? false) && mounted) {
       messenger.showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Report submitted. Thank you for helping keep our '
-            'community safe.',
-          ),
-          behavior: SnackBarBehavior.floating,
+        appSnackBar(
+          'Report submitted. Thank you for helping keep our '
+          'community safe.',
+          kind: SnackBarKind.success,
         ),
       );
     }
@@ -274,25 +270,13 @@ class _PostOptionsMenuState extends State<PostOptionsMenu> {
       return;
     }
 
-    final confirmed = await showDialog<bool>(
+    final confirmed = await AppConfirmDialog.show(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Delete Post'),
-        content: const Text(
+      title: 'Delete Post',
+      message:
           'Are you sure you want to delete this post? This cannot be undone.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            style: TextButton.styleFrom(foregroundColor: Colors.red),
-            child: const Text('Delete'),
-          ),
-        ],
-      ),
+      confirmLabel: 'Delete',
+      destructive: true,
     );
 
     if (confirmed != true || !mounted) {
@@ -331,10 +315,7 @@ class _PostOptionsMenuState extends State<PostOptionsMenu> {
       }
       if (mounted) {
         messenger.showSnackBar(
-          SnackBar(
-            content: Text(ErrorMessage.deletePost(e)),
-            behavior: SnackBarBehavior.floating,
-          ),
+          appSnackBar(ErrorMessage.deletePost(e), kind: SnackBarKind.error),
         );
       }
     } finally {
@@ -346,10 +327,7 @@ class _PostOptionsMenuState extends State<PostOptionsMenu> {
     if (deleted) {
       if (mounted) {
         messenger.showSnackBar(
-          const SnackBar(
-            content: Text('Post deleted'),
-            behavior: SnackBarBehavior.floating,
-          ),
+          appSnackBar('Post deleted', kind: SnackBarKind.success),
         );
       }
 
@@ -450,20 +428,14 @@ class _PostOptionsMenuState extends State<PostOptionsMenu> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     final communityDid = _post.community.did;
     final communityName = _post.community.name;
     final authorDid = _post.author.did;
     final authorHandle = _post.author.handle;
 
     return MenuAnchor(
-      style: MenuStyle(
-        backgroundColor: const WidgetStatePropertyAll(
-          AppColors.backgroundSecondary,
-        ),
-        shape: WidgetStatePropertyAll(
-          RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        ),
-      ),
+      crossAxisUnconstrained: false,
       menuChildren: [
         Consumer<CommunitySubscriptionProvider>(
           builder: (context, subscriptionProvider, _) {
@@ -486,7 +458,7 @@ class _PostOptionsMenuState extends State<PostOptionsMenu> {
                       size: 20,
                     ),
               trailingIcon: isSubscribed && !isPending
-                  ? const Icon(Icons.check, color: AppColors.primary, size: 20)
+                  ? Icon(Icons.check, color: palette.accent, size: 20)
                   : null,
               child: Text(
                 isPending
@@ -538,29 +510,9 @@ class _PostOptionsMenuState extends State<PostOptionsMenu> {
           },
         ),
         const Divider(),
-        // Delete for the post's author, Report for everyone else
-        Builder(
-          builder: (context) => _watchIsPostAuthor(context)
-              ? MenuItemButton(
-                  onPressed: _delete,
-                  leadingIcon: const Icon(
-                    Icons.delete_outline,
-                    size: 20,
-                    color: Colors.red,
-                  ),
-                  child: const Text(
-                    'Delete post',
-                    style: TextStyle(color: Colors.red),
-                  ),
-                )
-              : MenuItemButton(
-                  onPressed: _report,
-                  leadingIcon: const Icon(Icons.flag_outlined, size: 20),
-                  child: const Text('Report post'),
-                ),
-        ),
         Builder(
           builder: (context) {
+            final isAuthor = _watchIsPostAuthor(context);
             final adminTools = _adminTools(context, watch: true);
             final communityRemoval = _offersCommunityRemoval(
               context,
@@ -573,84 +525,80 @@ class _PostOptionsMenuState extends State<PostOptionsMenu> {
             );
             final restore = _communityRestoreAllowed(context, watch: true);
             // Nobody is offered a ban of their own account.
-            final ban =
-                _communityBanAllowed(context, watch: true) &&
-                !_watchIsPostAuthor(context);
-            if (adminTools.isEmpty &&
-                !communityLabel &&
-                !communityLabelRetraction &&
-                !communityRemoval &&
-                !restore &&
-                !ban) {
-              return const SizedBox.shrink();
-            }
+            final ban = !isAuthor && _communityBanAllowed(context, watch: true);
+            final actions = <Widget>[
+              if (!isAuthor)
+                MenuItemButton(
+                  onPressed: _report,
+                  leadingIcon: const Icon(Icons.flag_outlined, size: 20),
+                  child: const Text('Report post'),
+                ),
+              for (final tool in adminTools.where((tool) => !tool.destructive))
+                AppMenuItem(
+                  label: tool.label,
+                  onPressed: () => _runAdminTool(tool),
+                  leadingIcon: Icon(tool.icon),
+                ),
+              if (communityLabel)
+                MenuItemButton(
+                  onPressed: _runCommunityLabel,
+                  leadingIcon: Icon(PostAdminTool.markNsfw.icon, size: 20),
+                  child: Text(PostAdminTool.markNsfw.label),
+                ),
+              if (communityLabelRetraction)
+                MenuItemButton(
+                  onPressed: _runCommunityLabelRetraction,
+                  leadingIcon: Icon(
+                    PostAdminTool.removeNsfwLabel.icon,
+                    size: 20,
+                  ),
+                  child: Text(PostAdminTool.removeNsfwLabel.label),
+                ),
+              if (restore)
+                MenuItemButton(
+                  onPressed: _runRestore,
+                  leadingIcon: const Icon(Icons.restore, size: 20),
+                  child: const Text('Restore post'),
+                ),
+            ];
+            final destructiveActions = <Widget>[
+              for (final tool in adminTools.where((tool) => tool.destructive))
+                AppMenuItem(
+                  label: tool.label,
+                  destructive: true,
+                  onPressed: () => _runAdminTool(tool),
+                  leadingIcon: Icon(tool.icon),
+                ),
+              if (communityRemoval)
+                AppMenuItem(
+                  label: 'Remove',
+                  destructive: true,
+                  onPressed: _runCommunityRemoval,
+                  leadingIcon: const Icon(Icons.delete_outline),
+                ),
+              if (ban)
+                AppMenuItem(
+                  label: 'Ban from community',
+                  destructive: true,
+                  onPressed: _runCommunityBan,
+                  leadingIcon: const Icon(Icons.block),
+                ),
+              if (isAuthor)
+                AppMenuItem(
+                  label: 'Delete post',
+                  destructive: true,
+                  onPressed: _delete,
+                  leadingIcon: const Icon(Icons.delete_outline),
+                ),
+            ];
             return Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const Divider(),
-                for (final tool in adminTools)
-                  MenuItemButton(
-                    onPressed: () => _runAdminTool(tool),
-                    leadingIcon: Icon(
-                      tool.icon,
-                      size: 20,
-                      color: tool.destructive ? Colors.red : null,
-                    ),
-                    child: Text(
-                      tool.label,
-                      style: tool.destructive
-                          ? const TextStyle(color: Colors.red)
-                          : null,
-                    ),
-                  ),
-                if (communityLabel)
-                  MenuItemButton(
-                    onPressed: _runCommunityLabel,
-                    leadingIcon: Icon(PostAdminTool.markNsfw.icon, size: 20),
-                    child: Text(PostAdminTool.markNsfw.label),
-                  ),
-                if (communityLabelRetraction)
-                  MenuItemButton(
-                    onPressed: _runCommunityLabelRetraction,
-                    leadingIcon: Icon(
-                      PostAdminTool.removeNsfwLabel.icon,
-                      size: 20,
-                    ),
-                    child: Text(PostAdminTool.removeNsfwLabel.label),
-                  ),
-                if (communityRemoval)
-                  MenuItemButton(
-                    onPressed: _runCommunityRemoval,
-                    leadingIcon: const Icon(
-                      Icons.delete_outline,
-                      size: 20,
-                      color: Colors.red,
-                    ),
-                    child: const Text(
-                      'Remove',
-                      style: TextStyle(color: Colors.red),
-                    ),
-                  ),
-                if (restore)
-                  MenuItemButton(
-                    onPressed: _runRestore,
-                    leadingIcon: const Icon(Icons.restore, size: 20),
-                    child: const Text('Restore post'),
-                  ),
-                if (ban)
-                  MenuItemButton(
-                    onPressed: _runCommunityBan,
-                    leadingIcon: const Icon(
-                      Icons.block,
-                      size: 20,
-                      color: Colors.red,
-                    ),
-                    child: const Text(
-                      'Ban from community',
-                      style: TextStyle(color: Colors.red),
-                    ),
-                  ),
+                ...actions,
+                if (actions.isNotEmpty && destructiveActions.isNotEmpty)
+                  const Divider(),
+                ...destructiveActions,
               ],
             );
           },

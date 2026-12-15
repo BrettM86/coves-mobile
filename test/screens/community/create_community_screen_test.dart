@@ -12,6 +12,7 @@ import 'package:coves_flutter/screens/home/communities_screen.dart';
 import 'package:coves_flutter/services/api_exceptions.dart';
 import 'package:coves_flutter/services/coves_api_service.dart';
 import 'package:coves_flutter/services/signup_api_service.dart';
+import 'package:coves_flutter/theme/coves_palette.dart';
 import 'package:coves_flutter/utils/community_name_validator.dart';
 import 'package:coves_flutter/utils/error_messages.dart';
 import 'package:flutter/material.dart';
@@ -79,6 +80,7 @@ void main() {
   Future<ViewerAuthorityProvider> pumpApp(
     WidgetTester tester, {
     String initialLocation = '/',
+    ThemeData? theme,
   }) async {
     final authority = ViewerAuthorityProvider(
       apiService: api,
@@ -128,7 +130,10 @@ void main() {
             value: subscriptions,
           ),
         ],
-        child: MaterialApp.router(theme: AppTheme.dark, routerConfig: router),
+        child: MaterialApp.router(
+          theme: theme ?? AppTheme.dark,
+          routerConfig: router,
+        ),
       ),
     );
     await pumpFrames(tester);
@@ -450,6 +455,47 @@ void main() {
       expect(find.byType(CreateCommunityScreen), findsNothing);
       expect(find.byTooltip('Create community'), findsOneWidget);
     });
+
+    for (final theme in [AppTheme.light, AppTheme.dark]) {
+      testWidgets('create button contrast in ${theme.brightness}', (
+        tester,
+      ) async {
+        final pending = Completer<CreateCommunityResponse>();
+        stubCreate(() => pending.future);
+        await pumpApp(
+          tester,
+          initialLocation: '/communities/create',
+          theme: theme,
+        );
+        await fillForm(tester);
+        final button = tester.widget<ElevatedButton>(submitButton());
+        final palette = theme.extension<CovesPalette>()!;
+        expect(button.onPressed, isNotNull);
+        final foreground = button.style!.foregroundColor!.resolve({});
+
+        await tapSubmit(tester);
+        await pumpFrames(tester);
+        final busy = tester.widget<ElevatedButton>(find.byType(ElevatedButton));
+        final background = busy.style!.backgroundColor!.resolve({
+          WidgetState.disabled,
+        })!;
+        final spinner = tester.widget<CircularProgressIndicator>(
+          find.descendant(
+            of: find.byType(ElevatedButton),
+            matching: find.byType(CircularProgressIndicator),
+          ),
+        );
+        final color = spinner.valueColor?.value ?? spinner.color!;
+        pending.complete(created);
+        await pumpFrames(tester);
+
+        expect(foreground, palette.onPrimary);
+        final ratio =
+            (color.computeLuminance() + 0.05) /
+            (background.computeLuminance() + 0.05);
+        expect(ratio < 1 ? 1 / ratio : ratio, greaterThanOrEqualTo(3));
+      });
+    }
 
     testWidgets('a pending create blocks Back and a second submit', (
       tester,

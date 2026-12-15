@@ -1,8 +1,11 @@
+import 'package:flutter/gestures.dart' show computeHitSlop;
 import 'package:flutter/physics.dart';
 import 'package:flutter/widgets.dart';
 
-/// Shrinks [child] while a pointer is down on it, then springs it back to
-/// full size with a small overshoot when the pointer lifts.
+import '../constants/app_motion.dart';
+
+/// Navigation springs back on release. [SquishOnPress.subtle] gives smaller
+/// controls a 3% press and a soft return without overshoot.
 ///
 /// Tap handling stays with the child: this only listens to raw pointer
 /// events, so it never competes in the gesture arena. A tap that started on
@@ -10,7 +13,18 @@ import 'package:flutter/widgets.dart';
 /// while it is drawn smaller. When the platform asks for reduced motion,
 /// [child] is shown without any animation.
 class SquishOnPress extends StatefulWidget {
-  const SquishOnPress({required this.child, super.key});
+  const SquishOnPress({required this.child, super.key})
+    : enabled = true,
+      _subtle = false;
+
+  const SquishOnPress.subtle({
+    required this.child,
+    this.enabled = true,
+    super.key,
+  }) : _subtle = true;
+
+  final bool enabled;
+  final bool _subtle;
 
   final Widget child;
 
@@ -20,10 +34,8 @@ class SquishOnPress extends StatefulWidget {
 
 class _SquishOnPressState extends State<SquishOnPress>
     with SingleTickerProviderStateMixin {
-  static const _pressDuration = Duration(milliseconds: 90);
-
   // Scale the child reaches while held down.
-  static const _pressedScale = 0.88;
+  double get _pressedScale => widget._subtle ? 0.97 : 0.88;
 
   // Underdamped, so the release overshoots full size once and settles.
   static final _releaseSpring = SpringDescription.withDampingRatio(
@@ -40,7 +52,7 @@ class _SquishOnPressState extends State<SquishOnPress>
 
   // Pointers currently down on the child. The spring back starts only when
   // the last one lifts.
-  final Set<int> _activePointers = {};
+  final Map<int, Offset> _activePointers = {};
   bool _animationsDisabled = false;
 
   @override
@@ -54,21 +66,53 @@ class _SquishOnPressState extends State<SquishOnPress>
   }
 
   @override
+  void didUpdateWidget(SquishOnPress oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // Let a normal release finish when a tap starts a submission.
+    if (!widget.enabled && _activePointers.isNotEmpty) {
+      _activePointers.clear();
+      _press.value = 0;
+    }
+  }
+
+  @override
   void dispose() {
+    _activePointers.clear();
     _press.dispose();
     super.dispose();
   }
 
   void _onPointerDown(PointerDownEvent event) {
-    if (_animationsDisabled) {
+    if (_animationsDisabled || !widget.enabled) {
       return;
     }
-    _activePointers.add(event.pointer);
-    _press.animateTo(1, duration: _pressDuration, curve: Curves.easeOut);
+    _activePointers[event.pointer] = event.position;
+    _press.animateTo(1, duration: AppMotion.press, curve: Curves.easeOut);
+  }
+
+  // A scroll wins the gesture arena without cancelling raw pointer events.
+  // Release the visual press once the pointer travels beyond tap tolerance.
+  void _onPointerMove(PointerMoveEvent event) {
+    final origin = _activePointers[event.pointer];
+    if (origin == null) {
+      return;
+    }
+    final slop = computeHitSlop(
+      event.kind,
+      MediaQuery.gestureSettingsOf(context),
+    );
+    if ((event.position - origin).distance > slop) {
+      _onPointerReleased(event);
+    }
   }
 
   void _onPointerReleased(PointerEvent event) {
-    if (!_activePointers.remove(event.pointer) || _activePointers.isNotEmpty) {
+    if (_activePointers.remove(event.pointer) == null ||
+        _activePointers.isNotEmpty) {
+      return;
+    }
+    if (widget._subtle) {
+      _press.animateTo(0, duration: AppMotion.release, curve: Curves.easeOut);
       return;
     }
     _press.animateWith(
@@ -84,6 +128,7 @@ class _SquishOnPressState extends State<SquishOnPress>
     return Listener(
       behavior: HitTestBehavior.translucent,
       onPointerDown: _onPointerDown,
+      onPointerMove: widget._subtle ? _onPointerMove : null,
       onPointerUp: _onPointerReleased,
       onPointerCancel: _onPointerReleased,
       child: AnimatedBuilder(

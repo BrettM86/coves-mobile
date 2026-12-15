@@ -2,11 +2,11 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
-import '../../constants/app_colors.dart';
 import '../../models/post.dart';
 import '../../services/streamable_service.dart';
 import '../../utils/image_decode_size.dart';
 import '../../utils/url_launcher.dart';
+import '../app_snack_bar.dart';
 import '../fullscreen_video_player.dart';
 import 'media_surface.dart';
 import 'play_chip.dart';
@@ -135,15 +135,7 @@ class _StreamableVideoEmbedState extends State<StreamableVideoEmbed> {
   /// The one thing the user is told when playback cannot start, whatever the
   /// reason: an unresolvable URL and a malformed response read the same.
   void _showFailure(ScaffoldMessengerState messenger) {
-    messenger.showSnackBar(
-      const SnackBar(
-        content: Text(
-          _failureCopy,
-          style: TextStyle(color: AppColors.textPrimary),
-        ),
-        backgroundColor: AppColors.backgroundSecondary,
-      ),
-    );
+    messenger.showSnackBar(appSnackBar(_failureCopy, kind: SnackBarKind.error));
   }
 
   @override

@@ -1,4 +1,6 @@
+import 'package:coves_flutter/constants/app_theme.dart';
 import 'package:coves_flutter/models/user_profile.dart';
+import 'package:coves_flutter/theme/coves_palette.dart';
 import 'package:coves_flutter/utils/date_time_utils.dart';
 import 'package:coves_flutter/widgets/profile_header.dart';
 import 'package:coves_flutter/widgets/user_avatar.dart';
@@ -35,6 +37,7 @@ void main() {
     double topInset, {
     String handle = 'someone.example.com',
     UserProfile? detailsProfile,
+    ThemeData? theme,
   }) async {
     tester.view.physicalSize = const Size(1080, 2400);
     tester.view.devicePixelRatio = 3;
@@ -44,6 +47,7 @@ void main() {
       MediaQuery(
         data: MediaQueryData(padding: EdgeInsets.only(top: topInset)),
         child: MaterialApp(
+          theme: theme,
           home: Builder(
             builder: (context) => Scaffold(
               body: CustomScrollView(
@@ -69,6 +73,57 @@ void main() {
       ),
     );
     await tester.pump();
+  }
+
+  for (final theme in [AppTheme.light, AppTheme.dark]) {
+    testWidgets(
+      'toolbar icons retain contrast over a banner in ${theme.brightness}',
+      (tester) async {
+        const inset = 32.0;
+        await pumpAt(tester, inset, theme: theme);
+        final header = find.byType(ProfileHeader);
+        final icons = tester.element(header).palette.textPrimary;
+        final banner = theme.brightness == Brightness.light
+            ? Colors.black
+            : Colors.white;
+        final scrim = find.descendant(
+          of: header,
+          matching: find.byWidgetPredicate(
+            (widget) => switch (widget) {
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(begin: Alignment.topCenter),
+                ),
+              ) =>
+                true,
+              _ => false,
+            },
+          ),
+        );
+        final decoration =
+            tester.widget<DecoratedBox>(scrim).decoration as BoxDecoration;
+        final gradient = decoration.gradient! as LinearGradient;
+        final rect = tester.getRect(scrim);
+        final center = (inset + kToolbarHeight / 2 - rect.top) / rect.height;
+        final colors = gradient.colors;
+        final stops =
+            gradient.stops ??
+            List.generate(colors.length, (i) => i / (colors.length - 1));
+        final end = stops.indexWhere((stop) => stop >= center);
+        final start = end - 1;
+        final overlay = Color.lerp(
+          colors[start],
+          colors[end],
+          (center - stops[start]) / (stops[end] - stops[start]),
+        )!;
+        final background = Color.alphaBlend(overlay, banner);
+        final icon = Color.alphaBlend(icons, background);
+        final ratio =
+            (icon.computeLuminance() + 0.05) /
+            (background.computeLuminance() + 0.05);
+        expect(ratio < 1 ? 1 / ratio : ratio, greaterThanOrEqualTo(3));
+      },
+    );
   }
 
   group('ProfileHeader geometry', () {

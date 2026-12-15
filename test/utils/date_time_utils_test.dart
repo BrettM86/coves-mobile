@@ -6,77 +6,40 @@ void main() {
     // Fixed reference time for deterministic testing
     final referenceTime = DateTime(2024, 1, 15, 12);
 
-    test('formats minutes correctly', () {
-      final pastTime = referenceTime.subtract(const Duration(minutes: 5));
-      expect(
-        DateTimeUtils.formatTimeAgo(pastTime, currentTime: referenceTime),
-        '5m',
-      );
-    });
+    final cases = <Duration, String>{
+      const Duration(days: -2): 'now',
+      const Duration(seconds: -1): 'now',
+      Duration.zero: 'now',
+      const Duration(milliseconds: 4999): 'now',
+      const Duration(seconds: 5): '5s',
+      const Duration(milliseconds: 59999): '59s',
+      const Duration(minutes: 1): '1m',
+      const Duration(minutes: 59, seconds: 59): '59m',
+      const Duration(hours: 1): '1h',
+      const Duration(hours: 23, minutes: 59): '23h',
+      const Duration(days: 1): '1d',
+      const Duration(days: 7): '7d',
+      const Duration(days: 29, hours: 23): '29d',
+      const Duration(days: 30): '1mo',
+      const Duration(days: 59): '1mo',
+      const Duration(days: 60): '2mo',
+      const Duration(days: 330): '11mo',
+      const Duration(days: 360): '11mo',
+      const Duration(days: 364, hours: 23): '11mo',
+      const Duration(days: 365): '1y',
+      const Duration(days: 729): '1y',
+      const Duration(days: 730): '2y',
+    };
 
-    test('formats 0 minutes as 0m', () {
-      final pastTime = referenceTime.subtract(const Duration(seconds: 30));
-      expect(
-        DateTimeUtils.formatTimeAgo(pastTime, currentTime: referenceTime),
-        '0m',
-      );
-    });
-
-    test('formats 59 minutes as minutes', () {
-      final pastTime = referenceTime.subtract(const Duration(minutes: 59));
-      expect(
-        DateTimeUtils.formatTimeAgo(pastTime, currentTime: referenceTime),
-        '59m',
-      );
-    });
-
-    test('formats hours correctly', () {
-      final pastTime = referenceTime.subtract(const Duration(hours: 3));
-      expect(
-        DateTimeUtils.formatTimeAgo(pastTime, currentTime: referenceTime),
-        '3h',
-      );
-    });
-
-    test('formats 23 hours as hours', () {
-      final pastTime = referenceTime.subtract(const Duration(hours: 23));
-      expect(
-        DateTimeUtils.formatTimeAgo(pastTime, currentTime: referenceTime),
-        '23h',
-      );
-    });
-
-    test('formats days correctly', () {
-      final pastTime = referenceTime.subtract(const Duration(days: 7));
-      expect(
-        DateTimeUtils.formatTimeAgo(pastTime, currentTime: referenceTime),
-        '7d',
-      );
-    });
-
-    test('formats 364 days as days', () {
-      final pastTime = referenceTime.subtract(const Duration(days: 364));
-      expect(
-        DateTimeUtils.formatTimeAgo(pastTime, currentTime: referenceTime),
-        '364d',
-      );
-    });
-
-    test('formats years correctly', () {
-      final pastTime = referenceTime.subtract(const Duration(days: 365));
-      expect(
-        DateTimeUtils.formatTimeAgo(pastTime, currentTime: referenceTime),
-        '1yr',
-      );
-    });
-
-    test('formats multiple years correctly', () {
-      final pastTime = referenceTime.subtract(const Duration(days: 730));
-      expect(
-        DateTimeUtils.formatTimeAgo(pastTime, currentTime: referenceTime),
-        '2yr',
-      );
-    });
+    for (final entry in cases.entries) {
+      test('formats ${entry.key} as ${entry.value}', () {
+        final timestamp = referenceTime.subtract(entry.key);
+        expect(
+          DateTimeUtils.formatTimeAgo(timestamp, currentTime: referenceTime),
+          entry.value,
+        );
+      });
+    }
 
     test('uses DateTime.now() when currentTime not provided', () {
       final pastTime = DateTime.now().subtract(const Duration(minutes: 5));

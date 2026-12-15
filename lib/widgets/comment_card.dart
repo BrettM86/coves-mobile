@@ -5,9 +5,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
-import '../constants/app_colors.dart';
+import '../constants/app_motion.dart';
+import '../constants/app_spacing.dart';
 import '../constants/moderation_constants.dart';
-import '../constants/threading_colors.dart';
 import '../models/comment.dart';
 import '../models/community_moderation.dart';
 import '../models/moderation.dart';
@@ -27,6 +27,7 @@ import '../services/community_moderation_flow.dart';
 import '../services/community_record_catch_up.dart';
 import '../services/coves_api_service.dart';
 import '../services/moderation_errors.dart';
+import '../theme/coves_palette.dart';
 import '../utils/copy_link.dart';
 import '../utils/date_time_utils.dart';
 import '../utils/error_messages.dart';
@@ -36,8 +37,13 @@ import '../utils/removal_copy.dart';
 import '../utils/share_link.dart';
 import '../utils/web_link_builder.dart';
 import 'animated_vote_count.dart';
+import 'app_confirm_dialog.dart';
+import 'app_menu_item.dart';
+import 'app_snack_bar.dart';
+import 'app_touch_target.dart';
 import 'block_action_helpers.dart';
 import 'bot_badge.dart';
+import 'card_action_layout.dart';
 import 'comment_text_sheet.dart';
 import 'icons/animated_heart_icon.dart';
 import 'icons/downvote_icon.dart';
@@ -58,11 +64,13 @@ import 'moderation/community_restore_sheet.dart';
 import 'moderation/edited_version_hold.dart';
 import 'moderation/moderation_action_sheet.dart';
 import 'moderation/moderation_failure_decision.dart';
+import 'op_badge.dart';
 import 'report_dialog.dart';
 import 'rich_text_renderer.dart';
 import 'sensitive_content.dart';
 import 'separated_selection_area.dart';
 import 'sign_in_dialog.dart';
+import 'squish_on_press.dart';
 import 'tappable_author.dart';
 import 'user_avatar.dart';
 
@@ -171,6 +179,9 @@ class CommentCard extends StatefulWidget {
 class _CommentCardState extends State<CommentCard> {
   bool _isDeleting = false;
 
+  // Preserve galleries and selection when reduced motion removes AnimatedSize.
+  final GlobalKey _contentKey = GlobalKey();
+
   /// The options button, which the share popover anchors on.
   final GlobalKey _menuTriggerKey = GlobalKey();
 
@@ -193,6 +204,8 @@ class _CommentCardState extends State<CommentCard> {
   int get depth => widget.depth;
   DateTime? get currentTime => widget.currentTime;
   VoidCallback? get onTap => widget.onTap;
+  bool get _hasReply =>
+      widget.showThreadLine && !comment.isTombstoned && onTap != null;
   VoidCallback? get onLongPress => widget.onLongPress;
   bool get isCollapsed => widget.isCollapsed;
   int get collapsedCount => widget.collapsedCount;
@@ -216,6 +229,14 @@ class _CommentCardState extends State<CommentCard> {
     if (!comment.isSensitive) {
       _revealedUri = null;
     }
+  }
+
+  /// Whether [author] is also the author of [CommentCard.parentPost].
+  bool _isOriginalPoster(AuthorView author) {
+    final postAuthorDid = widget.parentPost?.author.did;
+    return postAuthorDid != null &&
+        postAuthorDid.isNotEmpty &&
+        author.did == postAuthorDid;
   }
 
   /// Whether the comment's body and images are hidden behind the reveal
@@ -249,7 +270,7 @@ class _CommentCardState extends State<CommentCard> {
     // threading lines the card lines up with a post card's 16px inset.
     final leftPadding = widget.showThreadLine
         ? (threadingLineCount * 6.0) + 14.0
-        : 16.0;
+        : AppSpacing.contentInset;
     // Border should start after the threading lines (add 2px to clear
     // the stroke width)
     final borderLeftOffset = widget.showThreadLine
@@ -291,11 +312,8 @@ class _CommentCardState extends State<CommentCard> {
               // Opaque, so ink painted on the Material behind the card stays
               // hidden; a see-through tint showed tap ink as a box.
               color: widget.isHighlighted
-                  ? Color.alphaBlend(
-                      AppColors.primary.withValues(alpha: 0.08),
-                      AppColors.background,
-                    )
-                  : AppColors.background,
+                  ? context.palette.highlightSurface
+                  : context.palette.canvas,
             ),
             child: Stack(
               children: [
@@ -304,7 +322,10 @@ class _CommentCardState extends State<CommentCard> {
                 if (widget.showThreadLine)
                   Positioned.fill(
                     child: CustomPaint(
-                      painter: _CommentDepthPainter(depth: threadingLineCount),
+                      painter: _CommentDepthPainter(
+                        depth: threadingLineCount,
+                        colors: context.palette.threadingColors,
+                      ),
                     ),
                   ),
                 // Bottom border
@@ -313,20 +334,29 @@ class _CommentCardState extends State<CommentCard> {
                   left: borderLeftOffset,
                   right: 0,
                   bottom: 0,
-                  child: Container(height: 1, color: AppColors.border),
+                  child: Container(
+                    height: 0.5,
+                    color: context.palette.hairline,
+                  ),
                 ),
                 // Comment content with depth-based left padding
                 // Animate height changes when collapsing/expanding
-                AnimatedSize(
-                  duration: const Duration(milliseconds: 250),
-                  curve: Curves.easeInOutCubic,
-                  alignment: Alignment.topCenter,
-                  child: Padding(
+                _resizeContent(
+                  CardActionLayout(
+                    key: _contentKey,
+                    pairedMenu: _hasReply,
+                    actions: isCollapsed || comment.isTombstoned
+                        ? null
+                        : ContentOnlySelectionExclusion(
+                            child: _buildActionButtons(context),
+                          ),
                     padding: EdgeInsets.fromLTRB(
                       leftPadding,
-                      12,
-                      16,
-                      isCollapsed || comment.isTombstoned ? 12 : 8,
+                      AppSpacing.cardVertical,
+                      AppSpacing.contentInset,
+                      isCollapsed || comment.isTombstoned
+                          ? AppSpacing.cardVertical
+                          : 6,
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -356,9 +386,7 @@ class _CommentCardState extends State<CommentCard> {
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
-                                      color: AppColors.textPrimary.withValues(
-                                        alpha: 0.5,
-                                      ),
+                                      color: context.palette.textMeta,
                                       fontSize: 13,
                                       fontStyle: FontStyle.italic,
                                     ),
@@ -394,19 +422,22 @@ class _CommentCardState extends State<CommentCard> {
                                             maxLines: 1,
                                             overflow: TextOverflow.ellipsis,
                                             style: TextStyle(
-                                              color: AppColors.textPrimary
-                                                  .withValues(
-                                                    alpha: isCollapsed
-                                                        ? 0.7
-                                                        : 0.5,
-                                                  ),
+                                              color: isCollapsed
+                                                  ? context
+                                                        .palette
+                                                        .textSecondary
+                                                  : context.palette.textPrimary,
                                               fontSize: 13,
-                                              fontWeight: FontWeight.w500,
+                                              fontWeight: isCollapsed
+                                                  ? FontWeight.w500
+                                                  : FontWeight.w600,
                                             ),
                                           ),
                                         ),
                                         if (author.aggregator)
                                           const BotBadge(size: 13),
+                                        if (_isOriginalPoster(author))
+                                          const OpBadge(),
                                       ],
                                     ),
                                   ),
@@ -425,9 +456,7 @@ class _CommentCardState extends State<CommentCard> {
                                     currentTime: currentTime,
                                   ),
                                   style: TextStyle(
-                                    color: AppColors.textPrimary.withValues(
-                                      alpha: 0.5,
-                                    ),
+                                    color: context.palette.textMeta,
                                     fontSize: 12,
                                   ),
                                 ),
@@ -474,7 +503,11 @@ class _CommentCardState extends State<CommentCard> {
                           // Comment content
                           if (!concealed && comment.content.isNotEmpty) ...[
                             _buildCommentContent(comment, images),
-                            const SizedBox(height: 8),
+                            SizedBox(
+                              height: !concealed && images.gallery.isNotEmpty
+                                  ? 8
+                                  : 2,
+                            ),
                           ],
 
                           // Unplaced images, always after the body; the
@@ -497,13 +530,8 @@ class _CommentCardState extends State<CommentCard> {
                                 ),
                               ),
                             ),
-                            const SizedBox(height: 8),
+                            const SizedBox(height: 2),
                           ],
-
-                          // Action buttons (menu and vote)
-                          ContentOnlySelectionExclusion(
-                            child: _buildActionButtons(context),
-                          ),
                         ],
                       ],
                     ),
@@ -527,18 +555,31 @@ class _CommentCardState extends State<CommentCard> {
     );
   }
 
+  Widget _resizeContent(Widget child) {
+    if (MediaQuery.disableAnimationsOf(context)) {
+      return child;
+    }
+    return AnimatedSize(
+      duration: AppMotion.expand,
+      curve: Curves.easeInOutCubic,
+      alignment: Alignment.topCenter,
+      child: child,
+    );
+  }
+
   /// Builds the compact collapsed badge showing "+X"
   Widget _buildCollapsedBadge() {
+    final palette = context.palette;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
-        color: AppColors.primary.withValues(alpha: 0.15),
+        color: palette.recessed,
         borderRadius: BorderRadius.circular(10),
       ),
       child: Text(
         '+$collapsedCount',
         style: TextStyle(
-          color: AppColors.primary.withValues(alpha: 0.9),
+          color: palette.textSecondary,
           fontSize: 12,
           fontWeight: FontWeight.w600,
         ),
@@ -552,8 +593,8 @@ class _CommentCardState extends State<CommentCard> {
       text: comment.content,
       facets: comment.contentFacets,
       images: images,
-      style: const TextStyle(
-        color: AppColors.textPrimary,
+      style: TextStyle(
+        color: context.palette.textPrimary,
         fontSize: 14,
         height: 1.4,
       ),
@@ -599,12 +640,10 @@ class _CommentCardState extends State<CommentCard> {
 
       if ((reported ?? false) && context.mounted) {
         messenger.showSnackBar(
-          const SnackBar(
-            content: Text(
-              'Report submitted. Thank you for helping keep our '
-              'community safe.',
-            ),
-            behavior: SnackBarBehavior.floating,
+          appSnackBar(
+            'Report submitted. Thank you for helping keep our '
+            'community safe.',
+            kind: SnackBarKind.success,
           ),
         );
       }
@@ -625,26 +664,14 @@ class _CommentCardState extends State<CommentCard> {
       }
 
       // Show confirmation dialog
-      final confirmed = await showDialog<bool>(
+      final confirmed = await AppConfirmDialog.show(
         context: context,
-        builder: (context) => AlertDialog(
-          title: const Text('Delete Comment'),
-          content: const Text(
+        title: 'Delete Comment',
+        message:
             'Are you sure you want to delete this comment? This '
             'cannot be undone.',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(false),
-              child: const Text('Cancel'),
-            ),
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(true),
-              style: TextButton.styleFrom(foregroundColor: Colors.red),
-              child: const Text('Delete'),
-            ),
-          ],
-        ),
+        confirmLabel: 'Delete',
+        destructive: true,
       );
 
       if (confirmed != true || !context.mounted) {
@@ -672,10 +699,7 @@ class _CommentCardState extends State<CommentCard> {
 
         if (context.mounted) {
           messenger.showSnackBar(
-            const SnackBar(
-              content: Text('Comment deleted'),
-              behavior: SnackBarBehavior.floating,
-            ),
+            appSnackBar('Comment deleted', kind: SnackBarKind.success),
           );
         }
       } on Exception catch (e) {
@@ -684,9 +708,9 @@ class _CommentCardState extends State<CommentCard> {
         }
         if (context.mounted) {
           messenger.showSnackBar(
-            SnackBar(
-              content: Text(ErrorMessage.deleteComment(e)),
-              behavior: SnackBarBehavior.floating,
+            appSnackBar(
+              ErrorMessage.deleteComment(e),
+              kind: SnackBarKind.error,
             ),
           );
         }
@@ -716,6 +740,7 @@ class _CommentCardState extends State<CommentCard> {
     BuildContext context,
     AuthProvider authProvider,
     BlockProvider blockProvider, {
+    required bool hasPrecedingActions,
     required Set<ModerationCapability> allowedAdminTools,
     required bool communityRemove,
     required bool communityBan,
@@ -731,21 +756,15 @@ class _CommentCardState extends State<CommentCard> {
     // whose sheet lets them act as either.
     final adminRemove = allowedAdminTools.contains(ModerationCapability.remove);
     final showRemove = adminRemove || communityRemove;
-    final removeItem = MenuItemButton(
+    final removeItem = AppMenuItem(
       onPressed: () => _runModeration(
         context,
         admin: adminRemove ? _prepareAdminRemoval(context) : null,
         community: communityRemove ? _prepareCommunityRemoval(context) : null,
       ),
-      leadingIcon: const Icon(
-        Icons.delete_outline,
-        size: 20,
-        color: Colors.red,
-      ),
-      child: Text(
-        adminRemove ? 'Remove comment' : 'Remove',
-        style: const TextStyle(color: Colors.red),
-      ),
+      leadingIcon: const Icon(Icons.delete_outline),
+      label: adminRemove ? 'Remove comment' : 'Remove',
+      destructive: true,
     );
     // As with remove, a viewer who may change the label with both
     // authorities gets one row, whose sheet lets them act as either.
@@ -784,24 +803,20 @@ class _CommentCardState extends State<CommentCard> {
       final onEdit = widget.onEdit;
       return [
         ...labelItems,
-        if (showRemove) removeItem,
         if (onEdit != null)
           MenuItemButton(
             onPressed: () => onEdit(comment),
             leadingIcon: const LucideGlyph(LucidePaths.pencil, size: 20),
             child: const Text('Edit comment'),
           ),
-        MenuItemButton(
+        if (hasPrecedingActions || labelItems.isNotEmpty || onEdit != null)
+          const Divider(),
+        if (showRemove) removeItem,
+        AppMenuItem(
+          label: 'Delete comment',
+          destructive: true,
           onPressed: () => _handleMenuAction(context, 'delete'),
-          leadingIcon: const Icon(
-            Icons.delete_outline,
-            size: 20,
-            color: Colors.red,
-          ),
-          child: const Text(
-            'Delete comment',
-            style: TextStyle(color: Colors.red),
-          ),
+          leadingIcon: const Icon(Icons.delete_outline),
         ),
       ];
     }
@@ -822,9 +837,10 @@ class _CommentCardState extends State<CommentCard> {
         child: const Text('Report comment'),
       ),
       if (isSignedIn) ...labelItems,
+      if (isSignedIn && (showRemove || communityBan)) const Divider(),
       if (isSignedIn && showRemove) removeItem,
       if (isSignedIn && communityBan)
-        MenuItemButton(
+        AppMenuItem(
           onPressed: () => runCommunityBan(
             context,
             // The menu offers community tools only with a known community.
@@ -835,11 +851,9 @@ class _CommentCardState extends State<CommentCard> {
               await widget.reloadAfterModeration?.call();
             },
           ),
-          leadingIcon: const Icon(Icons.block, size: 20, color: Colors.red),
-          child: const Text(
-            'Ban from community',
-            style: TextStyle(color: Colors.red),
-          ),
+          leadingIcon: const Icon(Icons.block),
+          label: 'Ban from community',
+          destructive: true,
         ),
     ];
   }
@@ -908,17 +922,15 @@ class _CommentCardState extends State<CommentCard> {
   /// Shows a floating message while the session open now is still current:
   /// anything that lands after the session changed belongs to the previous
   /// account and is not shown.
-  static void Function(String message) _sessionMessenger(
+  static void Function(String message, {SnackBarKind kind}) _sessionMessenger(
     BuildContext context,
     ViewerAuthorityProvider authority,
   ) {
     final sessionKey = authority.sessionKey;
     final messenger = ScaffoldMessenger.of(context);
-    return (message) {
+    return (message, {SnackBarKind kind = SnackBarKind.error}) {
       if (messenger.mounted && authority.sessionKey == sessionKey) {
-        messenger.showSnackBar(
-          SnackBar(content: Text(message), behavior: SnackBarBehavior.floating),
-        );
+        messenger.showSnackBar(appSnackBar(message, kind: kind));
       }
     };
   }
@@ -966,6 +978,10 @@ class _CommentCardState extends State<CommentCard> {
                 outcome.result.outcome == ModerationMutationOutcome.applied
                     ? 'Comment removed'
                     : 'Comment was already removed',
+                kind:
+                    outcome.result.outcome == ModerationMutationOutcome.applied
+                    ? SnackBarKind.success
+                    : SnackBarKind.info,
               );
               return const ModerationSheetDecision();
             }
@@ -984,7 +1000,10 @@ class _CommentCardState extends State<CommentCard> {
                   state: currentState!,
                 );
                 unawaited(commentsProvider.readBackRemovedComment(subject.uri));
-                showMessage('Someone else already removed this comment.');
+                showMessage(
+                  'Someone else already removed this comment.',
+                  kind: SnackBarKind.info,
+                );
                 return true;
               },
               reloadSubject: _reloadThenReport(
@@ -1041,6 +1060,9 @@ class _CommentCardState extends State<CommentCard> {
                 outcome.result.alreadyApplied
                     ? 'This comment was already removed from the community.'
                     : 'Comment removed from the community.',
+                kind: outcome.result.alreadyApplied
+                    ? SnackBarKind.info
+                    : SnackBarKind.success,
               );
               return const ModerationSheetDecision();
             }
@@ -1190,11 +1212,9 @@ class _CommentCardState extends State<CommentCard> {
     // Anything that lands after the session changed belongs to the previous
     // account and is neither shown nor applied.
     bool sessionChanged() => authority.sessionKey != sessionKey;
-    void showMessage(String message) {
+    void showMessage(String message, {SnackBarKind kind = SnackBarKind.error}) {
       if (messenger.mounted && !sessionChanged()) {
-        messenger.showSnackBar(
-          SnackBar(content: Text(message), behavior: SnackBarBehavior.floating),
-        );
+        messenger.showSnackBar(appSnackBar(message, kind: kind));
       }
     }
 
@@ -1208,7 +1228,10 @@ class _CommentCardState extends State<CommentCard> {
         action: action,
       );
       unawaited(commentsProvider.readBackRemovedComment(subject.uri));
-      showMessage('Someone else already removed this comment.');
+      showMessage(
+        'Someone else already removed this comment.',
+        kind: SnackBarKind.info,
+      );
     }
 
     void applyModeration(ModerationView moderation) {
@@ -1329,7 +1352,7 @@ class _CommentCardState extends State<CommentCard> {
           (true, false) => 'This comment was already marked NSFW.',
           (false, true) => 'Comment NSFW label retracted.',
           (false, false) => "This comment's NSFW label was already retracted.",
-        });
+        }, kind: applied ? SnackBarKind.success : SnackBarKind.info);
         return const ModerationSheetDecision();
       }
 
@@ -1402,10 +1425,15 @@ class _CommentCardState extends State<CommentCard> {
               _removedByScope(current, ModerationScopeKind.community),
           shouldContinue: () => authority.sessionKey == sessionKey,
         );
+        final stillRemoved = _removedByScope(
+          current,
+          ModerationScopeKind.community,
+        );
         showMessage(
-          _removedByScope(current, ModerationScopeKind.community)
+          stillRemoved
               ? 'Restored, but it is still removed by the community.'
               : 'Comment restored',
+          kind: stillRemoved ? SnackBarKind.info : SnackBarKind.success,
         );
       } on _ReloadFailed {
         showMessage(
@@ -1458,7 +1486,7 @@ class _CommentCardState extends State<CommentCard> {
                 RestoreOutcome.restoredButUnavailable =>
                   "Restored, but it can't be shown right now.",
                 RestoreOutcome.notRemoved => 'This is no longer removed.',
-              });
+              }, kind: SnackBarKind.info);
               return const ModerationSheetDecision();
             }
 
@@ -1538,6 +1566,9 @@ class _CommentCardState extends State<CommentCard> {
             : alreadyApplied
             ? 'This comment was already restored to the community.'
             : 'Comment restored to the community.',
+        kind: stillRemovedByAdmin || alreadyApplied
+            ? SnackBarKind.info
+            : SnackBarKind.success,
       );
     }
 
@@ -1667,10 +1698,16 @@ class _CommentCardState extends State<CommentCard> {
         final authority = menuAdminTools.any(capabilities.contains)
             ? context.watch<ViewerAuthorityProvider>()
             : null;
+        // The reply preview already makes the body selectable in place.
+        final showSelectText =
+            comment.content.isNotEmpty &&
+            !_concealed &&
+            !ContentOnlySelectionScope.isActive(context);
         final moderationItems = _buildModerationMenuItems(
           context,
           authProvider,
           blockProvider,
+          hasPrecedingActions: parentPost != null || showSelectText,
           allowedAdminTools: {
             if (authority != null)
               for (final tool in menuAdminTools)
@@ -1699,13 +1736,11 @@ class _CommentCardState extends State<CommentCard> {
             CommunityModerationCapability.retractLabel,
           ),
         );
-        // The reply preview already makes the body selectable in place.
-        final showSelectText =
-            comment.content.isNotEmpty &&
-            !_concealed &&
-            !ContentOnlySelectionScope.isActive(context);
         if (parentPost == null && !showSelectText && moderationItems.isEmpty) {
-          return const SizedBox.shrink();
+          // Without a menu, Reply starts at the content edge.
+          return SizedBox(
+            width: _hasReply ? CardActionLayout.menuPadding.left : 0,
+          );
         }
 
         final permalink = parentPost == null
@@ -1756,42 +1791,40 @@ class _CommentCardState extends State<CommentCard> {
     required List<Widget> menuChildren,
     required bool inActionRow,
   }) {
+    final palette = context.palette;
     return MenuAnchor(
-      style: MenuStyle(
-        backgroundColor: const WidgetStatePropertyAll(
-          AppColors.backgroundSecondary,
-        ),
-        shape: WidgetStatePropertyAll(
-          RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        ),
-      ),
+      crossAxisUnconstrained: false,
       menuChildren: menuChildren,
       builder: (context, controller, child) {
-        return IconButton(
-          key: _menuTriggerKey,
-          icon: Icon(
-            Icons.more_horiz,
-            size: 18,
-            color: AppColors.textPrimary.withValues(alpha: 0.6),
+        return SquishOnPress.subtle(
+          child: IconButton(
+            key: _menuTriggerKey,
+            icon: Icon(
+              Icons.more_horiz,
+              size: CardActionLayout.menuIconSize,
+              color: Theme.of(context).brightness == Brightness.dark
+                  ? palette.textMeta
+                  : palette.textSecondary,
+            ),
+            tooltip: 'Comment options',
+            padding: inActionRow && _hasReply
+                ? CardActionLayout.menuPadding
+                : EdgeInsets.zero,
+            constraints: inActionRow
+                ? AppTouchTarget.constraints
+                : const BoxConstraints(),
+            alignment: inActionRow ? Alignment.centerLeft : Alignment.center,
+            style: const ButtonStyle(
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+            onPressed: () {
+              if (controller.isOpen) {
+                controller.close();
+              } else {
+                controller.open();
+              }
+            },
           ),
-          tooltip: 'Comment options',
-          padding: EdgeInsets.zero,
-          // In the action row: a 48x48 tap target with the icon kept at the
-          // row's leading edge.
-          constraints: inActionRow
-              ? const BoxConstraints(minWidth: 48, minHeight: 48)
-              : const BoxConstraints(),
-          alignment: inActionRow ? Alignment.centerLeft : Alignment.center,
-          style: const ButtonStyle(
-            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          ),
-          onPressed: () {
-            if (controller.isOpen) {
-              controller.close();
-            } else {
-              controller.open();
-            }
-          },
         );
       },
     );
@@ -1910,10 +1943,7 @@ class _CommentCardState extends State<CommentCard> {
       }
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(ErrorMessage.vote(e)),
-            duration: const Duration(seconds: 2),
-          ),
+          appSnackBar(ErrorMessage.vote(e), kind: SnackBarKind.error),
         );
       }
     }
@@ -1937,105 +1967,186 @@ class _CommentCardState extends State<CommentCard> {
         );
       },
       builder: (context, vote, child) {
+        final palette = context.palette;
         final (isLiked, isDownvoted, isPending, adjustedScore) = vote;
         final canVote = widget.votingEnabled && !isPending;
         final voteProvider = context.read<VoteProvider>();
-        final neutralColor = AppColors.textPrimary.withValues(alpha: 0.6);
+        final neutralColor = Theme.of(context).brightness == Brightness.dark
+            ? palette.textMeta
+            : palette.textSecondary;
         final downvoteLabel = isDownvoted
             ? 'Remove downvote'
             : 'Downvote comment';
+        final replyTap = _hasReply ? onTap : null;
 
         return Row(
           children: [
-            // A flat card centres its menu in a 48px slot so it lines up
-            // with a post card's first action.
-            if (widget.showThreadLine)
-              _buildCommentMenu(context)
-            else
-              SizedBox(
-                width: 48,
-                child: Center(child: _buildCommentMenu(context)),
-              ),
-            const Spacer(),
-            Semantics(
-              button: true,
-              enabled: canVote,
-              label: isLiked ? 'Remove upvote' : 'Upvote comment',
-              value: 'Score $adjustedScore',
-              child: InkWell(
-                splashFactory: NoSplash.splashFactory,
-                overlayColor: _voteButtonOverlay,
-                onTap: canVote
-                    ? () => _handleVote(context, voteProvider, direction: 'up')
-                    : null,
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(
-                    minWidth: 48,
-                    minHeight: 48,
-                  ),
-                  child: Center(
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        AnimatedHeartIcon(
-                          isLiked: isLiked,
-                          size: 16,
-                          color: neutralColor,
-                          likedColor: AppColors.voteLiked,
-                        ),
-                        const SizedBox(width: 5),
-                        ExcludeSemantics(
-                          child: AnimatedVoteCount(
-                            count: adjustedScore,
-                            key: ValueKey('vote-count:${comment.uri}'),
-                            style: TextStyle(
-                              color: isLiked
-                                  ? AppColors.voteLiked
-                                  : neutralColor,
-                              fontSize: 12,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            Tooltip(
-              message: downvoteLabel,
-              excludeFromSemantics: true,
-              child: Semantics(
+            _buildCommentMenu(context),
+            if (replyTap != null)
+              Semantics(
                 button: true,
-                enabled: canVote,
-                label: downvoteLabel,
-                value: 'Score $adjustedScore',
-                child: InkWell(
-                  splashFactory: NoSplash.splashFactory,
-                  overlayColor: _voteButtonOverlay,
-                  onTap: canVote
-                      ? () => _handleVote(
-                          context,
-                          voteProvider,
-                          direction: 'down',
-                        )
-                      : null,
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(
-                      minWidth: 48,
-                      minHeight: 48,
-                    ),
-                    child: Center(
-                      child: DownvoteIcon(
-                        key: ValueKey('downvote:${comment.uri}'),
-                        size: 16,
-                        color: isDownvoted ? AppColors.teal : neutralColor,
-                        isDownvoted: isDownvoted,
+                label: 'Reply to comment',
+                excludeSemantics: true,
+                child: SquishOnPress.subtle(
+                  child: InkWell(
+                    splashFactory: NoSplash.splashFactory,
+                    overlayColor: _voteButtonOverlay,
+                    onTap: () {
+                      HapticFeedback.mediumImpact().ignore();
+                      replyTap();
+                    },
+                    child: ConstrainedBox(
+                      constraints: AppTouchTarget.constraints,
+                      child: Padding(
+                        padding: const EdgeInsets.only(right: 12),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            CustomPaint(
+                              size: const Size.square(15),
+                              painter: LucideIconPainter(
+                                paths: LucidePaths.cornerUpLeft,
+                                color: neutralColor,
+                              ),
+                            ),
+                            const SizedBox(width: 5),
+                            Text(
+                              'Reply',
+                              style: TextStyle(
+                                color: neutralColor,
+                                fontSize: 12,
+                                height: 1,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
                 ),
               ),
+            const Spacer(),
+            Stack(
+              alignment: Alignment.center,
+              children: [
+                // Recessed capsule painted behind the full 48x48 vote tap
+                // targets so comment voting matches the feed's paired vote
+                // pill without shrinking touch areas.
+                Positioned.fill(
+                  child: Center(
+                    child: Container(
+                      height: 30,
+                      decoration: BoxDecoration(
+                        color: palette.recessed,
+                        borderRadius: BorderRadius.circular(15),
+                        border: Border.all(
+                          color: palette.hairline,
+                          width: 0.75,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Semantics(
+                      button: true,
+                      enabled: canVote,
+                      label: isLiked ? 'Remove upvote' : 'Upvote comment',
+                      value: 'Score $adjustedScore',
+                      child: InkWell(
+                        splashFactory: NoSplash.splashFactory,
+                        overlayColor: _voteButtonOverlay,
+                        onTap: canVote
+                            ? () => _handleVote(
+                                context,
+                                voteProvider,
+                                direction: 'up',
+                              )
+                            : null,
+                        child: ConstrainedBox(
+                          constraints: AppTouchTarget.constraints,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 10),
+                            child: Center(
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  AnimatedHeartIcon(
+                                    isLiked: isLiked,
+                                    size: 16,
+                                    color: neutralColor,
+                                    likedColor: palette.voteLiked,
+                                  ),
+                                  const SizedBox(width: 5),
+                                  ExcludeSemantics(
+                                    child: AnimatedVoteCount(
+                                      count: adjustedScore,
+                                      key: ValueKey(
+                                        'vote-count:${comment.uri}',
+                                      ),
+                                      style: TextStyle(
+                                        color: isLiked
+                                            ? palette.voteLikedText
+                                            : neutralColor,
+                                        fontSize: 12,
+                                        height: 1,
+                                        fontWeight: isLiked
+                                            ? FontWeight.w600
+                                            : FontWeight.w500,
+                                        fontFeatures: const [
+                                          FontFeature.tabularFigures(),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    Container(width: 1, height: 13, color: palette.hairline),
+                    Tooltip(
+                      message: downvoteLabel,
+                      excludeFromSemantics: true,
+                      child: Semantics(
+                        button: true,
+                        enabled: canVote,
+                        label: downvoteLabel,
+                        value: 'Score $adjustedScore',
+                        child: InkWell(
+                          splashFactory: NoSplash.splashFactory,
+                          overlayColor: _voteButtonOverlay,
+                          onTap: canVote
+                              ? () => _handleVote(
+                                  context,
+                                  voteProvider,
+                                  direction: 'down',
+                                )
+                              : null,
+                          child: ConstrainedBox(
+                            constraints: AppTouchTarget.constraints,
+                            child: Center(
+                              child: DownvoteIcon(
+                                key: ValueKey('downvote:${comment.uri}'),
+                                size: 16,
+                                color: isDownvoted
+                                    ? palette.downvote
+                                    : neutralColor,
+                                isDownvoted: isDownvoted,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
             ),
           ],
         );
@@ -2058,8 +2169,9 @@ const WidgetStateProperty<Color?> _voteButtonOverlay = WidgetStatePropertyAll(
 
 /// Custom painter for drawing comment depth indicator lines
 class _CommentDepthPainter extends CustomPainter {
-  _CommentDepthPainter({required this.depth});
+  _CommentDepthPainter({required this.depth, required this.colors});
   final int depth;
+  final List<Color> colors;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -2070,9 +2182,7 @@ class _CommentDepthPainter extends CustomPainter {
     // Draw vertical line for each depth level with different colors
     for (var i = 0; i < depth; i++) {
       // Cycle through colors based on depth level
-      paint.color = kThreadingColors[i % kThreadingColors.length].withValues(
-        alpha: 0.5,
-      );
+      paint.color = colors[i % colors.length].withValues(alpha: 0.75);
 
       final xPosition = (i + 1) * 6.0;
       canvas.drawLine(
@@ -2085,6 +2195,6 @@ class _CommentDepthPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_CommentDepthPainter oldDelegate) {
-    return oldDelegate.depth != depth;
+    return oldDelegate.depth != depth || oldDelegate.colors != colors;
   }
 }

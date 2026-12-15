@@ -6,6 +6,8 @@ import 'package:provider/provider.dart';
 import '../providers/auth_provider.dart';
 import '../providers/block_provider.dart';
 import '../utils/error_messages.dart';
+import 'app_confirm_dialog.dart';
+import 'app_snack_bar.dart';
 import 'sign_in_dialog.dart';
 
 /// Builds a block/unblock menu item for users or communities.
@@ -27,8 +29,14 @@ MenuItemButton buildBlockMenuItem({
             child: CircularProgressIndicator(strokeWidth: 2),
           )
         : Icon(isBlocked ? Icons.check_circle_outline : Icons.block, size: 20),
-    child: Text(
-      isPending ? (isBlocked ? 'Unblocking...' : 'Blocking...') : label,
+    // Keep a long handle from determining the width of the entire menu.
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 216),
+      child: Text(
+        isPending ? (isBlocked ? 'Unblocking...' : 'Blocking...') : label,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
     ),
   );
 }
@@ -66,25 +74,12 @@ Future<void> handleBlockUser({
     if (!context.mounted) {
       return;
     }
-    final confirmed = await showDialog<bool>(
+    final confirmed = await AppConfirmDialog.show(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Block User'),
-        content: Text(
-          'Block @$authorHandle? You won\'t see their posts or comments.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            style: TextButton.styleFrom(foregroundColor: Colors.red),
-            child: const Text('Block'),
-          ),
-        ],
-      ),
+      title: 'Block User',
+      message: 'Block @$authorHandle? You won\'t see their posts or comments.',
+      confirmLabel: 'Block',
+      destructive: true,
     );
     if (confirmed != true) {
       return;
@@ -107,11 +102,9 @@ Future<void> handleBlockUser({
 
     if (context.mounted) {
       messenger.showSnackBar(
-        SnackBar(
-          content: Text(
-            nowBlocked ? 'Blocked @$authorHandle' : 'Unblocked @$authorHandle',
-          ),
-          behavior: SnackBarBehavior.floating,
+        appSnackBar(
+          nowBlocked ? 'Blocked @$authorHandle' : 'Unblocked @$authorHandle',
+          kind: SnackBarKind.success,
         ),
       );
     }
@@ -121,10 +114,7 @@ Future<void> handleBlockUser({
     }
     if (context.mounted) {
       messenger.showSnackBar(
-        SnackBar(
-          content: Text(ErrorMessage.block(e)),
-          behavior: SnackBarBehavior.floating,
-        ),
+        appSnackBar(ErrorMessage.block(e), kind: SnackBarKind.error),
       );
     }
   }
@@ -155,25 +145,13 @@ Future<void> handleBlockCommunity({
     if (!context.mounted) {
       return;
     }
-    final confirmed = await showDialog<bool>(
+    final confirmed = await AppConfirmDialog.show(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Block Community'),
-        content: Text(
+      title: 'Block Community',
+      message:
           'Block !$communityName? You won\'t see posts from this community.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            style: TextButton.styleFrom(foregroundColor: Colors.red),
-            child: const Text('Block'),
-          ),
-        ],
-      ),
+      confirmLabel: 'Block',
+      destructive: true,
     );
     if (confirmed != true) {
       return;
@@ -198,13 +176,9 @@ Future<void> handleBlockCommunity({
 
     if (context.mounted) {
       messenger.showSnackBar(
-        SnackBar(
-          content: Text(
-            nowBlocked
-                ? 'Blocked !$communityName'
-                : 'Unblocked !$communityName',
-          ),
-          behavior: SnackBarBehavior.floating,
+        appSnackBar(
+          nowBlocked ? 'Blocked !$communityName' : 'Unblocked !$communityName',
+          kind: SnackBarKind.success,
         ),
       );
     }
@@ -214,10 +188,7 @@ Future<void> handleBlockCommunity({
     }
     if (context.mounted) {
       messenger.showSnackBar(
-        SnackBar(
-          content: Text(ErrorMessage.block(e)),
-          behavior: SnackBarBehavior.floating,
-        ),
+        appSnackBar(ErrorMessage.block(e), kind: SnackBarKind.error),
       );
     }
   }

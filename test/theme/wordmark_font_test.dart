@@ -10,11 +10,12 @@ import 'package:provider/provider.dart';
 import '../test_helpers/font_identity.dart';
 
 void main() {
-  // `testWidgets`, never a plain `test`: this pumps a screen and resolves
-  // fonts, which google_fonts only tolerates inside the fake-async zone.
-  testWidgets('the wordmark keeps the display family, not the body font', (
-    tester,
-  ) async {
+  test('the Coves wordmark uses Fraunces Bold', () {
+    expect(AppTypography.display.fontFamily, 'Fraunces');
+    expect(AppTypography.display.fontWeight, FontWeight.w700);
+  });
+
+  testWidgets('Welcome back uses Fraunces SemiBold', (tester) async {
     // LoginScreen over LandingScreen: its display-family text renders
     // unconditionally, while the landing screen's only reaches the Text
     // fallback when the logo SVG fails to load - an error path that also
@@ -35,47 +36,14 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    final wordmark = find.text('Welcome back');
-    expect(wordmark, findsOneWidget);
+    final heading = find.text('Welcome back');
+    expect(heading, findsOneWidget);
 
-    final spans = renderedSpans(tester, wordmark);
+    final spans = renderedSpans(tester, heading);
     expect(spans, hasLength(1));
     final style = spans.single.style;
-
-    // Characterization: this already holds, and must survive the migration.
-    // The risk is a lazy fix that collapses the wordmark into the body font
-    // just to satisfy the no-GoogleFonts guard, quietly killing the brand
-    // mark - so pin both halves, the family it must keep and the one it
-    // must not become.
-    expect(
-      rendersInFamily(style, AppTypography.displayFamily),
-      isTrue,
-      reason:
-          'the wordmark must render in ${AppTypography.displayFamily}, but '
-          'resolved fontFamily=${style?.fontFamily} '
-          'fallback=${style?.fontFamilyFallback}',
-    );
-    expect(
-      rendersInFamily(style, AppTypography.fontFamily),
-      isFalse,
-      reason: 'the wordmark must not collapse into the body font',
-    );
-
-    // The accessor the migration needs. Once no screen may call GoogleFonts
-    // directly, the display family has to be reachable from AppTypography -
-    // `displayFamily` names it but nothing hands back a usable style.
-    expect(
-      rendersInFamily(AppTypography.display, AppTypography.displayFamily),
-      isTrue,
-      reason:
-          'AppTypography.display must resolve '
-          '${AppTypography.displayFamily}, so the wordmark can drop its '
-          'GoogleFonts call without losing the family',
-    );
-    expect(
-      rendersInFamily(AppTypography.display, AppTypography.fontFamily),
-      isFalse,
-      reason: 'AppTypography.display must not be the body font',
-    );
+    expect(style?.fontFamily, 'Fraunces');
+    expect(style?.fontWeight, FontWeight.w600);
+    expect(rendersInFamily(style, AppTypography.fontFamily), isFalse);
   });
 }

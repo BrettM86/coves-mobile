@@ -1,11 +1,10 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 
-import '../../constants/app_colors.dart';
+import '../../constants/app_spacing.dart';
 import '../../providers/viewer_authority_provider.dart';
 import '../../services/api_exceptions.dart';
 import '../../services/community_moderation_flow.dart';
+import '../../theme/coves_palette.dart';
 import 'acting_authority_sheet.dart';
 import 'moderation_action_sheet.dart';
 
@@ -238,135 +237,84 @@ class _CommunityRestoreSheetState extends State<CommunityRestoreSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final sheetHeight = math
-        .max(0, 0.8 * MediaQuery.sizeOf(context).height)
-        .toDouble();
+    final palette = context.palette;
     return PopScope(
       canPop: !_submitting,
-      child: SafeArea(
-        top: false,
-        child: ConstrainedBox(
-          constraints: BoxConstraints(maxHeight: sheetHeight),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // A minimum, not a fixed height: a long title wraps.
-              ConstrainedBox(
-                constraints: BoxConstraints(
-                  minHeight: math.min(54, sheetHeight),
+      child: ModerationSheetFrame(
+        title: widget.title,
+        onClose: _submitting ? null : _close,
+        body: SingleChildScrollView(
+          child: Padding(
+            padding: AppSpacing.sheetBodyPadding,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                ?widget.actingAuthority?.call(
+                  locked: _submitting || _retryLocked,
                 ),
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 8, 10, 4),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          widget.title,
-                          style: const TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: -0.3,
-                            color: AppColors.textPrimary,
-                          ),
-                        ),
-                      ),
-                      IconButton(
-                        tooltip: 'Close',
-                        color: AppColors.textSecondary,
-                        constraints: BoxConstraints(
-                          minWidth: 40,
-                          maxWidth: 48,
-                          maxHeight: math.min(48, sheetHeight),
-                        ),
-                        onPressed: _submitting ? null : _close,
-                        icon: const Icon(Icons.close),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              const Divider(height: 1, thickness: 1, color: AppColors.border),
-              Flexible(
-                child: SingleChildScrollView(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        ?widget.actingAuthority?.call(
-                          locked: _submitting || _retryLocked,
-                        ),
-                        if (widget.body case final body?)
-                          Text(
-                            body,
-                            style: const TextStyle(
-                              fontSize: 14,
-                              height: 1.4,
-                              color: AppColors.textSecondary,
-                            ),
-                          ),
-                        if (_failureMessage != null) ...[
-                          const SizedBox(height: 12),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 10,
-                            ),
-                            decoration: BoxDecoration(
-                              color: AppColors.error.withValues(alpha: 0.12),
-                              borderRadius: BorderRadius.circular(10),
-                              border: Border.all(
-                                color: AppColors.error.withValues(alpha: 0.35),
-                              ),
-                            ),
-                            child: Text(
-                              _failureMessage!,
-                              style: const TextStyle(
-                                fontSize: 13,
-                                color: AppColors.error,
-                              ),
-                            ),
-                          ),
-                        ],
-                        const SizedBox(height: 16),
-                        FilledButton(
-                          style: FilledButton.styleFrom(
-                            minimumSize: const Size.fromHeight(46),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            textStyle: const TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          onPressed: widget.awaitingAuthority || _submitting
-                              ? null
-                              : _submit,
-                          child: _submitting
-                              ? const SizedBox.square(
-                                  dimension: 20,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    color: Colors.black,
-                                  ),
-                                )
-                              : Text(
-                                  _retryLocked
-                                      ? 'Try again'
-                                      : _retryOffered
-                                      ? 'Retry'
-                                      : widget.confirmLabel,
-                                ),
-                        ),
-                      ],
+                if (widget.body case final body?)
+                  Text(
+                    body,
+                    style: TextStyle(
+                      fontSize: 14,
+                      height: 1.4,
+                      color: palette.textSecondary,
                     ),
                   ),
+                if (_failureMessage != null) ...[
+                  const SizedBox(height: 12),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
+                    decoration: BoxDecoration(
+                      color: palette.error.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: palette.error.withValues(alpha: 0.35),
+                      ),
+                    ),
+                    child: Text(
+                      _failureMessage!,
+                      style: TextStyle(fontSize: 13, color: palette.error),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 16),
+                FilledButton(
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size.fromHeight(46),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    textStyle: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  onPressed: widget.awaitingAuthority || _submitting
+                      ? null
+                      : _submit,
+                  child: _submitting
+                      ? SizedBox.square(
+                          dimension: 20,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: palette.onPrimary,
+                          ),
+                        )
+                      : Text(
+                          _retryLocked
+                              ? 'Try again'
+                              : _retryOffered
+                              ? 'Retry'
+                              : widget.confirmLabel,
+                        ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

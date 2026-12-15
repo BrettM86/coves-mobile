@@ -459,6 +459,50 @@ class MockCovesApiService extends _i1.Mock implements _i15.CovesApiService {
   ) as _i18.Future<_i2.TimelineResponse>);
 
   @override
+  _i18.Future<({List<_i2.AuthorView> actors, String? cursor})> searchActors({
+    required String? q,
+    String? cursor,
+  }) => (super.noSuchMethod(
+    Invocation.method(#searchActors, [], {#q: q, #cursor: cursor}),
+    returnValue:
+        _i18.Future<({List<_i2.AuthorView> actors, String? cursor})>.value((
+          actors: <_i2.AuthorView>[],
+          cursor: null,
+        )),
+  ) as _i18.Future<({List<_i2.AuthorView> actors, String? cursor})>);
+
+  @override
+  _i18.Future<
+    ({
+      List<({_i3.CommentView comment, _i2.PostView post})> comments,
+      String? cursor,
+    })
+  >
+  searchComments({required String? q, String? sort = 'new', String? cursor}) =>
+      (super.noSuchMethod(
+        Invocation.method(#searchComments, [], {
+          #q: q,
+          #sort: sort,
+          #cursor: cursor,
+        }),
+        returnValue:
+            _i18.Future<
+              ({
+                List<({_i3.CommentView comment, _i2.PostView post})> comments,
+                String? cursor,
+              })
+            >.value((
+              comments: <({_i3.CommentView comment, _i2.PostView post})>[],
+              cursor: null,
+            )),
+      ) as _i18.Future<
+        ({
+          List<({_i3.CommentView comment, _i2.PostView post})> comments,
+          String? cursor,
+        })
+      >);
+
+  @override
   _i18.Future<_i3.CommentsResponse> getComments({
     required String? postUri,
     String? sort = 'hot',
@@ -1341,14 +1385,23 @@ class MockCovesApiService extends _i1.Mock implements _i15.CovesApiService {
   _i18.Future<_i10.CommunitiesResponse> searchCommunities({
     required String? query,
     int? limit = 50,
+    String? sort = 'relevance',
+    String? cursor,
   }) => (super.noSuchMethod(
-    Invocation.method(#searchCommunities, [], {#query: query, #limit: limit}),
+    Invocation.method(#searchCommunities, [], {
+      #query: query,
+      #limit: limit,
+      #sort: sort,
+      #cursor: cursor,
+    }),
     returnValue: _i18.Future<_i10.CommunitiesResponse>.value(
       _FakeCommunitiesResponse_17(
         this,
         Invocation.method(#searchCommunities, [], {
           #query: query,
           #limit: limit,
+          #sort: sort,
+          #cursor: cursor,
         }),
       ),
     ),

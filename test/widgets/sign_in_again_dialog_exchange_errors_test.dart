@@ -39,6 +39,13 @@ void main() {
     ];
     for (final (result, message) in rows) {
       testWidgets(result.name, (tester) async {
+        if (result == ReauthenticationResult.redemptionFailed) {
+          tester.view.physicalSize = const Size(390, 600);
+          tester.view.devicePixelRatio = 1;
+          tester.platformDispatcher.textScaleFactorTestValue = 2;
+          addTearDown(tester.view.reset);
+          addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        }
         final auth = _ReauthenticationResultAuthProvider(result);
         final tracker = SignInProgressTracker();
         addTearDown(() {
@@ -76,6 +83,12 @@ void main() {
           find.descendant(of: dialog, matching: find.text(message)),
           findsOneWidget,
         );
+        await tester.ensureVisible(find.text(message));
+        await tester.pumpAndSettle();
+        expect(find.text(message).hitTestable(), findsOneWidget);
+        await tester.tap(find.text('Cancel'));
+        await tester.pumpAndSettle();
+        expect(dialog, findsNothing);
       });
     }
   });

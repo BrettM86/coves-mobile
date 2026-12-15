@@ -33,6 +33,14 @@ void main() {
   });
 
   group('Heading picker', () {
+    toolbarTest('Normal text has space before its checkmark', (tester) async {
+      await pumpToolbar(tester, selected('one', 0, 3));
+      await openPicker(tester);
+      final label = tester.getTopRight(find.text('Normal text')).dx;
+      final check = tester.getTopLeft(find.byIcon(Icons.check)).dx;
+      expect(check - label, greaterThanOrEqualTo(12));
+    });
+
     toolbarTest('Heading opens four entries, each a button with a selected '
         'state', (tester) async {
       await pumpToolbar(tester, selected('one\ntwo', 0, 7));

@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../widgets/app_snack_bar.dart';
 import 'url_policy.dart';
 
 /// Utility class for safely launching external URLs
@@ -72,7 +73,7 @@ class UrlLauncher {
   static void _showErrorIfPossible(BuildContext? context, String message) {
     if (context != null && context.mounted) {
       ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(message)));
+          .showSnackBar(appSnackBar(message, kind: SnackBarKind.error));
     }
   }
 }

@@ -226,9 +226,22 @@ void main() {
       _holdDelete(harness);
       await _pickDelete(tester);
 
-      await tester.tap(find.widgetWithText(TextButton, 'Cancel'));
+      final title = tester.getRect(find.text('Delete Post'));
+      final body = tester.getRect(
+        find.textContaining('This cannot be undone.'),
+      );
+      final cancel = find.widgetWithText(TextButton, 'Cancel');
+      final delete = find.widgetWithText(TextButton, 'Delete');
+      expect(body.top - title.bottom, 8);
+      expect(tester.getTopLeft(cancel).dy - body.bottom, 24);
+      expect(
+        tester.getCenter(cancel).dx,
+        lessThan(tester.getCenter(delete).dx),
+      );
+      await tester.tap(cancel);
       await pumpFrames(tester);
 
+      verifyNever(harness.api.deletePost(uri: anyNamed('uri')));
       expect(find.text('Delete Post'), findsNothing);
       expect(_detail, findsOneWidget);
       expect(

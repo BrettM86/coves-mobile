@@ -1,8 +1,9 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
-import '../constants/app_colors.dart';
+import '../constants/app_spacing.dart';
 import '../models/community.dart';
+import '../theme/coves_palette.dart';
 import '../utils/community_handle_utils.dart';
 import '../utils/display_utils.dart';
 import '../utils/image_decode_size.dart';
@@ -52,6 +53,7 @@ class CommunityHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     final isIOS = Theme.of(context).platform == TargetPlatform.iOS;
     final banner = community?.banner;
     final hasBannerImage = isAllowedWebUrl(banner);
@@ -82,13 +84,14 @@ class CommunityHeader extends StatelessWidget {
                 // Disable fade animation to prevent scroll jitter
                 fadeInDuration: Duration.zero,
                 fadeOutDuration: Duration.zero,
-                placeholder: (context, url) => _buildDefaultBanner(),
-                errorWidget: (context, url, error) => _buildDefaultBanner(),
+                placeholder: (context, url) => _buildDefaultBanner(palette),
+                errorWidget: (context, url, error) =>
+                    _buildDefaultBanner(palette),
               ),
             ),
           ),
         ] else
-          _buildDefaultBanner(),
+          _buildDefaultBanner(palette),
         // Gradient overlay for text readability
         Positioned.fill(
           key: const Key('communityHeaderReadabilityOverlay'),
@@ -100,11 +103,9 @@ class CommunityHeader extends StatelessWidget {
                       begin: Alignment.topCenter,
                       end: Alignment.bottomCenter,
                       colors: [
-                        Colors.transparent,
-                        AppColors.background.withValues(
-                          alpha: isIOS ? 0.6 : 0.3,
-                        ),
-                        AppColors.background,
+                        palette.canvas.withValues(alpha: 0),
+                        palette.canvas.withValues(alpha: isIOS ? 0.6 : 0.3),
+                        palette.canvas,
                       ],
                       stops: isIOS
                           ? const [0.0, 0.25, 0.55]
@@ -120,14 +121,19 @@ class CommunityHeader extends StatelessWidget {
             left: 0,
             right: 0,
             height: toolbarBottom,
-            child: const IgnorePointer(
-              key: Key('communityHeaderBannerScrim'),
+            child: IgnorePointer(
+              key: const Key('communityHeaderBannerScrim'),
               child: DecoratedBox(
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
-                    colors: [Colors.black45, Colors.transparent],
+                    colors: [
+                      palette.canvas.withValues(alpha: 0.56),
+                      palette.canvas.withValues(alpha: 0.56),
+                      palette.canvas.withValues(alpha: 0),
+                    ],
+                    stops: const [0, 0.6, 1],
                   ),
                 ),
               ),
@@ -147,18 +153,18 @@ class CommunityHeader extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   // Avatar and name row
-                  _buildAvatarAndNameRow(),
+                  _buildAvatarAndNameRow(palette),
                   // Description
                   if (community?.description != null &&
                       community!.description!.isNotEmpty) ...[
                     const SizedBox(height: 4),
                     Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      padding: AppSpacing.contentPadding,
                       child: Text(
                         community!.description!,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 14,
-                          color: AppColors.textPrimary,
+                          color: palette.textPrimary,
                           height: 1.4,
                         ),
                         maxLines: 2,
@@ -169,7 +175,7 @@ class CommunityHeader extends StatelessWidget {
                   // Stats row
                   const SizedBox(height: 12),
                   Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    padding: AppSpacing.contentPadding,
                     child: _buildStatsRow(),
                   ),
                 ],
@@ -190,6 +196,7 @@ class CommunityHeader extends StatelessWidget {
   Widget _buildImageReadabilityOverlay(double toolbarBottom) {
     return LayoutBuilder(
       builder: (context, constraints) {
+        final palette = context.palette;
         final height = constraints.maxHeight;
         final textTop = height > 0
             ? (toolbarBottom / height).clamp(0.0, 1.0)
@@ -203,11 +210,11 @@ class CommunityHeader extends StatelessWidget {
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
               colors: [
-                AppColors.background.withValues(alpha: 0),
-                AppColors.background.withValues(alpha: 0.35),
-                AppColors.background.withValues(alpha: 0.85),
-                AppColors.background,
-                AppColors.background,
+                palette.canvas.withValues(alpha: 0),
+                palette.canvas.withValues(alpha: 0.35),
+                palette.canvas.withValues(alpha: 0.85),
+                palette.canvas,
+                palette.canvas,
               ],
               stops: [0.0, textTop * 0.6, textTop, imageBottom, 1.0],
             ),
@@ -217,7 +224,7 @@ class CommunityHeader extends StatelessWidget {
     );
   }
 
-  Widget _buildDefaultBanner() {
+  Widget _buildDefaultBanner(CovesPalette palette) {
     // Use hash-based color matching the fallback avatar
     final name = community?.name ?? '';
     final baseColor = DisplayUtils.getFallbackColor(name);
@@ -250,7 +257,7 @@ class CommunityHeader extends StatelessWidget {
           width: double.infinity,
           child: CustomPaint(
             painter: _BannerPatternPainter(
-              color: Colors.white.withValues(alpha: 0.04),
+              color: palette.textPrimary.withValues(alpha: 0.04),
               seed: name.hashCode,
             ),
           ),
@@ -259,11 +266,11 @@ class CommunityHeader extends StatelessWidget {
     );
   }
 
-  Widget _buildAvatarAndNameRow() {
+  Widget _buildAvatarAndNameRow(CovesPalette palette) {
     const avatarSize = 80.0;
 
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
+      padding: AppSpacing.contentPadding,
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -273,7 +280,7 @@ class CommunityHeader extends StatelessWidget {
             height: avatarSize,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              border: Border.all(color: AppColors.background, width: 3),
+              border: Border.all(color: palette.canvas, width: 3),
               boxShadow: [
                 BoxShadow(
                   color: Colors.black.withValues(alpha: 0.3),
@@ -287,7 +294,6 @@ class CommunityHeader extends StatelessWidget {
               name: community?.name ?? '',
               avatarUrl: community?.avatar,
               size: avatarSize - 6,
-              showLoadingIndicator: true,
             ),
           ),
           const SizedBox(width: 12),
@@ -305,10 +311,10 @@ class CommunityHeader extends StatelessWidget {
                         community?.displayName ??
                             community?.name ??
                             'Loading...',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 20,
                           fontWeight: FontWeight.bold,
-                          color: AppColors.textPrimary,
+                          color: palette.textPrimary,
                           letterSpacing: -0.3,
                         ),
                         maxLines: 1,
@@ -330,9 +336,9 @@ class CommunityHeader extends StatelessWidget {
                       Flexible(
                         child: Text(
                           label,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 14,
-                            color: AppColors.teal,
+                            color: palette.link,
                             fontWeight: FontWeight.w500,
                           ),
                           maxLines: 1,
@@ -420,6 +426,8 @@ class _ViewOnOriginButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
+
     return Semantics(
       button: true,
       link: true,
@@ -436,7 +444,7 @@ class _ViewOnOriginButton extends StatelessWidget {
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(14),
               border: Border.all(
-                color: AppColors.textSecondary.withValues(alpha: 0.5),
+                color: palette.textSecondary.withValues(alpha: 0.5),
               ),
             ),
             child: Row(
@@ -445,10 +453,10 @@ class _ViewOnOriginButton extends StatelessWidget {
                 Flexible(
                   child: Text(
                     'View on $host',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w600,
-                      color: AppColors.textSecondary,
+                      color: palette.textSecondary,
                     ),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -513,6 +521,7 @@ class _StatItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     final valueText = DisplayUtils.formatCount(value);
 
     return RichText(
@@ -520,18 +529,15 @@ class _StatItem extends StatelessWidget {
         children: [
           TextSpan(
             text: valueText,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 14,
               fontWeight: FontWeight.bold,
-              color: AppColors.textPrimary,
+              color: palette.textPrimary,
             ),
           ),
           TextSpan(
             text: ' $label',
-            style: const TextStyle(
-              fontSize: 14,
-              color: AppColors.textSecondary,
-            ),
+            style: TextStyle(fontSize: 14, color: palette.textSecondary),
           ),
         ],
       ),

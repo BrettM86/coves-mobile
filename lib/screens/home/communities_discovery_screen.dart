@@ -1,27 +1,27 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 
-import '../../constants/app_colors.dart';
+import '../../constants/app_spacing.dart';
 import '../../models/community.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/community_subscription_provider.dart';
 import '../../services/api_exceptions.dart';
 import '../../services/coves_api_service.dart';
 import '../../services/viewer_state_hydrator.dart';
-import '../../utils/community_search_utils.dart';
+import '../../theme/coves_palette.dart';
 import '../../utils/error_messages.dart';
-import '../../utils/responsive_utils.dart';
+import '../../widgets/app_snack_bar.dart';
 import '../../widgets/community_chip.dart';
 import '../../widgets/community_hero_card.dart';
 import '../../widgets/community_list_tile.dart';
 import '../../widgets/icons/lucide_icon_painter.dart';
 import '../../widgets/icons/lucide_paths.dart';
 import 'communities_see_all_screen.dart';
+import 'global_search.dart';
 
 /// Communities discovery screen with sectioned layout.
 ///
@@ -42,38 +42,13 @@ class CommunitiesDiscoveryScreen extends StatefulWidget {
 
 class _CommunitiesDiscoveryScreenState
     extends State<CommunitiesDiscoveryScreen> {
-  final TextEditingController _searchController = TextEditingController();
-  Timer? _searchDebounce;
+  (String?, String?, int)? _account;
+  int _generation = 0;
 
-  // Section data
-  List<CommunityView> _subscribedCommunities = [];
-  List<CommunityView> _popularCommunities = [];
-  List<CommunityView> _newCommunities = [];
-
-  // Search state. Search runs on the server (community.search) over every
-  // community; it used to filter the first 100 *popular* communities on the
-  // device, so anything outside that page (most new communities) could only
-  // be found by scrolling "Recently Created".
-  List<CommunityView> _searchResults = [];
-  String _searchQuery = '';
-  bool _isSearching = false;
-
-  /// True when the last search request failed and [_searchResults] were
-  /// filtered from the sections already on screen instead.
-  bool _isUsingPartialData = false;
-
-  /// Bumped whenever the field's query changes, and for every search started
-  /// or cleared, so a slow response for an older query never replaces the
-  /// results for what the field says now, even inside the debounce window.
-  int _searchGeneration = 0;
-
-  /// The query the current [_searchGeneration] is searching for, or null
-  /// once the field has moved away from it.
-  String? _liveQuery;
-
-  /// Results per search. A full page is labelled "50+" rather than as a
-  /// complete count.
-  static const int _searchLimit = CovesApiService.communitySearchLimit;
+  // Null until the first success. An empty list is a valid refresh fallback.
+  List<CommunityView>? _subscribedCommunities;
+  List<CommunityView>? _popularCommunities;
+  List<CommunityView>? _newCommunities;
 
   // Loading state per section
   bool _isLoadingSubscribed = false;
@@ -85,7 +60,6 @@ class _CommunitiesDiscoveryScreenState
   String? _popularError;
   String? _newError;
 
-  bool _hasLoaded = false;
   // Shared app-wide API client (owned by main.dart) — do not dispose here
   late final CovesApiService _apiService;
 
@@ -93,69 +67,57 @@ class _CommunitiesDiscoveryScreenState
   void initState() {
     super.initState();
     _apiService = context.read<CovesApiService>();
-    _searchController.addListener(_onSearchChanged);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _loadAllSections();
-    });
   }
 
   @override
-  void dispose() {
-    _searchController.dispose();
-    _searchDebounce?.cancel();
-    super.dispose();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final auth = context.watch<AuthProvider>();
+    final current = (
+      auth.did,
+      auth.session?.sessionId,
+      auth.restoredSessionRecoveryCount,
+    );
+    if (_account == current) {
+      return;
+    }
+    // These sections also supply offline search results. Never reuse a
+    // previous viewer's subscriptions or accept their pending requests.
+    _account = current;
+    _generation++;
+    _subscribedCommunities = _popularCommunities = _newCommunities = null;
+    _subscribedError = _popularError = _newError = null;
+    _isLoadingSubscribed = _isLoadingPopular = _isLoadingNew = false;
+    unawaited(_loadAllSections());
   }
 
   // --- Data Loading ---
 
-  /// Whether any section has an error.
-  bool get _hasAnyError =>
-      _subscribedError != null || _popularError != null || _newError != null;
-
-  /// Returns the first non-null section error for display purposes.
-  String? get _firstError => _subscribedError ?? _popularError ?? _newError;
-
   Future<void> _loadAllSections() async {
-    if (_hasLoaded && !_hasAnyError) {
-      return;
+    final generation = _generation;
+    final isAuthenticated = context.read<AuthProvider>().isAuthenticated;
+    // A retry can arrive while a different section is still loading.
+    final refreshErrors = await Future.wait([
+      if (isAuthenticated && !_isLoadingSubscribed) _loadSubscribed(),
+      if (!_isLoadingPopular) _loadPopular(),
+      if (!_isLoadingNew) _loadNew(),
+    ]);
+    if (mounted &&
+        generation == _generation &&
+        refreshErrors.nonNulls.isNotEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        appSnackBar(
+          'Could not refresh all communities. Pull to retry.',
+          kind: SnackBarKind.error,
+        ),
+      );
     }
-
-    final authProvider = context.read<AuthProvider>();
-    final isAuthenticated = authProvider.isAuthenticated;
-
-    setState(() {
-      _subscribedError = null;
-      _popularError = null;
-      _newError = null;
-      _isLoadingPopular = true;
-      _isLoadingNew = true;
-      if (isAuthenticated) {
-        _isLoadingSubscribed = true;
-      }
-    });
-
-    // Fire all requests in parallel
-    await Future.wait([
-      if (isAuthenticated) _loadSubscribed(),
-      _loadPopular(),
-      _loadNew(),
-    ]);
-
-    _hasLoaded = true;
   }
 
-  Future<void> _refresh() async {
-    _hasLoaded = false;
-    await Future.wait([
-      _loadAllSections(),
-      if (_normalizedSearchText.isNotEmpty) _runSearch(_normalizedSearchText),
-    ]);
-  }
-
-  /// Generic section loader that handles the common pattern of:
-  /// fetching communities, updating state on success, and setting error on
-  /// failure.
-  Future<void> _loadSection({
+  /// Report first-load failures inline. Return refresh errors to show a
+  /// single message while keeping each section's last successful result.
+  Future<String?> _loadSection({
+    required bool hasData,
     required int limit,
     String sort = 'popular',
     bool? subscribed,
@@ -164,6 +126,19 @@ class _CommunitiesDiscoveryScreenState
     onStateChange,
     required String fallbackError,
   }) async {
+    final generation = _generation;
+    final auth = context.read<AuthProvider>();
+    bool stillCurrent() =>
+        mounted &&
+        generation == _generation &&
+        (
+              auth.did,
+              auth.session?.sessionId,
+              auth.restoredSessionRecoveryCount,
+            ) ==
+            _account;
+    onStateChange(isLoading: true);
+    final String error;
     try {
       final response = await _apiService.listCommunities(
         limit: limit,
@@ -171,23 +146,26 @@ class _CommunitiesDiscoveryScreenState
         subscribed: subscribed,
       );
 
-      if (mounted) {
+      if (stillCurrent()) {
         onSuccess(response.communities);
         onStateChange(isLoading: false);
       }
+      return null;
     } on ApiException catch (e) {
-      if (mounted) {
-        onStateChange(isLoading: false, error: ErrorMessage.loadCommunities(e));
-      }
-    } on Exception catch (e, stackTrace) {
-      if (kDebugMode) {
-        debugPrint('Section load failed: $e');
-      }
-      await Sentry.captureException(e, stackTrace: stackTrace);
-      if (mounted) {
-        onStateChange(isLoading: false, error: fallbackError);
-      }
+      error = ErrorMessage.loadCommunities(e);
+    } on Object catch (e, stackTrace) {
+      unawaited(
+        Sentry.captureException(
+          StateError('Community discovery failure: ${e.runtimeType}'),
+          stackTrace: stackTrace,
+        ),
+      );
+      error = fallbackError;
     }
+    if (stillCurrent()) {
+      onStateChange(isLoading: false, error: hasData ? null : error);
+    }
+    return hasData ? error : null;
   }
 
   /// Only ever called from the authenticated branch of [_loadAllSections],
@@ -196,13 +174,14 @@ class _CommunitiesDiscoveryScreenState
   /// The LIST seeding skips a community whose `viewer` is null but coerces a
   /// present viewer's null `subscribed` to false - the opposite of how the
   /// single-community site treats that same input.
-  Future<void> _loadSubscribed() async {
+  Future<String?> _loadSubscribed() {
     // Capture providers before async gap to avoid context.read after await
     final hydrator = ViewerStateHydrator(
       authProvider: context.read<AuthProvider>(),
       subscriptionProvider: context.read<CommunitySubscriptionProvider>(),
     );
-    await _loadSection(
+    return _loadSection(
+      hasData: _subscribedCommunities != null,
       limit: 10,
       subscribed: true,
       onSuccess: (communities) {
@@ -219,8 +198,9 @@ class _CommunitiesDiscoveryScreenState
     );
   }
 
-  Future<void> _loadPopular() async {
-    await _loadSection(
+  Future<String?> _loadPopular() {
+    return _loadSection(
+      hasData: _popularCommunities != null,
       limit: 8,
       onSuccess: (communities) {
         _popularCommunities = communities;
@@ -235,8 +215,9 @@ class _CommunitiesDiscoveryScreenState
     );
   }
 
-  Future<void> _loadNew() async {
-    await _loadSection(
+  Future<String?> _loadNew() {
+    return _loadSection(
+      hasData: _newCommunities != null,
       limit: 5,
       sort: 'new',
       onSuccess: (communities) {
@@ -250,107 +231,6 @@ class _CommunitiesDiscoveryScreenState
       },
       fallbackError: 'Failed to load new communities. Pull to retry.',
     );
-  }
-
-  // --- Search ---
-
-  void _onSearchChanged() {
-    // Invalidate an in-flight search as soon as the text changes, not when
-    // the debounce fires, so its response cannot land under the new text.
-    // The controller also notifies on cursor and selection moves, which leave
-    // the query (and so the in-flight search) alone.
-    if (_normalizedSearchText != _liveQuery) {
-      _searchGeneration++;
-      _liveQuery = null;
-    }
-    _searchDebounce?.cancel();
-    _searchDebounce = Timer(const Duration(milliseconds: 300), () {
-      if (!mounted) {
-        return;
-      }
-      final query = _normalizedSearchText;
-
-      if (query.isEmpty) {
-        _clearSearch();
-        return;
-      }
-
-      if (query == _liveQuery) {
-        return;
-      }
-
-      _runSearch(query);
-    });
-  }
-
-  Future<void> _runSearch(String query) async {
-    final generation = ++_searchGeneration;
-    _liveQuery = query;
-    setState(() {
-      _isSearching = true;
-      _searchQuery = query;
-    });
-
-    try {
-      final response = await _apiService.searchCommunities(query: query);
-      if (!mounted || generation != _searchGeneration) {
-        return;
-      }
-      setState(() {
-        _searchResults = response.communities;
-        _isSearching = false;
-        _isUsingPartialData = false;
-      });
-    } on Exception catch (e, stackTrace) {
-      if (kDebugMode) {
-        debugPrint('Community search failed: $e');
-      }
-      // ApiException is an expected network or server failure (offline, 5xx)
-      // and is already shown to the user; only the unexpected goes to Sentry.
-      if (e is! ApiException) {
-        await Sentry.captureException(e, stackTrace: stackTrace);
-      }
-      if (!mounted || generation != _searchGeneration) {
-        return;
-      }
-      // Fall back to filtering what the sections already loaded, and say so.
-      setState(() {
-        _searchResults = CommunitySearchUtils.filterByQuery(
-          _deduplicateCommunities([
-            ..._subscribedCommunities,
-            ..._popularCommunities,
-            ..._newCommunities,
-          ]),
-          query,
-        );
-        _isSearching = false;
-        _isUsingPartialData = true;
-      });
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          const SnackBar(
-            content: Text(
-              'Could not search all communities. Search results may be '
-              'incomplete.',
-            ),
-          ),
-        );
-    }
-  }
-
-  String get _normalizedSearchText =>
-      _searchController.text.trim().toLowerCase();
-
-  void _clearSearch() {
-    _searchGeneration++;
-    _liveQuery = null;
-    setState(() {
-      _searchQuery = '';
-      _searchResults = [];
-      _isSearching = false;
-      _isUsingPartialData = false;
-    });
   }
 
   List<CommunityView> _deduplicateCommunities(List<CommunityView> list) {
@@ -389,56 +269,28 @@ class _CommunitiesDiscoveryScreenState
 
   @override
   Widget build(BuildContext context) {
-    final isAllLoading = _isLoadingPopular && _isLoadingNew;
-
-    Widget body;
-    if (isAllLoading && !_hasLoaded) {
-      body = RefreshIndicator(
-        onRefresh: _refresh,
-        color: AppColors.primary,
-        child: ListView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          children: [
-            _buildSearchBar(),
-            const SizedBox(height: 120),
-            const Center(
-              child: CircularProgressIndicator(color: AppColors.primary),
-            ),
-          ],
-        ),
-      );
-    } else if (_hasAnyError && !_hasLoaded) {
-      body = RefreshIndicator(
-        onRefresh: _refresh,
-        color: AppColors.primary,
-        child: ListView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          children: [_buildSearchBar(), _buildErrorState()],
-        ),
-      );
-    } else {
-      body = RefreshIndicator(
-        onRefresh: _refresh,
-        color: AppColors.primary,
-        child: _buildContent(),
-      );
-    }
-
-    if (ResponsiveUtils.isTablet(context)) {
-      body = Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(
-            maxWidth: ResponsiveUtils.maxContentWidth,
-          ),
-          child: body,
-        ),
-      );
-    }
-
-    return body;
+    return GlobalSearch(
+      onRefresh: _loadAllSections,
+      fallbackCommunities: _deduplicateCommunities([
+        ...?_subscribedCommunities,
+        ...?_popularCommunities,
+        ...?_newCommunities,
+      ]),
+      browse: [
+        if (_popularError != null &&
+            _newError != null &&
+            (!context.watch<AuthProvider>().isAuthenticated ||
+                _subscribedError != null))
+          _buildErrorState()
+        else
+          ..._buildSections(),
+      ],
+    );
   }
 
   Widget _buildErrorState() {
+    final palette = context.palette;
+
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(24),
@@ -449,52 +301,49 @@ class _CommunitiesDiscoveryScreenState
               width: 64,
               height: 64,
               decoration: BoxDecoration(
-                color: AppColors.error.withValues(alpha: 0.1),
+                color: palette.error.withValues(alpha: 0.1),
                 borderRadius: BorderRadius.circular(12),
               ),
-              child: const Icon(
+              child: Icon(
                 Icons.wifi_off_rounded,
                 size: 32,
-                color: AppColors.error,
+                color: palette.error,
               ),
             ),
             const SizedBox(height: 20),
-            const Text(
+            Text(
               'Something went wrong',
               style: TextStyle(
-                color: AppColors.textPrimary,
+                color: palette.textPrimary,
                 fontSize: 18,
                 fontWeight: FontWeight.w600,
               ),
             ),
             const SizedBox(height: 8),
             Text(
-              _firstError ?? 'An unexpected error occurred.',
-              style: const TextStyle(
-                color: AppColors.textSecondary,
-                fontSize: 14,
-              ),
+              _subscribedError ?? _popularError!,
+              style: TextStyle(color: palette.textSecondary, fontSize: 14),
               textAlign: TextAlign.center,
             ),
-            const SizedBox(height: 24),
+            const SizedBox(height: AppSpacing.sectionGap),
             Semantics(
               label: 'Try again',
               button: true,
               child: Material(
-                color: AppColors.primary,
+                color: palette.accent,
                 borderRadius: BorderRadius.circular(100),
                 child: InkWell(
-                  onTap: _refresh,
+                  onTap: _loadAllSections,
                   borderRadius: BorderRadius.circular(100),
                   child: Container(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 24,
                       vertical: 10,
                     ),
-                    child: const Text(
+                    child: Text(
                       'Try Again',
                       style: TextStyle(
-                        color: AppColors.textPrimary,
+                        color: palette.onPrimary,
                         fontSize: 14,
                         fontWeight: FontWeight.w600,
                       ),
@@ -509,212 +358,27 @@ class _CommunitiesDiscoveryScreenState
     );
   }
 
-  Widget _buildContent() {
-    return ListView(
-      physics: const AlwaysScrollableScrollPhysics(),
-      children: [
-        _buildSearchBar(),
-        if (_searchQuery.isNotEmpty)
-          _buildSearchResults()
-        else
-          ..._buildSections(),
-      ],
-    );
-  }
-
-  // --- Search Bar ---
-
-  Widget _buildSearchBar() {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-      child: TextField(
-        controller: _searchController,
-        style: const TextStyle(color: AppColors.textPrimary, fontSize: 15),
-        decoration: InputDecoration(
-          hintText: 'Explore communities...',
-          hintStyle: TextStyle(
-            color: AppColors.textMuted.withValues(alpha: 0.8),
-            fontSize: 15,
-          ),
-          filled: true,
-          fillColor: AppColors.backgroundTertiary,
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(16),
-            borderSide: BorderSide.none,
-          ),
-          enabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(16),
-            borderSide: BorderSide(
-              color: AppColors.border.withValues(alpha: 0.5),
-              width: 0.5,
-            ),
-          ),
-          focusedBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(16),
-            borderSide: const BorderSide(color: AppColors.teal, width: 1.5),
-          ),
-          prefixIcon: Icon(
-            Icons.search_rounded,
-            color: AppColors.textMuted.withValues(alpha: 0.8),
-            size: 22,
-          ),
-          suffixIcon: _searchQuery.isNotEmpty
-              ? IconButton(
-                  tooltip: 'Clear search',
-                  icon: Icon(
-                    Icons.clear_rounded,
-                    color: AppColors.textMuted.withValues(alpha: 0.8),
-                    size: 20,
-                  ),
-                  onPressed: _searchController.clear,
-                )
-              : null,
-          contentPadding: const EdgeInsets.symmetric(
-            horizontal: 16,
-            vertical: 12,
-          ),
-        ),
-      ),
-    );
-  }
-
-  // --- Search Results ---
-
-  String get _resultCountLabel {
-    final count = _searchResults.length;
-    // A full page from the server means there may be more.
-    if (!_isUsingPartialData && count >= _searchLimit) {
-      return '$_searchLimit+ results';
-    }
-    return '$count ${count == 1 ? 'result' : 'results'}';
-  }
-
-  Widget _buildSearchResults() {
-    if (_isSearching) {
-      return const Padding(
-        padding: EdgeInsets.all(48),
-        child: Center(
-          child: CircularProgressIndicator(color: AppColors.primary),
-        ),
-      );
-    }
-
-    if (_searchResults.isEmpty) {
-      return Padding(
-        padding: const EdgeInsets.all(48),
-        child: Center(
-          child: Column(
-            children: [
-              Container(
-                width: 56,
-                height: 56,
-                decoration: BoxDecoration(
-                  color: AppColors.textMuted.withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: const Icon(
-                  Icons.search_off_rounded,
-                  size: 28,
-                  color: AppColors.textMuted,
-                ),
-              ),
-              const SizedBox(height: 16),
-              // After a failed request the fallback only searched the few
-              // communities on screen, so "no match" would be a false claim.
-              Text(
-                _isUsingPartialData
-                    ? "Couldn't search all communities"
-                    : 'No communities match "$_searchQuery"',
-                style: const TextStyle(
-                  color: AppColors.textSecondary,
-                  fontSize: 15,
-                ),
-                textAlign: TextAlign.center,
-              ),
-              if (_isUsingPartialData) ...[
-                const SizedBox(height: 8),
-                TextButton(
-                  onPressed: () => _runSearch(_searchQuery),
-                  child: const Text('Try again'),
-                ),
-              ],
-            ],
-          ),
-        ),
-      );
-    }
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-          child: Row(
-            children: [
-              Text(
-                _resultCountLabel,
-                style: const TextStyle(
-                  color: AppColors.textSecondary,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-              if (_isUsingPartialData) ...[
-                const SizedBox(width: 6),
-                GestureDetector(
-                  onTap: () => _runSearch(_searchQuery),
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(minHeight: 44),
-                    child: Center(
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 8),
-                        child: Text(
-                          '· tap to retry',
-                          style: TextStyle(
-                            color: AppColors.teal.withValues(alpha: 0.8),
-                            fontSize: 12,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ],
-          ),
-        ),
-        ListView.builder(
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          itemCount: _searchResults.length,
-          itemBuilder: (context, index) {
-            final community = _searchResults[index];
-            return CommunityListTile(
-              community: community,
-              onTap: () => _onCommunityTap(community),
-              showJoinButton: true,
-            );
-          },
-        ),
-      ],
-    );
-  }
-
   // --- Sections ---
 
   /// The end-of-page entry to the moderation log, sized like the "Join your
   /// first community" card.
   Widget _buildModerationLogCard() {
+    final palette = context.palette;
     final shape = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(12),
-      side: const BorderSide(color: AppColors.insetBorder),
+      side: BorderSide(color: palette.border),
     );
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 32, 16, 0),
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.contentInset,
+        AppSpacing.majorSectionGap,
+        AppSpacing.contentInset,
+        0,
+      ),
       child: Semantics(
         button: true,
         child: Material(
-          color: AppColors.insetSurface,
+          color: palette.recessed,
           shape: shape,
           clipBehavior: Clip.antiAlias,
           child: InkWell(
@@ -730,17 +394,17 @@ class _CommunitiesDiscoveryScreenState
                       height: 40,
                       alignment: Alignment.center,
                       decoration: BoxDecoration(
-                        color: AppColors.teal.withValues(alpha: 0.12),
+                        color: palette.link.withValues(alpha: 0.12),
                         borderRadius: BorderRadius.circular(12),
                       ),
-                      child: const LucideGlyph(
+                      child: LucideGlyph(
                         LucidePaths.gavel,
                         size: 20,
-                        color: AppColors.teal,
+                        color: palette.link,
                       ),
                     ),
                   ),
-                  const Expanded(
+                  Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       spacing: 2,
@@ -750,24 +414,24 @@ class _CommunitiesDiscoveryScreenState
                           style: TextStyle(
                             fontSize: 14,
                             fontWeight: FontWeight.w600,
-                            color: AppColors.textPrimary,
+                            color: palette.textPrimary,
                           ),
                         ),
                         Text(
                           'See what moderators removed or restored, and why',
                           style: TextStyle(
                             fontSize: 12,
-                            color: AppColors.textMeta,
+                            color: palette.textMeta,
                           ),
                         ),
                       ],
                     ),
                   ),
-                  const ExcludeSemantics(
+                  ExcludeSemantics(
                     child: LucideGlyph(
                       LucidePaths.chevronRight,
                       size: 20,
-                      color: AppColors.textMeta,
+                      color: palette.textMeta,
                     ),
                   ),
                 ],
@@ -780,6 +444,7 @@ class _CommunitiesDiscoveryScreenState
   }
 
   List<Widget> _buildSections() {
+    final palette = context.palette;
     final authProvider = context.watch<AuthProvider>();
     final isAuthenticated = authProvider.isAuthenticated;
 
@@ -802,7 +467,7 @@ class _CommunitiesDiscoveryScreenState
             width: 40,
             height: 2,
             decoration: BoxDecoration(
-              color: AppColors.border,
+              color: palette.border,
               borderRadius: BorderRadius.circular(1),
             ),
           ),
@@ -814,14 +479,19 @@ class _CommunitiesDiscoveryScreenState
   // --- Your Communities (Chip Row) ---
 
   Widget _buildSubscribedSection() {
+    final palette = context.palette;
+    final loading = _isLoadingSubscribed && _subscribedCommunities == null;
+    final communities = _subscribedCommunities ?? const <CommunityView>[];
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _buildSectionHeader(
           title: 'Your Communities',
           icon: Icons.bookmark_rounded,
-          iconColor: AppColors.coral,
-          onSeeAll: _subscribedCommunities.isNotEmpty
+          iconColor: palette.accent,
+          loading: loading,
+          onSeeAll: communities.isNotEmpty
               ? () => _onSeeAll(
                   title: 'Your Communities',
                   sort: 'popular',
@@ -829,22 +499,24 @@ class _CommunitiesDiscoveryScreenState
                 )
               : null,
         ),
-        if (_isLoadingSubscribed)
-          _buildSectionLoading()
-        else if (_subscribedError != null)
+        if (_subscribedError != null)
           _buildSectionError(_subscribedError!)
-        else if (_subscribedCommunities.isEmpty)
+        else if (!loading && communities.isEmpty)
           _buildEmptySubscribed()
         else
           SizedBox(
             height: 100,
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              itemCount: _subscribedCommunities.length,
+              padding: AppSpacing.contentPadding,
+              physics: loading ? const NeverScrollableScrollPhysics() : null,
+              itemCount: loading ? 10 : communities.length,
               separatorBuilder: (_, _) => const SizedBox(width: 4),
               itemBuilder: (context, index) {
-                final community = _subscribedCommunities[index];
+                if (loading) {
+                  return _buildChipSkeleton();
+                }
+                final community = communities[index];
                 return CommunityChip(
                   community: community,
                   onTap: () => _onCommunityTap(community),
@@ -858,15 +530,17 @@ class _CommunitiesDiscoveryScreenState
   }
 
   Widget _buildEmptySubscribed() {
+    final palette = context.palette;
+
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 16),
+      padding: AppSpacing.screenPadding,
       child: Container(
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
-          color: AppColors.backgroundSecondary,
+          color: palette.surface,
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
-            color: AppColors.border.withValues(alpha: 0.5),
+            color: palette.border.withValues(alpha: 0.5),
             width: 0.5,
           ),
         ),
@@ -876,33 +550,33 @@ class _CommunitiesDiscoveryScreenState
               width: 40,
               height: 40,
               decoration: BoxDecoration(
-                color: AppColors.teal.withValues(alpha: 0.1),
+                color: palette.link.withValues(alpha: 0.1),
                 borderRadius: BorderRadius.circular(12),
               ),
-              child: const Icon(
+              child: Icon(
                 Icons.group_add_rounded,
                 size: 20,
-                color: AppColors.teal,
+                color: palette.link,
               ),
             ),
             const SizedBox(width: 12),
-            const Expanded(
+            Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
                     'Join your first community',
                     style: TextStyle(
-                      color: AppColors.textPrimary,
+                      color: palette.textPrimary,
                       fontSize: 14,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
-                  SizedBox(height: 2),
+                  const SizedBox(height: 2),
                   Text(
                     'Browse below and tap Join to get started',
                     style: TextStyle(
-                      color: AppColors.textSecondary,
+                      color: palette.textSecondary,
                       fontSize: 12,
                     ),
                   ),
@@ -918,33 +592,40 @@ class _CommunitiesDiscoveryScreenState
   // --- Popular Communities (Hero Cards) ---
 
   Widget _buildPopularSection() {
+    final palette = context.palette;
+    final loading = _isLoadingPopular && _popularCommunities == null;
+    final communities = _popularCommunities ?? const <CommunityView>[];
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _buildSectionHeader(
           title: 'Popular',
           icon: Icons.local_fire_department_rounded,
-          iconColor: AppColors.teal,
-          onSeeAll: _popularCommunities.isNotEmpty
+          iconColor: palette.link,
+          loading: loading,
+          onSeeAll: communities.isNotEmpty
               ? () => _onSeeAll(title: 'Popular Communities', sort: 'popular')
               : null,
         ),
-        if (_isLoadingPopular)
-          _buildSectionLoading(verticalPadding: 40)
-        else if (_popularError != null)
+        if (_popularError != null)
           _buildSectionError(_popularError!)
-        else if (_popularCommunities.isEmpty)
+        else if (!loading && communities.isEmpty)
           _buildEmptyGeneric('No communities yet')
         else
           SizedBox(
             height: 140,
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              itemCount: _popularCommunities.length,
+              padding: AppSpacing.contentPadding,
+              physics: loading ? const NeverScrollableScrollPhysics() : null,
+              itemCount: loading ? 4 : communities.length,
               separatorBuilder: (_, _) => const SizedBox(width: 20),
               itemBuilder: (context, index) {
-                final community = _popularCommunities[index];
+                if (loading) {
+                  return _buildCardSkeleton();
+                }
+                final community = communities[index];
                 return CommunityHeroCard(
                   community: community,
                   onTap: () => _onCommunityTap(community),
@@ -961,25 +642,34 @@ class _CommunitiesDiscoveryScreenState
   // --- New Communities (List Tiles) ---
 
   Widget _buildNewSection() {
+    final palette = context.palette;
+    final loading = _isLoadingNew && _newCommunities == null;
+    final communities = _newCommunities ?? const <CommunityView>[];
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _buildSectionHeader(
           title: 'Recently Created',
           icon: Icons.auto_awesome_rounded,
-          iconColor: AppColors.coralLight,
-          onSeeAll: _newCommunities.isNotEmpty
+          iconColor: palette.accent,
+          loading: loading,
+          onSeeAll: communities.isNotEmpty
               ? () => _onSeeAll(title: 'New Communities', sort: 'new')
               : null,
         ),
-        if (_isLoadingNew)
-          _buildSectionLoading()
+        if (loading)
+          for (var i = 0; i < 5; i++)
+            Padding(
+              padding: AppSpacing.listItemPadding,
+              child: _buildSkeletonRow(48, rounded: true),
+            )
         else if (_newError != null)
           _buildSectionError(_newError!)
-        else if (_newCommunities.isEmpty)
+        else if (communities.isEmpty)
           _buildEmptyGeneric('No communities yet')
         else
-          for (final community in _newCommunities)
+          for (final community in communities)
             CommunityListTile(
               community: community,
               onTap: () => _onCommunityTap(community),
@@ -995,114 +685,175 @@ class _CommunitiesDiscoveryScreenState
     required String title,
     required IconData icon,
     required Color iconColor,
+    required bool loading,
     VoidCallback? onSeeAll,
   }) {
+    final palette = context.palette;
+
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 20, 8, 10),
+      padding: const EdgeInsets.fromLTRB(AppSpacing.contentInset, 20, 8, 10),
       child: Row(
         children: [
           Icon(icon, size: 18, color: iconColor),
           const SizedBox(width: 8),
-          Text(
-            title,
-            style: const TextStyle(
-              color: AppColors.textPrimary,
-              fontSize: 17,
-              fontWeight: FontWeight.w700,
-              letterSpacing: -0.2,
+          Expanded(
+            child: Text(
+              title,
+              semanticsLabel: loading ? '$title, loading' : null,
+              style: TextStyle(
+                color: palette.textPrimary,
+                fontSize: 17,
+                fontWeight: FontWeight.w700,
+                letterSpacing: -0.2,
+              ),
             ),
           ),
-          const Spacer(),
-          if (onSeeAll != null)
-            Semantics(
-              label: 'See all $title',
-              button: true,
-              // Own semantics boundary so screen readers and UI tests see the
-              // button separately from the section title row.
-              container: true,
-              child: Material(
-                color: AppColors.teal.withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(100),
-                child: InkWell(
-                  onTap: onSeeAll,
+          // Reserve the button's scaled height without taking title space.
+          Align(
+            widthFactor: onSeeAll == null ? 0 : 1,
+            child: Visibility(
+              visible: onSeeAll != null,
+              maintainSize: true,
+              maintainState: true,
+              maintainAnimation: true,
+              child: Semantics(
+                label: 'See all $title',
+                button: true,
+                // Own semantics boundary so screen readers and UI tests see the
+                // button separately from the section title row.
+                container: true,
+                child: Material(
+                  color: palette.link.withValues(alpha: 0.1),
                   borderRadius: BorderRadius.circular(100),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 5,
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          'See all',
-                          style: TextStyle(
-                            color: AppColors.teal.withValues(alpha: 0.9),
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
+                  child: InkWell(
+                    onTap: onSeeAll,
+                    borderRadius: BorderRadius.circular(100),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 5,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            'See all',
+                            style: TextStyle(
+                              color: palette.link.withValues(alpha: 0.9),
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
-                        ),
-                        const SizedBox(width: 2),
-                        Icon(
-                          Icons.chevron_right_rounded,
-                          size: 16,
-                          color: AppColors.teal.withValues(alpha: 0.9),
-                        ),
-                      ],
+                          const SizedBox(width: 2),
+                          Icon(
+                            Icons.chevron_right_rounded,
+                            size: 16,
+                            color: palette.link.withValues(alpha: 0.9),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
               ),
             ),
+          ),
         ],
       ),
     );
   }
 
-  Widget _buildSectionLoading({double verticalPadding = 24}) {
-    return Padding(
-      padding: EdgeInsets.symmetric(vertical: verticalPadding),
-      child: const Center(
-        child: SizedBox(
-          width: 24,
-          height: 24,
-          child: CircularProgressIndicator(
-            strokeWidth: 2,
-            color: AppColors.primary,
-          ),
-        ),
+  Widget _block(double width, double height, {double radius = 100}) {
+    return Container(
+      width: width,
+      height: height,
+      decoration: BoxDecoration(
+        color: context.palette.textPrimary.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(radius),
       ),
     );
   }
 
+  Widget _buildChipSkeleton() {
+    return SizedBox(
+      width: 76,
+      child: Column(
+        children: [_block(56, 56), const SizedBox(height: 8), _block(52, 10)],
+      ),
+    );
+  }
+
+  Widget _buildCardSkeleton() {
+    final palette = context.palette;
+    return Container(
+      width: 244,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: palette.surface,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: palette.hairline, width: 0.75),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _buildSkeletonRow(40),
+          const SizedBox(height: 16),
+          _block(double.infinity, 10),
+          const SizedBox(height: 6),
+          _block(148, 10),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSkeletonRow(double size, {bool rounded = false}) {
+    return Row(
+      children: [
+        _block(size, size, radius: rounded ? 14 : size / 2),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _block(112, 12),
+              const SizedBox(height: 6),
+              _block(80, 10),
+              if (rounded) ...[
+                const SizedBox(height: 8),
+                _block(double.infinity, 10),
+              ],
+            ],
+          ),
+        ),
+        const SizedBox(width: 8),
+        _block(54, 28),
+      ],
+    );
+  }
+
   Widget _buildSectionError(String message) {
+    final palette = context.palette;
+
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 16),
+      padding: AppSpacing.screenPadding,
       child: Container(
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
-          color: AppColors.error.withValues(alpha: 0.1),
+          color: palette.error.withValues(alpha: 0.1),
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
-            color: AppColors.error.withValues(alpha: 0.3),
+            color: palette.error.withValues(alpha: 0.3),
             width: 0.5,
           ),
         ),
         child: Row(
           children: [
-            const Icon(
-              Icons.error_outline_rounded,
-              size: 20,
-              color: AppColors.error,
-            ),
+            Icon(Icons.error_outline_rounded, size: 20, color: palette.error),
             const SizedBox(width: 10),
             Expanded(
               child: Text(
                 message,
-                style: const TextStyle(
-                  color: AppColors.textSecondary,
-                  fontSize: 13,
-                ),
+                style: TextStyle(color: palette.textSecondary, fontSize: 13),
               ),
             ),
             const SizedBox(width: 8),
@@ -1110,20 +861,20 @@ class _CommunitiesDiscoveryScreenState
               label: 'Retry loading',
               button: true,
               child: Material(
-                color: AppColors.primary,
+                color: palette.accent,
                 borderRadius: BorderRadius.circular(100),
                 child: InkWell(
-                  onTap: _refresh,
+                  onTap: _loadAllSections,
                   borderRadius: BorderRadius.circular(100),
                   child: Container(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 12,
                       vertical: 6,
                     ),
-                    child: const Text(
+                    child: Text(
                       'Retry',
                       style: TextStyle(
-                        color: AppColors.textPrimary,
+                        color: palette.onPrimary,
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
                       ),
@@ -1139,12 +890,17 @@ class _CommunitiesDiscoveryScreenState
   }
 
   Widget _buildEmptyGeneric(String message) {
+    final palette = context.palette;
+
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 16),
+      padding: const EdgeInsets.symmetric(
+        vertical: AppSpacing.sectionGap,
+        horizontal: AppSpacing.contentInset,
+      ),
       child: Center(
         child: Text(
           message,
-          style: const TextStyle(color: AppColors.textMuted, fontSize: 14),
+          style: TextStyle(color: palette.textMuted, fontSize: 14),
         ),
       ),
     );

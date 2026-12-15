@@ -29,7 +29,7 @@ class CommunitiesResponse {
           communitiesList.add(CommunityView.fromJson(item));
         } on Object catch (e) {
           if (kDebugMode) {
-            debugPrint('⚠️ Skipping malformed community: $e');
+            debugPrint('⚠️ Skipping malformed community: ${e.runtimeType}');
           }
         }
       }

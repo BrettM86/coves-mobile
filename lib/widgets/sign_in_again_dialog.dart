@@ -3,10 +3,11 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../constants/app_colors.dart';
 import '../providers/auth_provider.dart';
 import '../providers/sign_in_progress_tracker.dart';
 import '../services/coves_auth_service.dart';
+import '../theme/coves_palette.dart';
+import 'app_confirm_dialog.dart';
 
 /// Asks the user to sign in again as the current account so image uploads
 /// get the permission they were refused, and runs
@@ -76,7 +77,8 @@ class _SignInAgainDialogState extends State<SignInAgainDialog> {
 
   @override
   Widget build(BuildContext context) {
-    const messageStyle = TextStyle(color: AppColors.error, fontSize: 14);
+    final palette = context.palette;
+    final messageStyle = TextStyle(color: palette.error, fontSize: 14);
     final exchangeFailureMessage = switch (_lastResult) {
       ReauthenticationResult.stateMismatch =>
         SignInStateMismatchException.userMessage,
@@ -92,15 +94,9 @@ class _SignInAgainDialogState extends State<SignInAgainDialog> {
     };
     return AlertDialog(
       key: const Key('sign-in-again-dialog'),
-      backgroundColor: AppColors.background,
-      title: const Text(
-        'Sign in again to upload images',
-        style: TextStyle(
-          color: AppColors.textPrimary,
-          fontSize: 18,
-          fontWeight: FontWeight.bold,
-        ),
-      ),
+      contentPadding: AppConfirmDialog.contentPadding,
+      scrollable: true,
+      title: const Text('Sign in again to upload images'),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -108,22 +104,21 @@ class _SignInAgainDialogState extends State<SignInAgainDialog> {
           const Text(
             'Your session does not allow image uploads. Sign in again with '
             'the same account, then try again.',
-            style: TextStyle(color: AppColors.textSecondary, fontSize: 14),
           ),
           if (_lastResult == ReauthenticationResult.differentAccount) ...[
             const SizedBox(height: 12),
-            const Text(
+            Text(
               'That was a different account. Sign in with the account you '
               'are posting as.',
-              key: Key('sign-in-again-different-account'),
+              key: const Key('sign-in-again-different-account'),
               style: messageStyle,
             ),
           ],
           if (_lastResult == ReauthenticationResult.failed) ...[
             const SizedBox(height: 12),
-            const Text(
+            Text(
               "Couldn't sign in. Please try again.",
-              key: Key('sign-in-again-failed'),
+              key: const Key('sign-in-again-failed'),
               style: messageStyle,
             ),
           ],
@@ -136,16 +131,13 @@ class _SignInAgainDialogState extends State<SignInAgainDialog> {
       actions: [
         TextButton(
           onPressed: _signingIn ? null : () => Navigator.of(context).pop(),
-          child: const Text(
-            'Cancel',
-            style: TextStyle(color: AppColors.textSecondary),
-          ),
+          child: Text('Cancel', style: TextStyle(color: palette.textSecondary)),
         ),
         ElevatedButton(
           onPressed: _signingIn ? null : _signIn,
           style: ElevatedButton.styleFrom(
-            backgroundColor: AppColors.primary,
-            foregroundColor: AppColors.textPrimary,
+            backgroundColor: palette.primary,
+            foregroundColor: palette.onPrimary,
           ),
           child: const Text('Sign in'),
         ),

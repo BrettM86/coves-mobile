@@ -173,7 +173,7 @@ void main() {
     await tester.pump();
 
     final byline = find.bySemanticsLabel(RegExp('@test.user'));
-    expect(tester.getSemantics(byline).label, '@test.user\n1yr');
+    expect(tester.getSemantics(byline).label, '@test.user\n1y');
     expect(announcedLabels(tester, byline), isNot(contains('•')));
 
     activateBySemantics(tester, byline);

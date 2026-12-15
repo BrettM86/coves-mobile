@@ -1,7 +1,12 @@
 import 'package:flutter/material.dart';
 
-import '../constants/app_colors.dart';
+import '../constants/app_spacing.dart';
+import '../theme/coves_palette.dart';
 import '../utils/display_utils.dart';
+import 'app_menu_item.dart';
+import 'icons/lucide_icon_painter.dart';
+import 'icons/lucide_paths.dart';
+import 'squish_on_press.dart';
 
 /// Comments section header with sort dropdown
 ///
@@ -50,32 +55,31 @@ class CommentsHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
+
     // Show empty state if no comments
     if (commentCount == 0) {
       return Container(
         padding: const EdgeInsets.symmetric(vertical: 32),
         child: Column(
           children: [
-            const Icon(
+            Icon(
               Icons.chat_bubble_outline,
               size: 48,
-              color: AppColors.textSecondary,
+              color: palette.textSecondary,
             ),
             const SizedBox(height: 16),
             Text(
               'No comments yet',
               style: TextStyle(
                 fontSize: 16,
-                color: AppColors.textPrimary.withValues(alpha: 0.7),
+                color: palette.textPrimary.withValues(alpha: 0.75),
               ),
             ),
             const SizedBox(height: 4),
             Text(
               'Be the first to comment',
-              style: TextStyle(
-                fontSize: 14,
-                color: AppColors.textSecondary.withValues(alpha: 0.7),
-              ),
+              style: TextStyle(fontSize: 14, color: palette.textMeta),
             ),
           ],
         ),
@@ -88,90 +92,96 @@ class CommentsHeader extends StatelessWidget {
         : '${DisplayUtils.formatCount(count)} '
               '${count == 1 ? 'Comment' : 'Comments'}';
 
-    // Show comment count (when resolved) and sort dropdown. The sort
-    // control's 48px tall tap area replaces the header's vertical padding,
-    // so the count text sits within 2px of where the padded ~21px row put it.
+    // Show comment count (when resolved) and sort dropdown. Uses MenuAnchor
+    // rather than PopupMenuButton so scrolling dismisses the open menu.
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
+      padding: AppSpacing.contentPadding,
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: palette.hairline, width: 0.5)),
+      ),
       child: Row(
         children: [
-          // Comment count with dropdown
-          Expanded(
-            child: PopupMenuButton<String>(
-              initialValue: currentSort,
-              onSelected: onSortChanged,
-              // Opens where it did when the control was the padded row.
-              offset: const Offset(0, 52),
-              tooltip: 'Sort comments',
-              color: AppColors.backgroundSecondary,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-              ),
-              // One button announcing the count and the current sort.
-              child: Semantics(
-                button: true,
-                label: '$countText, sorted by ${_sortLabel(currentSort)}',
-                excludeSemantics: true,
-                child: SizedBox(
-                  height: 48,
-                  child: Row(
-                    children: [
-                      Icon(
-                        _getSortIcon(currentSort),
-                        color: AppColors.textSecondary,
-                        size: 16,
-                      ),
-                      const SizedBox(width: 6),
-                      Text(
-                        countText,
-                        style: const TextStyle(
-                          fontSize: 15,
-                          color: AppColors.textSecondary,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                      const Icon(
-                        Icons.arrow_drop_down,
-                        color: AppColors.textSecondary,
-                        size: 20,
-                      ),
-                    ],
-                  ),
+          MenuAnchor(
+            alignmentOffset: const Offset(0, 4),
+            menuChildren: [
+              for (var i = 0; i < _sortOptions.length; i++)
+                AppMenuItem(
+                  label: _sortLabels[i],
+                  selected: currentSort == _sortOptions[i],
+                  onPressed: () => onSortChanged(_sortOptions[i]),
+                  leadingIcon: Icon(_getSortIcon(_sortOptions[i]), size: 18),
                 ),
-              ),
-              itemBuilder: (context) => [
-                for (var i = 0; i < _sortOptions.length; i++)
-                  PopupMenuItem<String>(
-                    value: _sortOptions[i],
-                    child: Row(
-                      children: [
-                        Icon(
-                          _getSortIcon(_sortOptions[i]),
-                          color: AppColors.textPrimary,
-                          size: 18,
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Text(
-                            _sortLabels[i],
-                            style: const TextStyle(
-                              color: AppColors.textPrimary,
-                              fontWeight: FontWeight.normal,
+            ],
+            builder: (context, controller, _) {
+              void toggleMenu() {
+                if (controller.isOpen) {
+                  controller.close();
+                } else {
+                  controller.open();
+                }
+              }
+
+              return Tooltip(
+                message: 'Sort comments',
+                excludeFromSemantics: true,
+                child: Semantics(
+                  button: true,
+                  label: '$countText, sorted by ${_sortLabel(currentSort)}',
+                  onTap: toggleMenu,
+                  excludeSemantics: true,
+                  child: SquishOnPress.subtle(
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: toggleMenu,
+                      child: SizedBox(
+                        height: 48,
+                        child: Center(
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: palette.recessed,
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(
+                                color: palette.hairline,
+                                width: 0.75,
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  _getSortIcon(currentSort),
+                                  color: palette.textSecondary,
+                                  size: 15,
+                                ),
+                                const SizedBox(width: 6),
+                                Text(
+                                  countText,
+                                  style: TextStyle(
+                                    fontSize: 13.5,
+                                    color: palette.textSecondary,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                const SizedBox(width: 4),
+                                LucideGlyph(
+                                  LucidePaths.chevronDown,
+                                  color: palette.textSecondary,
+                                  size: 14,
+                                ),
+                              ],
                             ),
                           ),
                         ),
-                        if (currentSort == _sortOptions[i])
-                          const Icon(
-                            Icons.check,
-                            color: AppColors.primary,
-                            size: 20,
-                          ),
-                      ],
+                      ),
                     ),
                   ),
-              ],
-            ),
+                ),
+              );
+            },
           ),
         ],
       ),

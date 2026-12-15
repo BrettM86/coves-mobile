@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
-import '../constants/app_colors.dart';
+import '../theme/coves_palette.dart';
+import 'app_sheet.dart';
 
 /// A modal bottom sheet for selecting an image source (gallery or camera).
 ///
@@ -17,12 +18,8 @@ abstract final class ImageSourcePicker {
   ///
   /// Returns [ImageSource.gallery], [ImageSource.camera], or null if cancelled.
   static Future<ImageSource?> show(BuildContext context) {
-    return showModalBottomSheet<ImageSource>(
+    return AppSheet.show<ImageSource>(
       context: context,
-      backgroundColor: AppColors.backgroundSecondary,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
-      ),
       builder: (context) => const _ImageSourcePickerSheet(),
     );
   }
@@ -33,75 +30,53 @@ class _ImageSourcePickerSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 16),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 40,
-              height: 4,
-              margin: const EdgeInsets.only(bottom: 16),
+    final palette = context.palette;
+    return AppSheet(
+      title: 'Select Image Source',
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: Container(
+              padding: const EdgeInsets.all(10),
               decoration: BoxDecoration(
-                color: AppColors.border,
-                borderRadius: BorderRadius.circular(2),
+                color: palette.primary.withValues(alpha: 0.1),
+                borderRadius: BorderRadius.circular(8),
               ),
+              child: Icon(Icons.photo_library, color: palette.primary),
             ),
-            const Text(
-              'Select Image Source',
-              style: TextStyle(
-                color: Colors.white,
-                fontSize: 18,
-                fontWeight: FontWeight.w600,
-              ),
+            title: Text(
+              'Choose from Gallery',
+              style: TextStyle(color: palette.textPrimary),
             ),
-            const SizedBox(height: 16),
-            ListTile(
-              leading: Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: AppColors.primary.withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: const Icon(
-                  Icons.photo_library,
-                  color: AppColors.primary,
-                ),
-              ),
-              title: const Text(
-                'Choose from Gallery',
-                style: TextStyle(color: Colors.white),
-              ),
-              subtitle: const Text(
-                'Select an existing photo',
-                style: TextStyle(color: AppColors.textSecondary, fontSize: 12),
-              ),
-              onTap: () => Navigator.pop(context, ImageSource.gallery),
+            subtitle: Text(
+              'Select an existing photo',
+              style: TextStyle(color: palette.textSecondary, fontSize: 12),
             ),
-            ListTile(
-              leading: Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: AppColors.teal.withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: const Icon(Icons.camera_alt, color: AppColors.teal),
+            onTap: () => Navigator.pop(context, ImageSource.gallery),
+          ),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: palette.link.withValues(alpha: 0.1),
+                borderRadius: BorderRadius.circular(8),
               ),
-              title: const Text(
-                'Take a Photo',
-                style: TextStyle(color: Colors.white),
-              ),
-              subtitle: const Text(
-                'Use camera to capture',
-                style: TextStyle(color: AppColors.textSecondary, fontSize: 12),
-              ),
-              onTap: () => Navigator.pop(context, ImageSource.camera),
+              child: Icon(Icons.camera_alt, color: palette.link),
             ),
-
-            const SizedBox(height: 8),
-          ],
-        ),
+            title: Text(
+              'Take a Photo',
+              style: TextStyle(color: palette.textPrimary),
+            ),
+            subtitle: Text(
+              'Use camera to capture',
+              style: TextStyle(color: palette.textSecondary, fontSize: 12),
+            ),
+            onTap: () => Navigator.pop(context, ImageSource.camera),
+          ),
+        ],
       ),
     );
   }

@@ -175,7 +175,9 @@ void main() {
     expect(votes, 0);
   });
 
-  testWidgets('score animates only on change for 400ms', (tester) async {
+  testWidgets('score animates only on change and settles by 200ms', (
+    tester,
+  ) async {
     await tester.pumpWidget(postActionBarHarness());
     final restingY = tester.getTopLeft(find.text('4')).dy;
     await tester.pump(const Duration(milliseconds: 100));
@@ -184,11 +186,11 @@ void main() {
     expect(find.text('4'), findsOneWidget);
     expect(find.text('5'), findsOneWidget);
     expect(tester.getTopLeft(find.text('5')).dy, lessThan(restingY));
-    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pump(const Duration(milliseconds: 100));
     expect(find.text('4'), findsOneWidget);
     expect(find.text('5'), findsOneWidget);
-    await tester.pump(const Duration(milliseconds: 200));
-    // The visible transition ends at 400ms; Flutter removes its outgoing
+    await tester.pump(const Duration(milliseconds: 100));
+    // The visible transition ends at 200ms; Flutter removes its outgoing
     // element on the next ticker notification.
     final outgoingOpacity = find.ancestor(
       of: find.text('4'),

@@ -1,9 +1,9 @@
 import 'dart:async';
 
 import 'package:cached_network_image/cached_network_image.dart';
-import 'package:coves_flutter/constants/app_colors.dart';
 import 'package:coves_flutter/constants/app_theme.dart';
 import 'package:coves_flutter/models/community.dart';
+import 'package:coves_flutter/theme/coves_palette.dart';
 import 'package:coves_flutter/widgets/community_header.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -35,6 +35,7 @@ void main() {
     WidgetTester tester,
     CommunityView view, {
     TargetPlatform platform = TargetPlatform.android,
+    ThemeData? theme,
     double topInset = 24,
     double height = 244,
   }) async {
@@ -44,7 +45,7 @@ void main() {
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
       MaterialApp(
-        theme: AppTheme.dark.copyWith(platform: platform),
+        theme: (theme ?? AppTheme.dark).copyWith(platform: platform),
         themeAnimationDuration: Duration.zero,
         home: Scaffold(
           body: Align(
@@ -79,24 +80,24 @@ void main() {
     return gradients.single;
   }
 
-  /// Alpha of [gradient] at [fraction] along its axis, by linear
+  /// Color of [gradient] at [fraction] along its axis, by linear
   /// interpolation between its stops (evenly spaced when unset).
-  double alphaAt(LinearGradient gradient, double fraction) {
+  Color colorAt(LinearGradient gradient, double fraction) {
     final colors = gradient.colors;
     final stops =
         gradient.stops ??
         [for (var i = 0; i < colors.length; i++) i / (colors.length - 1)];
     if (fraction <= stops.first) {
-      return colors.first.a;
+      return colors.first;
     }
     for (var i = 1; i < stops.length; i++) {
       if (fraction <= stops[i]) {
         final span = stops[i] - stops[i - 1];
         final t = span == 0 ? 1.0 : (fraction - stops[i - 1]) / span;
-        return colors[i - 1].a + (colors[i].a - colors[i - 1].a) * t;
+        return Color.lerp(colors[i - 1], colors[i], t)!;
       }
     }
-    return colors.last.a;
+    return colors.last;
   }
 
   group('CommunityHeader banner image', () {
@@ -222,38 +223,84 @@ void main() {
       );
     });
 
+    testWidgets('B5 light mode brightens the banner behind dark icons', (
+      tester,
+    ) async {
+      await pump(tester, community(banner: bannerUrl), theme: AppTheme.light);
+
+      final gradient = gradientUnder(tester, scrimKey);
+      expect(gradient.begin, Alignment.topCenter);
+      expect(gradient.end, Alignment.bottomCenter);
+      expect(gradient.colors.first.a, greaterThan(0.25));
+      expect(gradient.colors.first.computeLuminance(), greaterThan(0.8));
+      expect(gradient.colors.last.a, 0.0);
+    });
+
     testWidgets('B5 no scrim without a banner image', (tester) async {
       await pump(tester, community());
       expect(find.byKey(fallbackBannerKey), findsOneWidget);
       expect(find.byKey(scrimKey), findsNothing);
     });
 
-    testWidgets('B6 with a banner image the overlay is at least 0.75 opaque '
-        'at the top of the text block on Android and iOS', (tester) async {
-      for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
-        await pump(tester, community(banner: bannerUrl), platform: platform);
+    for (final theme in [AppTheme.dark, AppTheme.light]) {
+      testWidgets('B5 ${theme.brightness} toolbar icons keep 3:1 contrast '
+          'over a worst-case banner', (tester) async {
+        await pump(tester, community(banner: bannerUrl), theme: theme);
+        final palette = theme.extension<CovesPalette>()!;
+        final dark = theme.brightness == Brightness.dark;
+        final banner = dark ? Colors.white : Colors.black;
+        final overlay = gradientUnder(tester, overlayKey);
+        final scrim = gradientUnder(tester, scrimKey);
+        final icon = palette.textPrimary.computeLuminance();
 
-        final overlay = find.byKey(overlayKey);
-        expect(overlay, findsOneWidget, reason: '$platform');
-        expect(tester.getSize(overlay).height, 244, reason: '$platform');
-        final gradient = gradientUnder(tester, overlayKey);
-        expect(gradient.begin, Alignment.topCenter, reason: '$platform');
-        expect(gradient.end, Alignment.bottomCenter, reason: '$platform');
-        for (final color in gradient.colors.where((color) => color.a > 0)) {
+        // The toolbar starts at y=24. Its icons sit over both gradients.
+        for (final y in [24, 48]) {
+          final background = Color.alphaBlend(
+            colorAt(scrim, y / 80),
+            Color.alphaBlend(colorAt(overlay, y / 244), banner),
+          ).computeLuminance();
+          final lighter = dark ? icon : background;
+          final darker = dark ? background : icon;
           expect(
-            color.withValues(alpha: 1),
-            AppColors.background.withValues(alpha: 1),
-            reason: '$platform overlay colour is the app background',
+            (lighter + 0.05) / (darker + 0.05),
+            greaterThanOrEqualTo(3),
+            reason: 'icon contrast at y=$y',
           );
         }
-        // Toolbar bottom: 24 status bar + 56 toolbar, of the 244 extent.
-        expect(
-          alphaAt(gradient, 80 / 244),
-          greaterThanOrEqualTo(0.75),
-          reason: '$platform',
-        );
-      }
-    });
+      });
+
+      testWidgets('B6 ${theme.brightness} overlay is at least 0.75 opaque '
+          'at the top of the text block on Android and iOS', (tester) async {
+        for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
+          await pump(
+            tester,
+            community(banner: bannerUrl),
+            platform: platform,
+            theme: theme,
+          );
+
+          final overlay = find.byKey(overlayKey);
+          expect(overlay, findsOneWidget, reason: '$platform');
+          expect(tester.getSize(overlay).height, 244, reason: '$platform');
+          final gradient = gradientUnder(tester, overlayKey);
+          expect(gradient.begin, Alignment.topCenter, reason: '$platform');
+          expect(gradient.end, Alignment.bottomCenter, reason: '$platform');
+          for (final color in gradient.colors.where((color) => color.a > 0)) {
+            expect(
+              color.withValues(alpha: 1),
+              theme.extension<CovesPalette>()!.canvas,
+              reason: '$platform overlay colour is the app background',
+            );
+          }
+          // Toolbar bottom: 24 status bar + 56 toolbar, of the 244 extent.
+          expect(
+            colorAt(gradient, 80 / 244).a,
+            greaterThanOrEqualTo(0.75),
+            reason: '$platform',
+          );
+        }
+      });
+    }
 
     testWidgets('B7 with a banner image the overlay is opaque by the bottom '
         'edge of the banner image, so the image ends without a seam', (
@@ -282,7 +329,7 @@ void main() {
         final gradient = gradientUnder(tester, overlayKey);
         // Banner image bottom edge: 150 from the header's top.
         expect(
-          alphaAt(gradient, 150 / row.height),
+          colorAt(gradient, 150 / row.height).a,
           greaterThanOrEqualTo(0.99),
           reason: row.label,
         );
@@ -333,6 +380,7 @@ void main() {
           )
           .image;
       final cacheKey = await provider.obtainKey(ImageConfiguration.empty);
+      addTearDown(() => PaintingBinding.instance.imageCache.evict(cacheKey));
       final loaded = (await tester.runAsync(createTestImage))!;
       await tester.pumpWidget(const SizedBox());
       PaintingBinding.instance.imageCache

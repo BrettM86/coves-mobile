@@ -31,9 +31,9 @@ class _LoadedDiscoverFeedProvider extends IdleFeedProvider {
 }
 
 void main() {
-  late int communitiesTaps;
+  late int searchTaps;
 
-  setUp(() => communitiesTaps = 0);
+  setUp(() => searchTaps = 0);
 
   Future<MultiFeedProvider> pumpFeed(
     WidgetTester tester, {
@@ -62,7 +62,7 @@ void main() {
         ],
         child: MaterialApp(
           theme: AppTheme.dark,
-          home: FeedScreen(onSearchTap: () => communitiesTaps++),
+          home: FeedScreen(onSearchTap: () => searchTaps++),
         ),
       ),
     );
@@ -158,12 +158,10 @@ void main() {
     handle.dispose();
   });
 
-  testWidgets('B9 Navigate to Communities is at least 48x48 and acts', (
-    tester,
-  ) async {
+  testWidgets('B9 Search Coves is at least 48x48 and acts', (tester) async {
     final handle = tester.ensureSemantics();
     await pumpFeed(tester, signedIn: false);
-    final button = find.bySemanticsLabel('Navigate to Communities');
+    final button = find.bySemanticsLabel('Search Coves');
 
     expect(
       tester.getSemantics(button),
@@ -172,7 +170,7 @@ void main() {
     expectTapTargetAtLeast48(tester, button);
 
     activateBySemantics(tester, button);
-    expect(communitiesTaps, 1);
+    expect(searchTaps, 1);
 
     await tapInsideAddedArea(
       tester,
@@ -185,7 +183,7 @@ void main() {
         height: 40,
       ),
     );
-    expect(communitiesTaps, 2);
+    expect(searchTaps, 2);
 
     handle.dispose();
   });
@@ -201,8 +199,8 @@ void main() {
       matching: find.byWidgetPredicate(
         (widget) =>
             widget is Container &&
-            widget.decoration is BoxDecoration &&
-            (widget.decoration! as BoxDecoration).gradient != null,
+            widget.foregroundDecoration is BoxDecoration &&
+            (widget.foregroundDecoration! as BoxDecoration).border != null,
       ),
     );
     final headerBottom = tester.getRect(header).bottom;

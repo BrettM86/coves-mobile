@@ -42,7 +42,7 @@ class AppIcon extends StatelessWidget {
   static Widget settings({required Color color, double size = 24}) =>
       LucideGlyph(LucidePaths.settings, color: color, size: size);
 
-  /// Lucide `plus` — the "Create" action
+  /// Lucide `square-pen` — the "Create" action
   static Widget create({required Color color, double size = 24}) =>
       AppIcon(iconName: 'create', color: color, size: size);
 

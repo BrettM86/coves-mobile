@@ -1,3 +1,5 @@
+import 'package:coves_flutter/constants/app_theme.dart';
+import 'package:coves_flutter/theme/coves_palette.dart';
 import 'package:coves_flutter/widgets/sign_in_dialog.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -211,6 +213,7 @@ void main() {
     testWidgets('should use app colors for styling', (tester) async {
       await tester.pumpWidget(
         MaterialApp(
+          theme: AppTheme.dark,
           home: Scaffold(
             body: Builder(
               builder: (context) {
@@ -228,11 +231,15 @@ void main() {
       await tester.tap(find.text('Show Dialog'));
       await tester.pumpAndSettle();
 
-      // Find the AlertDialog widget
-      final alertDialog = tester.widget<AlertDialog>(find.byType(AlertDialog));
-
-      // Verify background color is set
-      expect(alertDialog.backgroundColor, isNotNull);
+      final surface = tester.widget<Material>(
+        find
+            .ancestor(
+              of: find.text('Sign in required'),
+              matching: find.byType(Material),
+            )
+            .first,
+      );
+      expect(surface.color, CovesPalette.dark.surface);
 
       // Find the Sign In button
       final signInButton = tester.widget<ElevatedButton>(

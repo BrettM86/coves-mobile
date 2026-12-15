@@ -9,6 +9,7 @@ import 'package:coves_flutter/widgets/comment_card.dart';
 import 'package:coves_flutter/widgets/report_dialog.dart';
 import 'package:coves_flutter/widgets/sign_in_dialog.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mockito/mockito.dart';
@@ -90,17 +91,18 @@ void main() {
   /// The comment under test. [postRefUri] is the post the comment itself
   /// says it hangs under, which normally matches the parent post handed to
   /// the card.
-  CommentView comment({String postRefUri = parentPostUri}) {
+  CommentView comment({
+    String postRefUri = parentPostUri,
+    String handle = 'bob.coves.social',
+    String content = 'Shareable comment',
+  }) {
     return CommentView(
       uri: commentUri,
       cid: 'cid-comment',
-      record: const CommentRecord(content: 'Shareable comment'),
+      record: CommentRecord(content: content),
       createdAt: DateTime(2025),
       indexedAt: DateTime(2025),
-      author: AuthorView(
-        did: 'did:plc:commenter789',
-        handle: 'bob.coves.social',
-      ),
+      author: AuthorView(did: 'did:plc:commenter789', handle: handle),
       post: CommentRef(uri: postRefUri, cid: 'cid123'),
       stats: const CommentStats(upvotes: 5, downvotes: 1, score: 4),
     );
@@ -212,6 +214,30 @@ void main() {
     await tester.tap(trigger);
     await tester.pumpAndSettle();
   }
+
+  testWidgets('long block labels keep the comment menu compact', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    const handle = 'a-comment-author-with-a-very-long-handle.coves.social';
+    const label = 'Block @$handle';
+    await pumpCard(
+      tester,
+      post: parentPost(),
+      view: comment(handle: handle),
+    );
+    await openCommentMenu(tester);
+
+    final row = find.widgetWithText(MenuItemButton, label);
+    expect(tester.getSize(row).width, lessThanOrEqualTo(320));
+    expect(find.bySemanticsLabel(label), findsOneWidget);
+    final text = tester.renderObject<RenderParagraph>(find.text(label));
+    expect(text.maxLines, 1);
+    expect(text.overflow, TextOverflow.ellipsis);
+    expect(text.didExceedMaxLines, isTrue);
+  });
 
   group('CommentCard share actions', () {
     testWidgets('Share dispatches the comment permalink with an anchor rect', (
@@ -356,6 +382,17 @@ void main() {
       expect(find.byTooltip('Comment options'), findsNothing);
       expect(find.text('Share'), findsNothing);
       expect(find.text('Copy link'), findsNothing);
+    });
+
+    testWidgets('Delete comment alone has no leading divider', (tester) async {
+      when(mockAuthProvider.did).thenReturn('did:plc:commenter789');
+      await pumpCard(tester, post: null, view: comment(content: ''));
+      final before = find.byType(Divider).evaluate().length;
+      await openCommentMenu(tester);
+
+      expect(openMenuRows(tester), ['Delete comment']);
+      // openMenuRows only counts dividers between entries.
+      expect(find.byType(Divider), findsNWidgets(before));
     });
 
     testWidgets('no parent post signed-out offers only Select text', (

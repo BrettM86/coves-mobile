@@ -13,6 +13,7 @@ import '../../services/api_exceptions.dart';
 import '../../services/community_moderation_flow.dart';
 import '../../services/coves_api_service.dart';
 import '../../services/post_change_broadcast.dart';
+import '../app_snack_bar.dart';
 import 'acting_authority_sheet.dart';
 import 'community_ban_sheet.dart';
 import 'community_failure_decision.dart';
@@ -160,11 +161,9 @@ ModerationSheetBuilder prepareCommunityPostRemoval(
   // Anything that lands after the session changed belongs to the
   // previous account and is neither shown nor applied.
   bool sessionChanged() => authority.sessionKey != sessionKey;
-  void showMessage(String message) {
+  void showMessage(String message, {SnackBarKind kind = SnackBarKind.error}) {
     if (messenger.mounted && !sessionChanged()) {
-      messenger.showSnackBar(
-        SnackBar(content: Text(message), behavior: SnackBarBehavior.floating),
-      );
+      messenger.showSnackBar(appSnackBar(message, kind: kind));
     }
   }
 
@@ -189,6 +188,11 @@ ModerationSheetBuilder prepareCommunityPostRemoval(
           : alreadyApplied
           ? 'This post was already removed from the community.'
           : 'Post removed from the community.',
+      kind: !refreshed
+          ? SnackBarKind.error
+          : alreadyApplied
+          ? SnackBarKind.info
+          : SnackBarKind.success,
     );
   }
 

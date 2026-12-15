@@ -85,6 +85,33 @@ Future<List<(ModerationReason, String?)>> _openSheetWithSpamSelected(
 }
 
 void main() {
+  testWidgets('wrapped moderation titles have space above and below', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    const title = 'Remove comment';
+    const body = SizedBox(height: 100);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.dark,
+        home: Scaffold(
+          body: ModerationSheetFrame(title: title, onClose: () {}, body: body),
+        ),
+      ),
+    );
+    final heading = tester.getRect(find.text(title));
+    final top = tester.getTopLeft(find.byType(ModerationSheetFrame)).dy;
+    final bottom = tester.getTopLeft(find.byWidget(body)).dy;
+    expect(find.byTooltip('Close').hitTestable(), findsOneWidget);
+    expect(heading.height, greaterThan(kToolbarHeight));
+    expect(heading.top - top, greaterThanOrEqualTo(8));
+    expect(bottom - heading.bottom, greaterThanOrEqualTo(8));
+  });
+
   testWidgets('B3 1,000 ASCII characters enable Remove', (tester) async {
     final submissions = await _openSheetWithSpamSelected(tester);
     await tester.enterText(find.byType(TextField), 'a' * 1000);

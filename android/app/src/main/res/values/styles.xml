@@ -19,11 +19,11 @@
     <!-- Dark theme for UCrop image cropper -->
     <style name="UCropTheme" parent="Theme.AppCompat.NoActionBar">
         <item name="colorPrimary">#FF8040</item>
-        <item name="colorPrimaryDark">#0B0F14</item>
+        <item name="colorPrimaryDark">#141618</item>
         <item name="colorAccent">#FF8040</item>
-        <item name="android:windowBackground">#0B0F14</item>
-        <item name="android:statusBarColor">#0B0F14</item>
-        <item name="android:navigationBarColor">#0B0F14</item>
+        <item name="android:windowBackground">#141618</item>
+        <item name="android:statusBarColor">#141618</item>
+        <item name="android:navigationBarColor">#141618</item>
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:windowLightNavigationBar">false</item>
         <item name="android:fitsSystemWindows">true</item>

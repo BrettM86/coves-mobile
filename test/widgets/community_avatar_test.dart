@@ -1,6 +1,8 @@
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:coves_flutter/models/community.dart';
 import 'package:coves_flutter/utils/display_utils.dart';
 import 'package:coves_flutter/widgets/community_avatar.dart';
+import 'package:coves_flutter/widgets/community_list_tile.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -157,6 +159,61 @@ void main() {
   });
 
   group('CommunityAvatar image', () {
+    for (final tile in [true, false]) {
+      testWidgets(
+        'pending ${tile ? "list tile" : "circle"} avatar shows a blank shape',
+        (tester) async {
+          const url = 'https://example.com/pending.jpg';
+          await tester.pumpWidget(
+            wrap(
+              tile
+                  ? CommunityListTile(
+                      community: CommunityView(
+                        did: 'did:plc:gaming',
+                        name: 'gaming',
+                        avatar: url,
+                      ),
+                    )
+                  : const CommunityAvatar(
+                      name: 'gaming',
+                      size: 40,
+                      avatarUrl: url,
+                    ),
+            ),
+          );
+          final avatar = find.byType(CommunityAvatar);
+          expect(find.byType(CircularProgressIndicator), findsNothing);
+          expect(find.text('G'), findsNothing);
+          final box = find
+              .descendant(of: avatar, matching: find.byType(DecoratedBox))
+              .first;
+          expect(tester.getSize(box), Size.square(tile ? 48 : 40));
+          final decoration =
+              tester.widget<DecoratedBox>(box).decoration as BoxDecoration;
+          expect(decoration.color, isNotNull);
+          if (tile) {
+            expect(decoration.borderRadius, BorderRadius.circular(14));
+          } else {
+            expect(decoration.shape, BoxShape.circle);
+          }
+
+          final image = tester.widget<CachedNetworkImage>(
+            find.byType(CachedNetworkImage),
+          );
+          await tester.pumpWidget(
+            wrap(
+              image.errorWidget!(
+                tester.element(avatar),
+                url,
+                Exception('offline'),
+              ),
+            ),
+          );
+          expect(find.text('G'), findsOneWidget);
+        },
+      );
+    }
+
     testWidgets('requests the image at the avatar size', (tester) async {
       await tester.pumpWidget(
         wrap(

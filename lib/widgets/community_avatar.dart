@@ -2,7 +2,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
-import '../constants/app_colors.dart';
+import '../theme/coves_palette.dart';
 import '../utils/display_utils.dart';
 import '../utils/image_decode_size.dart';
 
@@ -33,7 +33,6 @@ class CommunityAvatar extends StatelessWidget {
     this.fallbackColorAlpha = 1.0,
     this.fallbackBorder,
     this.fallbackIcon,
-    this.showLoadingIndicator = false,
     super.key,
   });
 
@@ -64,9 +63,6 @@ class CommunityAvatar extends StatelessWidget {
 
   /// Rendered instead of the name initial when set.
   final Widget? fallbackIcon;
-
-  /// Whether to show a loading spinner while the image loads.
-  final bool showLoadingIndicator;
 
   @override
   Widget build(BuildContext context) {
@@ -100,11 +96,10 @@ class CommunityAvatar extends StatelessWidget {
             ),
           ),
         ),
-        placeholder: (context, url) =>
-            showLoadingIndicator ? _buildLoading() : fallback,
+        placeholder: (context, url) => _buildLoading(context),
         errorWidget: (context, url, error) {
           if (kDebugMode) {
-            debugPrint('Error loading community avatar for $name: $error');
+            debugPrint('Error loading community avatar: ${error.runtimeType}');
           }
           return fallback;
         },
@@ -121,11 +116,10 @@ class CommunityAvatar extends StatelessWidget {
         fit: BoxFit.cover,
         fadeInDuration: Duration.zero,
         fadeOutDuration: Duration.zero,
-        placeholder: (context, url) =>
-            showLoadingIndicator ? _buildLoading() : fallback,
+        placeholder: (context, url) => _buildLoading(context),
         errorWidget: (context, url, error) {
           if (kDebugMode) {
-            debugPrint('Error loading community avatar for $name: $error');
+            debugPrint('Error loading community avatar: ${error.runtimeType}');
           }
           return fallback;
         },
@@ -164,26 +158,15 @@ class CommunityAvatar extends StatelessWidget {
     );
   }
 
-  Widget _buildLoading() {
+  Widget _buildLoading(BuildContext context) {
     final isCircle = shape == CommunityAvatarShape.circle;
-
     return Container(
       width: size,
       height: size,
       decoration: BoxDecoration(
-        color: AppColors.backgroundSecondary,
+        color: context.palette.textPrimary.withValues(alpha: 0.08),
         shape: isCircle ? BoxShape.circle : BoxShape.rectangle,
         borderRadius: isCircle ? null : BorderRadius.circular(borderRadius),
-      ),
-      child: Center(
-        child: SizedBox(
-          width: size * 0.33,
-          height: size * 0.33,
-          child: const CircularProgressIndicator(
-            strokeWidth: 2,
-            color: AppColors.primary,
-          ),
-        ),
       ),
     );
   }

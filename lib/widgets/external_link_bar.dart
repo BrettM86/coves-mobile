@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
-import '../constants/app_colors.dart';
 import '../models/post.dart';
+import '../theme/coves_palette.dart';
 import '../utils/url_display.dart';
 import '../utils/url_launcher.dart';
 import '../utils/url_policy.dart';
@@ -17,20 +17,39 @@ import 'media/favicon.dart';
 /// own trimmed text ("Invalid link" when it is blank), with no external link
 /// icon and nothing to tap. A screen reader reads that text as plain text.
 class ExternalLinkBar extends StatelessWidget {
-  const ExternalLinkBar({required this.embed, super.key});
+  const ExternalLinkBar({
+    required this.embed,
+    this.embedded = false,
+    super.key,
+  });
 
   final ExternalEmbed embed;
 
+  /// When true, renders as a borderless footer attached inside a unified
+  /// link preview card instead of a standalone bordered pill.
+  final bool embedded;
+
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     final label = linkLabelOf(embed.uri);
     final isOpenable = isAllowedWebUrl(embed.uri);
     final bar = Container(
-      padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(
-        color: AppColors.backgroundSecondary,
-        borderRadius: BorderRadius.circular(8),
-      ),
+      padding: embedded
+          ? const EdgeInsets.symmetric(horizontal: 12, vertical: 10)
+          : const EdgeInsets.all(10),
+      decoration: embedded
+          ? BoxDecoration(
+              color: palette.surface,
+              border: Border(
+                top: BorderSide(color: palette.hairline, width: 0.5),
+              ),
+            )
+          : BoxDecoration(
+              color: palette.surface,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: palette.border, width: 0.75),
+            ),
       child: Row(
         children: [
           // Favicon
@@ -39,21 +58,14 @@ class ExternalLinkBar extends StatelessWidget {
           Expanded(
             child: Text(
               label,
-              style: TextStyle(
-                color: AppColors.textPrimary.withValues(alpha: 0.7),
-                fontSize: 13,
-              ),
+              style: TextStyle(color: palette.textSecondary, fontSize: 13),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),
           ),
           if (isOpenable) ...[
             const SizedBox(width: 8),
-            Icon(
-              Icons.open_in_new,
-              size: 14,
-              color: AppColors.textPrimary.withValues(alpha: 0.7),
-            ),
+            Icon(Icons.open_in_new, size: 14, color: palette.textMeta),
           ],
         ],
       ),
@@ -67,6 +79,7 @@ class ExternalLinkBar extends StatelessWidget {
       button: true,
       label: 'Open link to $label in external browser',
       child: InkWell(
+        borderRadius: embedded ? null : BorderRadius.circular(10),
         onTap: () async {
           await UrlLauncher.launchExternalUrl(embed.uri, context: context);
         },

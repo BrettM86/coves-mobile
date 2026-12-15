@@ -95,6 +95,50 @@ void main() {
 
   Finder share() => find.bySemanticsLabel('Share post');
 
+  testWidgets('Feed title starts at the 16px content inset', (tester) async {
+    await pumpCard(tester, _post());
+    expect(tester.getTopLeft(find.text('A post title')).dx, 16);
+  });
+
+  testWidgets('Post options stays aligned with the title, 18px before Share', (
+    tester,
+  ) async {
+    await pumpCard(tester, _post());
+    final icon = tester.getRect(find.byIcon(Icons.more_horiz));
+    final shareIcon = tester.getRect(find.byType(ShareIcon));
+    expect(icon.left, tester.getTopLeft(find.text('A post title')).dx);
+    expect(icon.width, 18);
+    expect(shareIcon.left - icon.right, 18);
+
+    final options = find.byTooltip('Post options');
+    expectTapTargetAtLeast48(tester, options);
+    expectTapTargetAtLeast48(tester, share());
+    final target = tester.getRect(options);
+    expect(target.overlaps(tester.getRect(share())), isFalse);
+    await tester.tapAt(target.centerLeft + const Offset(1, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('Report post'), findsOneWidget);
+    expect(linkSharer.sharedUrls, isEmpty);
+  });
+
+  testWidgets('Post options touch target opens the menu beside Share', (
+    tester,
+  ) async {
+    await pumpCard(tester, _post());
+    tester.view.physicalSize = const Size(320, 800);
+    await tester.pumpAndSettle();
+
+    final options = find.byTooltip('Post options');
+    expectTapTargetAtLeast48(tester, options);
+    expect(tester.getRect(options).overlaps(tester.getRect(share())), isFalse);
+    await tester.tapAt(
+      tester.getRect(options).bottomRight - const Offset(2, 2),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Report post'), findsOneWidget);
+    expect(linkSharer.sharedUrls, isEmpty);
+  });
+
   testWidgets('B1 Share post is at least 48x48 and its whole area shares', (
     tester,
   ) async {

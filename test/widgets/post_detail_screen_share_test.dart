@@ -13,6 +13,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mockito/mockito.dart';
 import 'package:provider/provider.dart';
 
+import '../test_helpers/press_feedback.dart';
 import '../test_helpers/test_mocks.dart';
 
 /// A `LinkSharer` that records dispatches instead of opening a native sheet.
@@ -132,6 +133,19 @@ void main() {
   }
 
   group('PostDetailScreen share actions', () {
+    for (final (action, target) in [
+      ('back', find.byType(BackButton)),
+      ('share', find.byType(ShareButton)),
+      ('more', find.byTooltip('More options')),
+    ]) {
+      testWidgets('app bar $action has no press halo or ripple', (
+        tester,
+      ) async {
+        await pumpScreen(tester, authorOwnedPost());
+        await expectPressFeedback(tester, target, tinted: false);
+      });
+    }
+
     testWidgets('app bar share button shares the post web link', (
       tester,
     ) async {

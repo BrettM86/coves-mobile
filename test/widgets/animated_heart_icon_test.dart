@@ -1,4 +1,5 @@
 import 'package:coves_flutter/widgets/icons/animated_heart_icon.dart';
+import 'package:coves_flutter/widgets/icons/lucide_icon_painter.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -86,6 +87,30 @@ void main() {
       expect(find.byType(AnimatedHeartIcon), findsOneWidget);
     });
 
+    testWidgets('reduced motion fills the heart without starting a burst', (
+      tester,
+    ) async {
+      Widget heart({required bool liked}) => MaterialApp(
+        home: MediaQuery(
+          data: const MediaQueryData(disableAnimations: true),
+          child: Center(child: AnimatedHeartIcon(isLiked: liked)),
+        ),
+      );
+
+      await tester.pumpWidget(heart(liked: false));
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(heart(liked: true));
+      await tester.pump();
+      final paint = tester.widget<CustomPaint>(
+        find.descendant(
+          of: find.byType(AnimatedHeartIcon),
+          matching: find.byType(CustomPaint),
+        ),
+      );
+      expect((paint.painter! as LucideIconPainter).filled, isTrue);
+      expect(tester.binding.transientCallbackCount, 0);
+    });
+
     testWidgets('should start animation when isLiked changes to true', (
       tester,
     ) async {
@@ -156,8 +181,10 @@ void main() {
 
       // Pump through the entire animation duration (800ms)
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 800));
-      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 750));
+      expect(tester.binding.transientCallbackCount, greaterThan(0));
+      await tester.pump(const Duration(milliseconds: 51));
+      expect(tester.binding.transientCallbackCount, 0);
 
       // Widget should still be present after animation completes
       expect(find.byType(AnimatedHeartIcon), findsOneWidget);

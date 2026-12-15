@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 
-import '../../constants/app_colors.dart';
+import '../../constants/app_spacing.dart';
 import '../../models/notification.dart';
+import '../../theme/coves_palette.dart';
 import '../../utils/community_handle_utils.dart';
 import '../../utils/date_time_utils.dart';
 import '../../utils/moderation_copy.dart';
@@ -11,8 +12,6 @@ import '../sensitive_content.dart';
 import '../user_avatar.dart';
 import 'notification_post_card.dart';
 
-const _cardPadding = 12.0;
-const _rowHorizontalPadding = 16.0;
 const _headerAvatarSize = 32.0;
 const _authorAvatarSize = 24.0;
 const _headerGap = 10.0;
@@ -26,27 +25,6 @@ const _bubbleVerticalPadding = 8.0;
 const _bubbleRadius = 8.0;
 const _quoteBorderWidth = 2.0;
 const _quotePadding = 12.0;
-
-const _reasonStyle = TextStyle(
-  color: AppColors.textPrimary,
-  fontSize: 14,
-  fontWeight: FontWeight.w500,
-);
-const _communityStyle = TextStyle(color: AppColors.textSecondary, fontSize: 12);
-const _timeStyle = TextStyle(color: AppColors.textSecondary, fontSize: 12);
-const _authorStyle = TextStyle(
-  color: AppColors.textPrimary,
-  fontSize: 14,
-  fontWeight: FontWeight.w500,
-);
-const _handleStyle = TextStyle(color: AppColors.textSecondary, fontSize: 12);
-const _excerptStyle = TextStyle(color: AppColors.textPrimary, fontSize: 14);
-const _quoteStyle = TextStyle(color: AppColors.textSecondary, fontSize: 14);
-const _placeholderStyle = TextStyle(
-  color: AppColors.textSecondary,
-  fontSize: 14,
-  fontStyle: FontStyle.italic,
-);
 
 class NotificationReplyCard extends StatelessWidget {
   const NotificationReplyCard({
@@ -195,6 +173,18 @@ class NotificationReplyCard extends StatelessWidget {
       time,
     ].whereType<String>().join(', ');
 
+    final palette = context.palette;
+    final reasonStyle = TextStyle(
+      color: palette.textPrimary,
+      fontSize: 14,
+      fontWeight: FontWeight.w500,
+    );
+    final communityStyle = TextStyle(
+      color: palette.textSecondary,
+      fontSize: 12,
+    );
+    final timeStyle = TextStyle(color: palette.textSecondary, fontSize: 12);
+
     // The row's label speaks for every part it excludes. The banner stays
     // its own activatable node inside the row's button, so toggling it never
     // opens the row and opening the row never toggles it.
@@ -206,17 +196,14 @@ class NotificationReplyCard extends StatelessWidget {
       onTap: onTap,
       excludeSemantics: !hasOwnActions,
       child: Material(
-        color: AppColors.background,
-        shape: notificationRowShape,
+        color: palette.canvas,
+        shape: notificationRowShape(palette),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onTap,
           excludeFromSemantics: true,
           child: Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: _rowHorizontalPadding,
-              vertical: _cardPadding,
-            ),
+            padding: AppSpacing.listItemPadding,
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -237,13 +224,13 @@ class NotificationReplyCard extends StatelessWidget {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(reason, style: _reasonStyle),
+                              Text(reason, style: reasonStyle),
                               if (communityHandle != null)
                                 Text(
                                   communityHandle,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: _communityStyle,
+                                  style: communityStyle,
                                 ),
                             ],
                           ),
@@ -253,7 +240,7 @@ class NotificationReplyCard extends StatelessWidget {
                           NotificationTimeLabel(
                             time: time,
                             unread: !notification.isRead,
-                            style: _timeStyle,
+                            style: timeStyle,
                           ),
                         ],
                       ],
@@ -269,7 +256,7 @@ class NotificationReplyCard extends StatelessWidget {
                       child: NotificationTimeLabel(
                         time: time,
                         unread: !notification.isRead,
-                        style: _timeStyle,
+                        style: timeStyle,
                       ),
                     ),
                   ),
@@ -343,27 +330,28 @@ class _YourCommentQuote extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.only(left: _quotePadding),
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         border: Border(
-          left: BorderSide(color: AppColors.border, width: _quoteBorderWidth),
+          left: BorderSide(color: palette.border, width: _quoteBorderWidth),
         ),
       ),
       child: Text(
         text,
         maxLines: 3,
         overflow: TextOverflow.ellipsis,
-        style: placeholder ? _placeholderStyle : _quoteStyle,
+        style: TextStyle(
+          color: palette.textSecondary,
+          fontSize: 14,
+          fontStyle: placeholder ? FontStyle.italic : null,
+        ),
       ),
     );
   }
 }
-
-const _bubbleBorder = Border(
-  left: BorderSide(color: AppColors.textMeta, width: _bubbleBorderWidth),
-);
 
 /// The reply's author and excerpt.
 class _ReplyBubble extends StatelessWidget {
@@ -379,9 +367,22 @@ class _ReplyBubble extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     final author = this.author;
     final excerpt = this.excerpt;
     const radius = Radius.circular(_bubbleRadius);
+    final authorStyle = TextStyle(
+      color: palette.textPrimary,
+      fontSize: 14,
+      fontWeight: FontWeight.w500,
+    );
+    final handleStyle = TextStyle(color: palette.textSecondary, fontSize: 12);
+    final excerptStyle = TextStyle(color: palette.textPrimary, fontSize: 14);
+    final placeholderStyle = TextStyle(
+      color: palette.textSecondary,
+      fontSize: 14,
+      fontStyle: FontStyle.italic,
+    );
     return Container(
       width: double.infinity,
       margin: const EdgeInsets.only(left: _bubbleIndent),
@@ -389,10 +390,15 @@ class _ReplyBubble extends StatelessWidget {
         horizontal: _bubblePadding,
         vertical: _bubbleVerticalPadding,
       ),
-      decoration: const BoxDecoration(
-        color: AppColors.backgroundSecondary,
-        border: _bubbleBorder,
-        borderRadius: BorderRadius.only(topRight: radius, bottomRight: radius),
+      decoration: BoxDecoration(
+        color: palette.surface,
+        border: Border(
+          left: BorderSide(color: palette.textMeta, width: _bubbleBorderWidth),
+        ),
+        borderRadius: const BorderRadius.only(
+          topRight: radius,
+          bottomRight: radius,
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -418,7 +424,7 @@ class _ReplyBubble extends StatelessWidget {
                               author.name,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: _authorStyle,
+                              style: authorStyle,
                             ),
                           ),
                           if (author.aggregator) const BotBadge(),
@@ -429,7 +435,7 @@ class _ReplyBubble extends StatelessWidget {
                           handleLine,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: _handleStyle,
+                          style: handleStyle,
                         ),
                     ],
                   ),
@@ -442,7 +448,7 @@ class _ReplyBubble extends StatelessWidget {
               excerpt,
               maxLines: 5,
               overflow: TextOverflow.ellipsis,
-              style: excerptIsPlaceholder ? _placeholderStyle : _excerptStyle,
+              style: excerptIsPlaceholder ? placeholderStyle : excerptStyle,
             ),
           ],
         ],

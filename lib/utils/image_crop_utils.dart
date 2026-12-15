@@ -95,7 +95,7 @@ abstract final class ImageCropUtils {
           AndroidUiSettings(
             toolbarTitle: config.title,
             toolbarColor: AppColors.background,
-            toolbarWidgetColor: Colors.white,
+            toolbarWidgetColor: AppColors.textPrimary,
             statusBarLight: false,
             navBarLight: false,
             backgroundColor: AppColors.background,

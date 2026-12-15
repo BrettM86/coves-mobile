@@ -107,3 +107,11 @@ bool isPrivateSignupPath(String requestPath) {
       path == '/xrpc/social.coves.actor.requestSignupEmailCode' ||
       path == '/xrpc/social.coves.actor.createAccount';
 }
+
+/// Search terms can contain private information.
+bool isPrivateSearchPath(String requestPath) => const {
+  '/xrpc/social.coves.feed.searchPosts',
+  '/xrpc/social.coves.feed.searchComments',
+  '/xrpc/social.coves.actor.searchActors',
+  '/xrpc/social.coves.community.search',
+}.contains(requestPath.split('?').first);

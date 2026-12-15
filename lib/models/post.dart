@@ -41,7 +41,7 @@ class TimelineResponse {
         } on Object catch (e) {
           // Skip malformed posts (e.g., deleted posts with missing data)
           if (kDebugMode) {
-            debugPrint('⚠️ Skipping malformed feed item: $e');
+            debugPrint('⚠️ Skipping malformed feed item: ${e.runtimeType}');
           }
         }
       }
@@ -717,7 +717,9 @@ sealed class PostEmbed {
         // non-FormatException error left in BlueskyPostEmbed parsing.
       } on Object catch (e) {
         if (kDebugMode) {
-          debugPrint('PostEmbed: unparseable $embedType embed: $e');
+          debugPrint(
+            'PostEmbed: unparseable $embedType embed: ${e.runtimeType}',
+          );
         }
         return UnknownPostEmbed(type: embedType, data: json);
       }
@@ -754,8 +756,7 @@ sealed class PostEmbed {
     if (json['uri'] is String) {
       if (kDebugMode) {
         debugPrint(
-          'PostEmbed fallback: treating unrecognized embed as external link. '
-          'Type was: ${json[r'$type']}, keys: ${json.keys.toList()}',
+          'PostEmbed fallback: treating unrecognized embed as external link.',
         );
       }
       // Guarded for the same reason as the typed branch above: the fallback

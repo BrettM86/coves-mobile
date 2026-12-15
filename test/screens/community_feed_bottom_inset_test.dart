@@ -5,14 +5,14 @@ import 'package:mockito/mockito.dart';
 
 import '../test_helpers/community_feed_harness.dart';
 import '../test_helpers/test_mocks.dart';
+import '../test_helpers/theme_pump.dart';
 
 void main() {
-  testWidgets('the feed stops above the system navigation bar instead of '
-      'scrolling under it', (tester) async {
+  Future<void> pumpFeed(WidgetTester tester) async {
     tester.view.physicalSize = const Size(400, 800);
     tester.view.devicePixelRatio = 1.0;
-    tester.view.padding = const FakeViewPadding(bottom: 48);
-    tester.view.viewPadding = const FakeViewPadding(bottom: 48);
+    tester.view.padding = const FakeViewPadding(top: 32, bottom: 48);
+    tester.view.viewPadding = const FakeViewPadding(top: 32, bottom: 48);
     addTearDown(tester.view.reset);
 
     final api = MockCovesApiService();
@@ -37,7 +37,16 @@ void main() {
 
     await pumpCommunityFeedScreen(tester, api);
     await tester.pumpAndSettle();
+  }
 
+  testWidgets('status bar fades as the community toolbar pins', (tester) async {
+    await pumpFeed(tester);
+    await expectStatusBarFade(tester, collapseOffset: 220 - kToolbarHeight);
+  });
+
+  testWidgets('the feed stops above the system navigation bar instead of '
+      'scrolling under it', (tester) async {
+    await pumpFeed(tester);
     final feed = find.byWidgetPredicate(
       (widget) =>
           widget is Scrollable && widget.axisDirection == AxisDirection.down,

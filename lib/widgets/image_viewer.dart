@@ -14,6 +14,7 @@ import '../constants/app_theme.dart';
 import '../models/post.dart';
 import '../services/media_saver.dart';
 import '../utils/app_route_observer.dart';
+import 'app_snack_bar.dart';
 import 'icons/lucide_icon_painter.dart';
 import 'icons/lucide_paths.dart';
 import 'media/gif_player.dart';
@@ -169,9 +170,28 @@ class _ImageViewerState extends State<ImageViewer>
     _transform.addListener(_onTransformChanged);
   }
 
+  // The app's navigation bar for the active theme, restored on zoom-out and
+  // release. Read here because dispose can't look up the theme.
+  SystemUiOverlayStyle _appNavigationBarStyle = AppTheme.navigationBarStyle;
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    final appStyle = AppTheme.navigationBarStyleFor(
+      Theme.of(context).brightness,
+    );
+    if (appStyle != _appNavigationBarStyle) {
+      _appNavigationBarStyle = appStyle;
+      // A theme change while zoomed: the app applies its own bars after this
+      // frame, so the clear bar goes back on after that.
+      if (_zoomed && !_systemUiReleased) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && _zoomed && !_systemUiReleased) {
+            SystemChrome.setSystemUIOverlayStyle(_zoomedNavigationBarStyle);
+          }
+        });
+      }
+    }
     final route = ModalRoute.of(context);
     if (route != _route) {
       _route?.animation?.removeStatusListener(_onRouteAnimationStatus);
@@ -256,7 +276,7 @@ class _ImageViewerState extends State<ImageViewer>
     }
     _systemUiReleased = true;
     if (_zoomed) {
-      SystemChrome.setSystemUIOverlayStyle(AppTheme.navigationBarStyle);
+      SystemChrome.setSystemUIOverlayStyle(_appNavigationBarStyle);
     }
     if (_statusBarHidden) {
       _statusBarHidden = false;
@@ -334,7 +354,7 @@ class _ImageViewerState extends State<ImageViewer>
     }
     if (!_systemUiReleased) {
       SystemChrome.setSystemUIOverlayStyle(
-        zoomed ? _zoomedNavigationBarStyle : AppTheme.navigationBarStyle,
+        zoomed ? _zoomedNavigationBarStyle : _appNavigationBarStyle,
       );
     }
     setState(() {
@@ -485,9 +505,11 @@ class _ImageViewerState extends State<ImageViewer>
     ScaffoldMessengerState messenger,
   ) async {
     String message;
+    var kind = SnackBarKind.error;
     try {
       await saver.saveImage(widget.images[_index].fullsize);
       message = 'Saved to Photos';
+      kind = SnackBarKind.success;
     } on MediaSaveException catch (error) {
       message = switch (error.failure) {
         MediaSaveFailure.accessDenied =>
@@ -505,7 +527,7 @@ class _ImageViewerState extends State<ImageViewer>
     }
     messenger
       ..clearSnackBars()
-      ..showSnackBar(SnackBar(content: Text(message)));
+      ..showSnackBar(appSnackBar(message, kind: kind));
   }
 
   Widget _buildPage(BuildContext context, int index) {

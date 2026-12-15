@@ -6,9 +6,12 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 
-import '../constants/app_colors.dart';
+import '../constants/app_motion.dart';
 import '../constants/default_avatars.dart';
+import '../theme/coves_palette.dart';
 import '../utils/default_avatar.dart';
+import 'app_sheet.dart';
+import 'squish_on_press.dart';
 
 /// Result returned when the user confirms a preset avatar in
 /// [AvatarPresetPicker].
@@ -65,13 +68,8 @@ class AvatarPresetPicker extends StatefulWidget {
     required Color initialTint,
     Future<Uint8List> Function(String slug)? loadImageBytes,
   }) {
-    return showModalBottomSheet<AvatarPresetResult>(
+    return AppSheet.show<AvatarPresetResult>(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: AppColors.background,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
       builder: (context) => AvatarPresetPicker(
         initialSlug: initialSlug,
         initialTint: initialTint,
@@ -183,211 +181,201 @@ class _AvatarPresetPickerState extends State<AvatarPresetPicker> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     final maxHeight = MediaQuery.sizeOf(context).height * 0.85;
-    return SafeArea(
-      child: ConstrainedBox(
-        constraints: BoxConstraints(maxHeight: maxHeight),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
-          child: Column(
-            key: const Key('avatar-preset-picker'),
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // Drag handle
-              Center(
-                child: Container(
-                  width: 36,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: AppColors.border,
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 14),
-              const Text(
-                'Choose an avatar',
-                style: TextStyle(
-                  color: AppColors.textPrimary,
-                  fontSize: 20,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              const SizedBox(height: 16),
-
-              // Preview + Background color swatches
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: AppColors.backgroundSecondary,
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: Row(
-                  children: [
-                    _presetCircle(slug: _slug, tint: _tint, size: 76),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxHeight: maxHeight),
+      child: AppSheet(
+        title: 'Choose an avatar',
+        scrollableBody: true,
+        child: Column(
+          key: const Key('avatar-preset-picker'),
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // Let the preview scroll with the grid when larger text wraps.
+            Flexible(
+              child: CustomScrollView(
+                shrinkWrap: true,
+                slivers: [
+                  SliverToBoxAdapter(
+                    child: Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: palette.recessed,
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: Row(
                         children: [
-                          Text(
-                            _formatSlug(_slug),
-                            style: const TextStyle(
-                              color: AppColors.textPrimary,
-                              fontSize: 16,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          const Text(
-                            'Background color',
-                            style: TextStyle(
-                              color: AppColors.textSecondary,
-                              fontSize: 13,
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          Wrap(
-                            spacing: 6,
-                            runSpacing: 6,
-                            children: [
-                              for (
-                                var i = 0;
-                                i < defaultAvatarTints.length;
-                                i++
-                              )
-                                _tintSwatch(
-                                  color: defaultAvatarTints[i],
-                                  name: i < _tintNames.length
-                                      ? _tintNames[i]
-                                      : 'Color ${i + 1}',
+                          _presetCircle(slug: _slug, tint: _tint, size: 76),
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  _formatSlug(_slug),
+                                  style: TextStyle(
+                                    color: palette.textPrimary,
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w600,
+                                  ),
                                 ),
-                            ],
+                                const SizedBox(height: 6),
+                                Text(
+                                  'Background color',
+                                  style: TextStyle(
+                                    color: palette.textSecondary,
+                                    fontSize: 13,
+                                  ),
+                                ),
+                                const SizedBox(height: 6),
+                                Wrap(
+                                  spacing: 6,
+                                  runSpacing: 6,
+                                  children: [
+                                    for (
+                                      var i = 0;
+                                      i < defaultAvatarTints.length;
+                                      i++
+                                    )
+                                      _tintSwatch(
+                                        color: defaultAvatarTints[i],
+                                        name: i < _tintNames.length
+                                            ? _tintNames[i]
+                                            : 'Color ${i + 1}',
+                                      ),
+                                  ],
+                                ),
+                              ],
+                            ),
                           ),
                         ],
                       ),
                     ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 14),
-
-              // Illustration grid
-              Flexible(
-                child: GridView.builder(
-                  shrinkWrap: true,
-                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: 5,
-                    mainAxisSpacing: 10,
-                    crossAxisSpacing: 10,
                   ),
-                  itemCount: defaultAvatarSlugs.length,
-                  itemBuilder: (context, index) {
-                    final slug = defaultAvatarSlugs[index];
-                    final selected = slug == _slug;
-                    return Semantics(
-                      button: true,
-                      selected: selected,
-                      label: _formatSlug(slug),
-                      child: InkWell(
-                        key: Key('avatar-preset-$slug'),
-                        customBorder: const CircleBorder(),
-                        onTap: _working
-                            ? null
-                            : () => setState(() => _slug = slug),
-                        child: Stack(
-                          fit: StackFit.expand,
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.all(2),
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                border: selected
-                                    ? Border.all(
-                                        color: AppColors.coral,
-                                        width: 2,
-                                      )
-                                    : null,
-                              ),
-                              child: _presetCircle(
-                                slug: slug,
-                                tint: _tint,
-                                size: 56,
-                              ),
-                            ),
-                            if (selected)
-                              Positioned(
-                                right: 0,
-                                bottom: 0,
-                                child: Container(
-                                  width: 18,
-                                  height: 18,
-                                  decoration: const BoxDecoration(
-                                    color: AppColors.textPrimary,
-                                    shape: BoxShape.circle,
+                  const SliverToBoxAdapter(child: SizedBox(height: 14)),
+                  SliverGrid.builder(
+                    gridDelegate:
+                        const SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: 5,
+                          mainAxisSpacing: 10,
+                          crossAxisSpacing: 10,
+                        ),
+                    itemCount: defaultAvatarSlugs.length,
+                    itemBuilder: (context, index) {
+                      final slug = defaultAvatarSlugs[index];
+                      final selected = slug == _slug;
+                      return Semantics(
+                        button: true,
+                        selected: selected,
+                        label: _formatSlug(slug),
+                        child: SquishOnPress.subtle(
+                          enabled: !_working,
+                          child: InkWell(
+                            key: Key('avatar-preset-$slug'),
+                            customBorder: const CircleBorder(),
+                            onTap: _working
+                                ? null
+                                : () => setState(() => _slug = slug),
+                            child: Stack(
+                              fit: StackFit.expand,
+                              children: [
+                                AnimatedContainer(
+                                  duration: AppMotion.duration(
+                                    context,
+                                    AppMotion.selection,
                                   ),
-                                  child: const Icon(
-                                    Icons.check,
-                                    size: 12,
-                                    color: AppColors.background,
+                                  padding: const EdgeInsets.all(2),
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    border: selected
+                                        ? Border.all(
+                                            color: palette.accent,
+                                            width: 2,
+                                          )
+                                        : null,
+                                  ),
+                                  child: _presetCircle(
+                                    slug: slug,
+                                    tint: _tint,
+                                    size: 56,
                                   ),
                                 ),
-                              ),
-                          ],
+                                if (selected)
+                                  Positioned(
+                                    right: 0,
+                                    bottom: 0,
+                                    child: Container(
+                                      width: 18,
+                                      height: 18,
+                                      decoration: BoxDecoration(
+                                        color: palette.textPrimary,
+                                        shape: BoxShape.circle,
+                                      ),
+                                      child: Icon(
+                                        Icons.check,
+                                        size: 12,
+                                        color: palette.canvas,
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
                         ),
-                      ),
-                    );
-                  },
-                ),
-              ),
-
-              if (_failed) ...[
-                const SizedBox(height: 10),
-                const Text(
-                  'Couldn’t prepare this avatar. Try again.',
-                  style: TextStyle(color: AppColors.error, fontSize: 14),
-                ),
-              ],
-              const SizedBox(height: 16),
-
-              // Cancel / Use avatar buttons
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton(
-                      key: const Key('avatar-preset-cancel'),
-                      onPressed: _working
-                          ? null
-                          : () => Navigator.of(context).pop(),
-                      style: OutlinedButton.styleFrom(
-                        minimumSize: const Size.fromHeight(48),
-                        shape: const StadiumBorder(),
-                      ),
-                      child: const Text('Cancel'),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: FilledButton(
-                      key: const Key('avatar-preset-apply'),
-                      onPressed: _working ? null : _apply,
-                      style: FilledButton.styleFrom(
-                        minimumSize: const Size.fromHeight(48),
-                        shape: const StadiumBorder(),
-                      ),
-                      child: _working
-                          ? const SizedBox.square(
-                              dimension: 18,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Text('Use avatar'),
-                    ),
+                      );
+                    },
                   ),
                 ],
               ),
+            ),
+
+            if (_failed) ...[
+              const SizedBox(height: 10),
+              Text(
+                'Couldn’t prepare this avatar. Try again.',
+                style: TextStyle(color: palette.error, fontSize: 14),
+              ),
             ],
-          ),
+            const SizedBox(height: 16),
+
+            // Cancel / Use avatar buttons
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton(
+                    key: const Key('avatar-preset-cancel'),
+                    onPressed: _working
+                        ? null
+                        : () => Navigator.of(context).pop(),
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size.fromHeight(48),
+                      shape: const StadiumBorder(),
+                    ),
+                    child: const Text('Cancel'),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: FilledButton(
+                    key: const Key('avatar-preset-apply'),
+                    onPressed: _working ? null : _apply,
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size.fromHeight(48),
+                      shape: const StadiumBorder(),
+                    ),
+                    child: _working
+                        ? const SizedBox.square(
+                            dimension: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Text('Use avatar'),
+                  ),
+                ),
+              ],
+            ),
+          ],
         ),
       ),
     );
@@ -395,30 +383,35 @@ class _AvatarPresetPickerState extends State<AvatarPresetPicker> {
 
   Widget _tintSwatch({required Color color, required String name}) {
     final selected = color == _tint;
+    final palette = context.palette;
     return Semantics(
       button: true,
       selected: selected,
       label: name,
-      child: InkWell(
-        key: Key('avatar-tint-${name.toLowerCase()}'),
-        customBorder: const CircleBorder(),
-        onTap: _working ? null : () => setState(() => _tint = color),
-        child: Container(
-          width: 28,
-          height: 28,
-          decoration: BoxDecoration(
-            color: color,
-            shape: BoxShape.circle,
-            border: Border.all(
-              color: selected
-                  ? AppColors.coral
-                  : Colors.black.withValues(alpha: 0.2),
-              width: selected ? 2 : 1,
+      child: SquishOnPress.subtle(
+        enabled: !_working,
+        child: InkWell(
+          key: Key('avatar-tint-${name.toLowerCase()}'),
+          customBorder: const CircleBorder(),
+          onTap: _working ? null : () => setState(() => _tint = color),
+          child: AnimatedContainer(
+            duration: AppMotion.duration(context, AppMotion.selection),
+            width: 28,
+            height: 28,
+            decoration: BoxDecoration(
+              color: color,
+              shape: BoxShape.circle,
+              border: Border.all(
+                color: selected
+                    ? palette.accent
+                    : Colors.black.withValues(alpha: 0.2),
+                width: selected ? 2 : 1,
+              ),
             ),
+            child: selected
+                ? const Icon(Icons.check, size: 16, color: Colors.black87)
+                : null,
           ),
-          child: selected
-              ? const Icon(Icons.check, size: 16, color: Colors.black87)
-              : null,
         ),
       ),
     );

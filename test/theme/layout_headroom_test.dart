@@ -309,7 +309,11 @@ void main() {
     );
     await _loadFont(
       AppTypography.displayFamily,
-      'assets/fonts/Shrikhand-Regular.ttf',
+      'assets/fonts/Fraunces-Bold.ttf',
+    );
+    await _loadFont(
+      AppTypography.displayFamily,
+      'assets/fonts/Fraunces-SemiBold.ttf',
     );
   });
 

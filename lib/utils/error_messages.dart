@@ -38,7 +38,7 @@ const _maximumServerMessageLength = 200;
 /// } on Exception catch (e) {
 ///   if (mounted) {
 ///     messenger.showSnackBar(
-///       SnackBar(content: Text(ErrorMessage.vote(e))),
+///       appSnackBar(ErrorMessage.vote(e), kind: SnackBarKind.error),
 ///     );
 ///   }
 /// }
@@ -394,8 +394,9 @@ abstract final class ErrorMessage {
 /// } on Exception catch (e) {
 ///   if (mounted) {
 ///     ScaffoldMessenger.of(context).showSnackBar(
-///       SnackBar(
-///         content: Text(ErrorMessage.vote(e)),
+///       appSnackBar(
+///         ErrorMessage.vote(e),
+///         kind: SnackBarKind.error,
 ///         action: isAuthError(e)
 ///             ? SnackBarAction(
 ///                 label: 'Sign In',

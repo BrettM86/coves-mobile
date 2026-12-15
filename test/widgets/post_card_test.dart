@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:coves_flutter/config/environment_config.dart';
 import 'package:coves_flutter/constants/app_colors.dart';
+import 'package:coves_flutter/constants/app_theme.dart';
 import 'package:coves_flutter/models/post.dart';
 import 'package:coves_flutter/providers/auth_provider.dart';
 import 'package:coves_flutter/providers/display_preferences_provider.dart';
@@ -57,7 +58,10 @@ void main() {
     );
     addTearDown(router.dispose);
 
-    Widget child = MaterialApp.router(routerConfig: router);
+    Widget child = MaterialApp.router(
+      theme: AppTheme.dark,
+      routerConfig: router,
+    );
     if (authProvider != null || voteProvider != null) {
       child = MultiProvider(
         providers: [
@@ -306,6 +310,10 @@ void main() {
     });
 
     testWidgets('displays embed image when available', (tester) async {
+      addTearDown(tester.view.reset);
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(400, 900);
+
       final post = FeedViewPost(
         post: PostView(
           uri: 'at://did:example/post/123',
@@ -507,6 +515,10 @@ void main() {
     testWidgets('does not show play button for non-video embeds', (
       tester,
     ) async {
+      addTearDown(tester.view.reset);
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(400, 900);
+
       final post = FeedViewPost(
         post: PostView(
           uri: 'at://did:example/post/123',

@@ -1,7 +1,10 @@
+import 'package:coves_flutter/constants/app_theme.dart';
 import 'package:coves_flutter/main.dart';
 import 'package:coves_flutter/providers/auth_provider.dart';
 import 'package:coves_flutter/providers/community_guidelines_provider.dart';
 import 'package:coves_flutter/providers/eula_provider.dart';
+import 'package:coves_flutter/theme/coves_palette.dart';
+import 'package:coves_flutter/utils/platform_link_routing.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -83,6 +86,32 @@ void main() {
       expect(matches.isError, isFalse);
       return matches.uri;
     }
+
+    testWidgets('platform link wait screen uses the light canvas', (
+      tester,
+    ) async {
+      final auth = AuthProvider();
+      final eula = EulaProvider();
+      final guidelines = CommunityGuidelinesProvider();
+      final router = createRouter(auth, eula, guidelines);
+      addTearDown(() {
+        router.dispose();
+        auth.dispose();
+        eula.dispose();
+        guidelines.dispose();
+      });
+      router.go(platformLinkWaitLocation);
+      await tester.pumpWidget(
+        MaterialApp.router(theme: AppTheme.light, routerConfig: router),
+      );
+      await tester.pump();
+
+      final spinner = tester.element(find.byType(CircularProgressIndicator));
+      expect(
+        spinner.findAncestorWidgetOfExactType<Material>()!.color,
+        CovesPalette.light.canvas,
+      );
+    });
 
     testWidgets('accepted authenticated user reaches feed from EULA', (
       tester,

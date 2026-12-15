@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
 
-import '../constants/app_colors.dart';
 import '../models/comment.dart';
 import '../models/post.dart';
+import '../theme/coves_palette.dart';
 import '../utils/image_layout.dart';
+import 'app_sheet.dart';
 import 'rich_text_renderer.dart';
 import 'separated_selection_area.dart';
 
@@ -13,13 +14,8 @@ import 'separated_selection_area.dart';
 /// The sheet builds its own renderer, so spoilers start hidden whatever
 /// their state in the card.
 Future<void> showCommentTextSheet(BuildContext context, CommentView comment) {
-  return showModalBottomSheet<void>(
+  return AppSheet.show<void>(
     context: context,
-    isScrollControlled: true,
-    backgroundColor: AppColors.backgroundSecondary,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
-    ),
     // Material's default width cap, plus the height cap
     constraints: BoxConstraints(
       maxWidth: 640,
@@ -36,6 +32,7 @@ class _CommentTextSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     // Comments only ever carry a plain images embed
     final images = imageLayout(
       comment.parsedEmbed is ImagesPostEmbed ? comment.parsedEmbed : null,
@@ -43,45 +40,22 @@ class _CommentTextSheet extends StatelessWidget {
       comment.contentFacets,
     );
 
-    return SafeArea(
-      // Full sheet width, however short the body
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          // Handle bar
-          Center(
-            child: Container(
-              margin: const EdgeInsets.only(top: 12),
-              width: 40,
-              height: 4,
-              decoration: BoxDecoration(
-                color: AppColors.textSecondary.withValues(alpha: 0.3),
-                borderRadius: BorderRadius.circular(2),
-              ),
+    return AppSheet(
+      scrollableBody: true,
+      // Keep the selection region outside the scroll view.
+      child: SeparatedSelectionArea(
+        child: SingleChildScrollView(
+          child: RichTextRenderer(
+            text: comment.content,
+            facets: comment.contentFacets,
+            images: images,
+            style: TextStyle(
+              color: palette.textPrimary,
+              fontSize: 14,
+              height: 1.4,
             ),
           ),
-          const SizedBox(height: 16),
-          Flexible(
-            // The scroll view sits inside the region so a selection
-            // survives scrolling.
-            child: SeparatedSelectionArea(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-                child: RichTextRenderer(
-                  text: comment.content,
-                  facets: comment.contentFacets,
-                  images: images,
-                  style: const TextStyle(
-                    color: AppColors.textPrimary,
-                    fontSize: 14,
-                    height: 1.4,
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }

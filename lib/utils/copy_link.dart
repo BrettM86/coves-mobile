@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../widgets/app_snack_bar.dart';
+
 /// Copies a web link to the clipboard and reports the outcome in a snackbar.
 ///
 /// [url] is null when no canonical link could be built for the subject; the
@@ -11,10 +13,7 @@ Future<void> copyLinkToClipboard(BuildContext context, String? url) async {
 
   if (url == null) {
     messenger.showSnackBar(
-      const SnackBar(
-        content: Text("Couldn't create link"),
-        behavior: SnackBarBehavior.floating,
-      ),
+      appSnackBar("Couldn't create link", kind: SnackBarKind.error),
     );
     return;
   }
@@ -24,9 +23,9 @@ Future<void> copyLinkToClipboard(BuildContext context, String? url) async {
   } on PlatformException {
     if (context.mounted) {
       messenger.showSnackBar(
-        const SnackBar(
-          content: Text('Failed to copy link to clipboard'),
-          behavior: SnackBarBehavior.floating,
+        appSnackBar(
+          'Failed to copy link to clipboard',
+          kind: SnackBarKind.error,
         ),
       );
     }
@@ -35,10 +34,7 @@ Future<void> copyLinkToClipboard(BuildContext context, String? url) async {
 
   if (context.mounted) {
     messenger.showSnackBar(
-      const SnackBar(
-        content: Text('Link copied to clipboard'),
-        behavior: SnackBarBehavior.floating,
-      ),
+      appSnackBar('Link copied to clipboard', kind: SnackBarKind.success),
     );
   }
 }

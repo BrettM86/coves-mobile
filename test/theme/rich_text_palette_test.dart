@@ -1,7 +1,9 @@
 import 'dart:convert';
 
 import 'package:coves_flutter/constants/app_colors.dart';
+import 'package:coves_flutter/constants/app_theme.dart';
 import 'package:coves_flutter/models/facet.dart';
+import 'package:coves_flutter/theme/coves_palette.dart';
 import 'package:coves_flutter/theme/rich_text_palette.dart';
 import 'package:coves_flutter/widgets/rich_text_renderer.dart';
 import 'package:flutter/material.dart';
@@ -105,23 +107,59 @@ void main() {
 
     expect(
       _spanWithText(spans, 'example.com').style?.color,
-      RichTextPalette.link,
-      reason: 'links must render in the palette link color, not the theme',
+      CovesPalette.light.link,
+      reason: 'links must render in the light coastal palette link color',
     );
     expect(
       _spanWithText(spans, '@alice.test').style?.color,
-      RichTextPalette.mention,
-      reason: 'mentions must render in the palette accent, not the theme',
+      CovesPalette.light.accent,
+      reason: 'mentions must render in the light coastal palette accent',
     );
     expect(
       RichTextPalette.link,
       AppColors.textLink,
-      reason: 'the shared palette keeps the link color unchanged',
+      reason: 'the shared palette keeps the dark link color unchanged',
     );
     expect(
       RichTextPalette.mention,
       AppColors.coral,
-      reason: 'the shared palette keeps the mention color unchanged',
+      reason: 'the shared palette keeps the dark mention color unchanged',
     );
+  });
+
+  testWidgets('dark theme renders link and mention facets in dark palette', (
+    tester,
+  ) async {
+    const text = 'Hi @alice.test see example.com';
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.dark,
+        home: Scaffold(
+          body: RichTextRenderer(
+            text: text,
+            facets: [
+              _facetOver(
+                fullText: text,
+                span: '@alice.test',
+                features: const [MentionFacetFeature(did: 'did:plc:abc')],
+              ),
+              _facetOver(
+                fullText: text,
+                span: 'example.com',
+                features: const [LinkFacetFeature(uri: 'https://example.com')],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    final richText = tester.widget<RichText>(find.byType(RichText));
+    final spans = _contentSpans(richText);
+    expect(
+      _spanWithText(spans, 'example.com').style?.color,
+      AppColors.textLink,
+    );
+    expect(_spanWithText(spans, '@alice.test').style?.color, AppColors.coral);
   });
 }

@@ -8,30 +8,30 @@ class DateTimeUtils {
   // Private constructor to prevent instantiation
   DateTimeUtils._();
 
-  /// Format time difference as human-readable "ago" string
-  ///
-  /// Examples:
-  /// - Less than 60 minutes: "5m", "45m"
-  /// - Less than 24 hours: "2h", "23h"
-  /// - Less than 365 days: "5d", "364d"
-  /// - 365+ days: "1yr", "2yr"
-  ///
-  /// [dateTime] is the past time to format
-  /// [currentTime] is the reference time (defaults to now for production use)
+  /// Elapsed time rounded down from [currentTime] (defaults to now).
+  /// Future dates and ages under five seconds read as "now". Months use
+  /// 30-day intervals capped at 11 until the first 365-day year is complete.
   static String formatTimeAgo(DateTime dateTime, {DateTime? currentTime}) {
-    final now = currentTime ?? DateTime.now();
-    final difference = now.difference(dateTime);
-
-    if (difference.inMinutes < 60) {
-      return '${difference.inMinutes}m';
-    } else if (difference.inHours < 24) {
-      return '${difference.inHours}h';
-    } else if (difference.inDays < 365) {
-      return '${difference.inDays}d';
-    } else {
-      final years = (difference.inDays / 365).floor();
-      return '${years}yr';
+    final elapsed = (currentTime ?? DateTime.now()).difference(dateTime);
+    if (elapsed.inSeconds < 5) {
+      return 'now';
     }
+    if (elapsed.inSeconds < 60) {
+      return '${elapsed.inSeconds}s';
+    }
+    if (elapsed.inMinutes < 60) {
+      return '${elapsed.inMinutes}m';
+    }
+    if (elapsed.inHours < 24) {
+      return '${elapsed.inHours}h';
+    }
+    if (elapsed.inDays < 30) {
+      return '${elapsed.inDays}d';
+    }
+    if (elapsed.inDays < 365) {
+      return '${(elapsed.inDays ~/ 30).clamp(1, 11)}mo';
+    }
+    return '${elapsed.inDays ~/ 365}y';
   }
 
   /// Format datetime as full date/time string like Bluesky

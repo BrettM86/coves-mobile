@@ -16,6 +16,7 @@ import '../../services/api_exceptions.dart';
 import '../../services/coves_api_service.dart';
 import '../../services/moderation_errors.dart';
 import '../../services/post_change_broadcast.dart';
+import '../app_snack_bar.dart';
 import 'acting_authority_sheet.dart';
 import 'moderation_action_sheet.dart';
 import 'moderation_failure_decision.dart';
@@ -145,11 +146,9 @@ ModerationSheetBuilder preparePostAdminTool(
   // Anything that lands after the session changed belongs to the
   // previous account and is neither shown nor applied.
   bool sessionChanged() => authority.sessionKey != sessionKey;
-  void showMessage(String message) {
+  void showMessage(String message, {SnackBarKind kind = SnackBarKind.error}) {
     if (messenger.mounted && !sessionChanged()) {
-      messenger.showSnackBar(
-        SnackBar(content: Text(message), behavior: SnackBarBehavior.floating),
-      );
+      messenger.showSnackBar(appSnackBar(message, kind: kind));
     }
   }
 
@@ -196,14 +195,20 @@ ModerationSheetBuilder preparePostAdminTool(
 
   /// Re-reads the removed post, then shows [message], or says the view
   /// could not refresh. Runs on after the sheet or card is gone.
-  Future<void> reportRemoval(String message) async {
+  Future<void> reportRemoval(
+    String message, {
+    required SnackBarKind kind,
+  }) async {
     final refreshed = await withholdRemovedPost(
       apiService: apiService,
       broadcast: broadcast,
       postUri: subject.uri,
       sessionChanged: sessionChanged,
     );
-    showMessage(refreshed ? message : removalRefreshFailedMessage);
+    showMessage(
+      refreshed ? message : removalRefreshFailedMessage,
+      kind: refreshed ? kind : SnackBarKind.error,
+    );
   }
 
   Future<ModerationFlowResult> retryOr(
@@ -226,6 +231,7 @@ ModerationSheetBuilder preparePostAdminTool(
           unawaited(
             reportRemoval(
               applied ? 'Post removed' : 'Post was already removed',
+              kind: applied ? SnackBarKind.success : SnackBarKind.info,
             ),
           );
         case PostAdminTool.markNsfw || PostAdminTool.removeNsfwLabel
@@ -233,7 +239,12 @@ ModerationSheetBuilder preparePostAdminTool(
                 ModerationState.removed:
           // A label change can succeed on a removed post; the post shows
           // as its tombstone.
-          unawaited(reportRemoval('Someone else already removed this post.'));
+          unawaited(
+            reportRemoval(
+              'Someone else already removed this post.',
+              kind: SnackBarKind.info,
+            ),
+          );
         case PostAdminTool.markNsfw || PostAdminTool.removeNsfwLabel:
           // Not awaited: the sheet closes on the mutation's answer while
           // the server's read of the post is still out.
@@ -244,7 +255,7 @@ ModerationSheetBuilder preparePostAdminTool(
               'This post was already marked NSFW.',
             (_, true) => 'Post NSFW label retracted.',
             (_, false) => "This post's NSFW label was already retracted.",
-          });
+          }, kind: applied ? SnackBarKind.success : SnackBarKind.info);
       }
       return const ModerationSheetDecision();
     }
@@ -257,7 +268,12 @@ ModerationSheetBuilder preparePostAdminTool(
         if (failure.currentState?.moderation.state != ModerationState.removed) {
           return false;
         }
-        unawaited(reportRemoval('Someone else already removed this post.'));
+        unawaited(
+          reportRemoval(
+            'Someone else already removed this post.',
+            kind: SnackBarKind.info,
+          ),
+        );
         return true;
       },
       reloadSubject: (error) async {

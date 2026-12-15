@@ -338,6 +338,10 @@ void main() {
     expect(denials.first.$2, isA<String>());
     expect(denials.last.$2, denials.first.$2);
     expect(find.text('Appeal denied.'), findsOneWidget);
+    expect(
+      find.widgetWithIcon(SnackBar, Icons.check_circle_outline),
+      findsOneWidget,
+    );
     expect(modToolsAppealEntry(reportPostTitle), findsNothing);
     expect(find.text(reportPostTitle), findsNothing);
     await _finish(tester);
@@ -402,6 +406,7 @@ void main() {
       await pumpFrames(tester);
 
       expect(find.text('This appeal was already decided.'), findsOneWidget);
+      expect(find.widgetWithIcon(SnackBar, Icons.info_outline), findsOneWidget);
       expect(modToolsAppealEntry(reportPostTitle), findsNothing);
       expect(find.text(reportPostTitle), findsNothing);
       await _finish(tester);

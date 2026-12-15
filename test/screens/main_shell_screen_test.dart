@@ -1,6 +1,8 @@
 import 'dart:async';
 
+import 'package:coves_flutter/constants/app_theme.dart';
 import 'package:coves_flutter/models/feed_state.dart';
+import 'package:coves_flutter/models/user_profile.dart';
 import 'package:coves_flutter/providers/auth_provider.dart';
 import 'package:coves_flutter/providers/block_provider.dart';
 import 'package:coves_flutter/providers/community_subscription_provider.dart';
@@ -15,13 +17,16 @@ import 'package:coves_flutter/services/post_change_broadcast.dart';
 import 'package:coves_flutter/services/profile_cache.dart';
 import 'package:coves_flutter/services/viewer_state_hydrator.dart';
 import 'package:coves_flutter/services/vote_service.dart';
+import 'package:coves_flutter/widgets/icons/app_icons.dart';
 import 'package:coves_flutter/widgets/sign_in_dialog.dart';
 import 'package:coves_flutter/widgets/squish_on_press.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 
 import '../test_helpers/bluesky_import_test_helpers.dart';
+import '../test_helpers/community_feed_harness.dart' show buildFeedTestPost;
 import '../test_helpers/fake_providers.dart'
     show
         notificationPreferencesRegistration,
@@ -78,16 +83,18 @@ class FakeCommunitySubscriptionProvider extends CommunitySubscriptionProvider {
 
 // Fake MultiFeedProvider that never touches the network
 class FakeMultiFeedProvider extends MultiFeedProvider {
-  FakeMultiFeedProvider()
+  FakeMultiFeedProvider(super.authProvider)
     : super(
-        FakeAuthProvider(),
         apiService: CovesApiService(sessionKeyOf: () => null),
         postChangeBroadcast: PostChangeBroadcast(),
         sessionKeyOf: unchangingSessionKey,
       );
 
+  FeedState discover = FeedState.initial();
+
   @override
-  FeedState getState(FeedType type) => FeedState.initial();
+  FeedState getState(FeedType type) =>
+      type == FeedType.discover ? discover : FeedState.initial();
 
   @override
   Future<void> loadFeed(FeedType type, {bool refresh = false}) async {}
@@ -114,7 +121,7 @@ void main() {
 
     setUp(() {
       fakeAuthProvider = FakeAuthProvider();
-      fakeFeedProvider = FakeMultiFeedProvider();
+      fakeFeedProvider = FakeMultiFeedProvider(fakeAuthProvider);
       fakeVoteProvider = FakeVoteProvider();
       subscriptionProvider = FakeCommunitySubscriptionProvider(
         authProvider: fakeAuthProvider,
@@ -139,7 +146,10 @@ void main() {
     /// Pumps a base route and pushes MainShellScreen on top of it, so a
     /// successful system back visibly pops (back to the base route) while a
     /// blocked back leaves the shell in place.
-    Future<void> pumpShell(WidgetTester tester) async {
+    Future<void> pumpShell(
+      WidgetTester tester, {
+      bool useAppTheme = false,
+    }) async {
       final apiService = CovesApiService(sessionKeyOf: () => null);
       // Force the phone layout (bottom navigation bar): shortestSide < 600
       tester.view.physicalSize = const Size(540, 960);
@@ -206,6 +216,8 @@ void main() {
             ),
           ],
           child: MaterialApp(
+            theme: useAppTheme ? AppTheme.light : null,
+            darkTheme: useAppTheme ? AppTheme.dark : null,
             navigatorKey: navigatorKey,
             home: const Scaffold(body: Text('base route')),
           ),
@@ -266,6 +278,115 @@ void main() {
       );
       await tester.pump();
     }
+
+    testWidgets('status bar follows theme changes across shell tabs', (
+      tester,
+    ) async {
+      fakeAuthProvider.signedIn = true;
+      profileCache.put(
+        UserProfile(did: fakeAuthProvider.did!, handle: 'viewer.coves.test'),
+      );
+      tester.view.padding = const FakeViewPadding(top: 24);
+      addTearDown(tester.view.resetPadding);
+      final platform = tester.platformDispatcher
+        ..platformBrightnessTestValue = Brightness.dark;
+      addTearDown(platform.clearPlatformBrightnessTestValue);
+      await pumpShell(tester, useAppTheme: true);
+
+      for (final mode in [Brightness.light, Brightness.dark]) {
+        await tapNavItem(tester, 'Me');
+        await tester.pump(const Duration(milliseconds: 500));
+        expect(find.byType(SliverAppBar), findsOneWidget);
+        platform.platformBrightnessTestValue = mode;
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 500));
+        final icons = mode == Brightness.light
+            ? Brightness.dark
+            : Brightness.light;
+
+        void expectStatusBar(String tab) {
+          // Sample where the engine reads the visible status bar style.
+          final style = tester.binding.renderViews.single.debugLayer!
+              .find<SystemUiOverlayStyle>(const Offset(270, 12));
+          expect(style?.statusBarIconBrightness, icons, reason: tab);
+          expect(style?.statusBarBrightness, mode, reason: tab);
+        }
+
+        expectStatusBar('Me');
+        for (final tab in ['Home', 'Communities']) {
+          await tapNavItem(tester, tab);
+          await tester.pump(const Duration(milliseconds: 500));
+          expectStatusBar(tab);
+        }
+      }
+    });
+
+    testWidgets(
+      'reduced motion returns to the top on the first Home retap frame',
+      (tester) async {
+        tester.platformDispatcher.accessibilityFeaturesTestValue =
+            const FakeAccessibilityFeatures(disableAnimations: true);
+        addTearDown(
+          tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+        );
+        fakeFeedProvider.discover = FeedState(
+          posts: List.generate(
+            12,
+            (index) =>
+                buildFeedTestPost(rkey: 'post$index', title: 'Post $index'),
+          ),
+          hasMore: false,
+        );
+        await pumpShell(tester);
+
+        final controller =
+            tester.widget<ListView>(find.byType(ListView)).controller!
+              ..jumpTo(300);
+        await tester.pumpAndSettle();
+        expect(controller.offset, 300);
+        await tapNavItem(tester, 'Home');
+        expect(controller.offset, 0);
+      },
+    );
+
+    testWidgets('reduced motion switches feed pages and navigation colors '
+        'on the first frame', (tester) async {
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
+      addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+      fakeAuthProvider.signedIn = true;
+      await pumpShell(tester);
+
+      final controller = tester
+          .widget<PageView>(find.byType(PageView))
+          .controller!;
+      expect(controller.page, 0);
+      await tester.tap(find.text('Subscribed'));
+      await tester.pump();
+      expect(controller.page, 1);
+      expect(fakeFeedProvider.currentFeedType, FeedType.forYou);
+
+      Color tint(String label) => tester
+          .widget<AppIcon>(
+            find.descendant(
+              of: find.byWidgetPredicate(
+                (widget) =>
+                    widget is Semantics && widget.properties.label == label,
+              ),
+              matching: find.byType(AppIcon),
+            ),
+          )
+          .color;
+      final selected = tint('Home');
+      final unselected = tint('Communities');
+      expect(selected, isNot(unselected));
+      await tapNavItem(tester, 'Communities');
+      expect(tint('Home'), unselected);
+      expect(tint('Communities'), selected);
+      await tester.pumpAndSettle();
+    });
 
     testWidgets('every bottom-nav item squishes on press', (tester) async {
       await pumpShell(tester);

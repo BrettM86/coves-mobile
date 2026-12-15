@@ -37,7 +37,12 @@ void main() {
     );
   });
 
-  Future<void> pumpCard(WidgetTester tester) async {
+  Future<void> pumpCard(
+    WidgetTester tester, {
+    VoidCallback? onTap,
+    bool showThreadLine = true,
+    int depth = 0,
+  }) async {
     tester.view.physicalSize = const Size(400, 800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -69,6 +74,9 @@ void main() {
                 stats: const CommentStats(upvotes: 5, downvotes: 1, score: 4),
               ),
               sessionStamp: null,
+              onTap: onTap,
+              showThreadLine: showThreadLine,
+              depth: depth,
             ),
           ),
         ),
@@ -109,29 +117,98 @@ void main() {
     handle.dispose();
   });
 
-  testWidgets('B2 guard: the options icon stays at the row leading edge', (
+  testWidgets('Comment options stays at the content edge without Reply', (
     tester,
   ) async {
     await pumpCard(tester);
-
-    // The action row is the innermost Row holding both the options icon and
-    // the upvote control.
-    final upvote = find.bySemanticsLabel('Upvote comment');
-    final actionRow = find
-        .ancestor(of: icon, matching: find.byType(Row))
-        .evaluate()
-        .firstWhere(
-          (row) => find
-              .descendant(
-                of: find.byElementPredicate((e) => e == row),
-                matching: upvote,
-              )
-              .evaluate()
-              .isNotEmpty,
-        );
-    final rowLeft = tester
-        .getTopLeft(find.byElementPredicate((e) => e == actionRow))
-        .dx;
-    expect(tester.getTopLeft(icon).dx - rowLeft, inInclusiveRange(0, 1));
+    expect(tester.getTopLeft(icon).dx, 20);
   });
+
+  testWidgets('Comment options stays at the content edge, 18px before Reply', (
+    tester,
+  ) async {
+    var replies = 0;
+    await pumpCard(tester, onTap: () => replies++);
+    final reply = find.bySemanticsLabel('Reply to comment');
+    final replyIcon = find.descendant(
+      of: reply,
+      matching: find.byType(CustomPaint),
+    );
+    final menuIcon = tester.getRect(icon);
+    expect(menuIcon.left, 20);
+    expect(menuIcon.width, 18);
+    expect(tester.getTopLeft(replyIcon).dx - menuIcon.right, 18);
+
+    expectTapTargetAtLeast48(tester, trigger());
+    expectTapTargetAtLeast48(tester, reply);
+    final target = tester.getRect(trigger());
+    expect(target.overlaps(tester.getRect(reply)), isFalse);
+    await tester.tapAt(target.centerLeft + const Offset(1, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('Report comment'), findsOneWidget);
+    expect(replies, 0);
+  });
+
+  testWidgets('Nested replies retain the 18px gap at the indented edge', (
+    tester,
+  ) async {
+    await pumpCard(tester, depth: 5, onTap: () {});
+    final menuIcon = tester.getRect(icon);
+    final reply = find.bySemanticsLabel('Reply to comment');
+    final replyIcon = find.descendant(
+      of: reply,
+      matching: find.byType(CustomPaint),
+    );
+    expect(menuIcon.left, 50);
+    expect(tester.getTopLeft(replyIcon).dx - menuIcon.right, 18);
+    expectTapTargetAtLeast48(tester, trigger());
+    expect(tester.getRect(trigger()).overlaps(tester.getRect(reply)), isFalse);
+  });
+
+  testWidgets('Comment options touch target opens the menu beside Reply', (
+    tester,
+  ) async {
+    var replies = 0;
+    await pumpCard(tester, onTap: () => replies++);
+    tester.view.physicalSize = const Size(320, 800);
+    await tester.pumpAndSettle();
+
+    final reply = find.bySemanticsLabel('Reply to comment');
+    expectTapTargetAtLeast48(tester, trigger());
+    expect(tester.getRect(trigger()).overlaps(tester.getRect(reply)), isFalse);
+    await tester.tapAt(
+      tester.getRect(trigger()).bottomRight - const Offset(2, 2),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Report comment'), findsOneWidget);
+    expect(replies, 0);
+  });
+
+  testWidgets('Reply button is at least 48x48 and invokes onTap once', (
+    tester,
+  ) async {
+    var taps = 0;
+    await pumpCard(tester, onTap: () => taps++);
+
+    final reply = find.bySemanticsLabel('Reply to comment');
+    expect(reply, findsOneWidget);
+    expect(find.text('Reply'), findsOneWidget);
+    expectTapTargetAtLeast48(tester, reply);
+
+    await tester.tap(reply);
+    await tester.pump();
+    expect(taps, 1);
+  });
+
+  testWidgets(
+    'Flat comments hide Reply and align the menu at the content edge',
+    (tester) async {
+      await pumpCard(tester, onTap: () {}, showThreadLine: false);
+
+      expect(tester.getTopLeft(icon).dx, 16);
+      expectTapTargetAtLeast48(tester, trigger());
+      expect(find.text('Reply'), findsNothing);
+      expect(find.bySemanticsLabel('Reply to comment'), findsNothing);
+    },
+  );
 }

@@ -9,6 +9,7 @@ import '../../services/acting_authority.dart';
 import '../../services/community_moderation_flow.dart';
 import '../../services/coves_api_service.dart';
 import '../../services/moderation_errors.dart';
+import '../app_snack_bar.dart';
 import 'acting_authority_sheet.dart';
 import 'community_failure_decision.dart';
 import 'community_restore_sheet.dart';
@@ -65,11 +66,9 @@ CommunityLabelAction prepareCommunityLabel(
   final capitalNoun = '${noun[0].toUpperCase()}${noun.substring(1)}';
   // Anything that lands after the session changed belongs to the
   // previous account and is not shown.
-  void showMessage(String message) {
+  void showMessage(String message, {SnackBarKind kind = SnackBarKind.error}) {
     if (messenger.mounted && authority.sessionKey == sessionKey) {
-      messenger.showSnackBar(
-        SnackBar(content: Text(message), behavior: SnackBarBehavior.floating),
-      );
+      messenger.showSnackBar(appSnackBar(message, kind: kind));
     }
   }
 
@@ -95,6 +94,11 @@ CommunityLabelAction prepareCommunityLabel(
           : wasAlreadyApplied
           ? alreadyApplied
           : applied,
+      kind: !refreshed
+          ? SnackBarKind.error
+          : wasAlreadyApplied
+          ? SnackBarKind.info
+          : SnackBarKind.success,
     );
   }
 

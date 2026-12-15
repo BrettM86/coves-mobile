@@ -3,13 +3,14 @@ import 'dart:developer' as developer;
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
-import '../../constants/app_colors.dart';
 import '../../models/community.dart';
 import '../../models/picked_image.dart';
+import '../../theme/coves_palette.dart';
 import '../../utils/community_handle_utils.dart';
 import '../../utils/image_crop_utils.dart';
 import '../../utils/image_picker_utils.dart';
 import '../../utils/image_proxy_preset.dart';
+import '../../widgets/app_snack_bar.dart';
 import '../../widgets/community_avatar.dart';
 import '../../widgets/image_source_picker.dart';
 
@@ -114,13 +115,8 @@ class _CommunityAvatarUploadPageState extends State<CommunityAvatarUploadPage> {
       }
     } on ImageValidationException catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(e.message),
-            backgroundColor: Colors.red[700],
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(appSnackBar(e.message, kind: SnackBarKind.error));
       }
     } on Exception catch (e, stackTrace) {
       developer.log(
@@ -132,10 +128,9 @@ class _CommunityAvatarUploadPageState extends State<CommunityAvatarUploadPage> {
       );
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Failed to process image: ${e.toString()}'),
-            backgroundColor: Colors.red[700],
-            behavior: SnackBarBehavior.floating,
+          appSnackBar(
+            'Failed to process image: ${e.toString()}',
+            kind: SnackBarKind.error,
           ),
         );
       }
@@ -170,32 +165,33 @@ class _CommunityAvatarUploadPageState extends State<CommunityAvatarUploadPage> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     final selected = _selectedCommunity;
     return SingleChildScrollView(
       padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
+          Text(
             'Change Profile Picture',
             style: TextStyle(
               fontSize: 24,
-              color: Colors.white,
+              color: palette.textPrimary,
               fontWeight: FontWeight.bold,
             ),
           ),
           const SizedBox(height: 8),
-          const Text(
+          Text(
             'Select a community and upload a new profile picture',
-            style: TextStyle(fontSize: 14, color: AppColors.textSecondary),
+            style: TextStyle(fontSize: 14, color: palette.textSecondary),
           ),
           const SizedBox(height: 24),
 
           // Community selector
-          const Text(
+          Text(
             'Select Community',
             style: TextStyle(
-              color: Colors.white,
+              color: palette.textPrimary,
               fontSize: 14,
               fontWeight: FontWeight.w500,
             ),
@@ -203,11 +199,11 @@ class _CommunityAvatarUploadPageState extends State<CommunityAvatarUploadPage> {
           const SizedBox(height: 8),
 
           if (widget.isLoadingCommunities)
-            const Center(
+            Center(
               child: Padding(
-                padding: EdgeInsets.all(24),
+                padding: const EdgeInsets.all(24),
                 child: CircularProgressIndicator(
-                  valueColor: AlwaysStoppedAnimation<Color>(AppColors.primary),
+                  valueColor: AlwaysStoppedAnimation<Color>(palette.accent),
                 ),
               ),
             )
@@ -215,14 +211,14 @@ class _CommunityAvatarUploadPageState extends State<CommunityAvatarUploadPage> {
             Container(
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
-                color: AppColors.backgroundSecondary,
+                color: palette.surface,
                 borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: AppColors.border),
+                border: Border.all(color: palette.border),
               ),
-              child: const Center(
+              child: Center(
                 child: Text(
                   'No communities found',
-                  style: TextStyle(color: AppColors.textSecondary),
+                  style: TextStyle(color: palette.textSecondary),
                 ),
               ),
             )
@@ -238,9 +234,9 @@ class _CommunityAvatarUploadPageState extends State<CommunityAvatarUploadPage> {
           if (selected != null) ...[
             const SizedBox(height: 24),
             if (_selectedImage != null)
-              ..._buildImageComparison(selected, _selectedImage!)
+              ..._buildImageComparison(selected, _selectedImage!, palette)
             else
-              ..._buildCurrentPicture(selected),
+              ..._buildCurrentPicture(selected, palette),
           ],
         ],
       ),
@@ -252,12 +248,13 @@ class _CommunityAvatarUploadPageState extends State<CommunityAvatarUploadPage> {
   List<Widget> _buildImageComparison(
     CommunityView community,
     PickedImage image,
+    CovesPalette palette,
   ) {
     return [
-      const Text(
+      Text(
         'Preview Changes',
         style: TextStyle(
-          color: Colors.white,
+          color: palette.textPrimary,
           fontSize: 14,
           fontWeight: FontWeight.w500,
         ),
@@ -273,36 +270,32 @@ class _CommunityAvatarUploadPageState extends State<CommunityAvatarUploadPage> {
                 width: 100,
                 height: 100,
                 decoration: BoxDecoration(
-                  color: AppColors.backgroundSecondary,
+                  color: palette.surface,
                   borderRadius: BorderRadius.circular(50),
-                  border: Border.all(color: AppColors.border, width: 2),
+                  border: Border.all(color: palette.border, width: 2),
                 ),
                 child: CommunityAvatar(
                   name: community.name,
                   avatarUrl: fullSizeAvatarUrl(community.avatar),
                   size: 100,
-                  fallbackColor: AppColors.backgroundSecondary,
-                  fallbackIcon: const Icon(
+                  fallbackColor: palette.surface,
+                  fallbackIcon: Icon(
                     Icons.workspaces_outlined,
                     size: 40,
-                    color: AppColors.primary,
+                    color: palette.accent,
                   ),
                 ),
               ),
               const SizedBox(height: 8),
-              const Text(
+              Text(
                 'Current',
-                style: TextStyle(color: AppColors.textSecondary, fontSize: 12),
+                style: TextStyle(color: palette.textSecondary, fontSize: 12),
               ),
             ],
           ),
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 16),
-            child: Icon(
-              Icons.arrow_forward,
-              color: AppColors.primary,
-              size: 24,
-            ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Icon(Icons.arrow_forward, color: palette.accent, size: 24),
           ),
           // New image preview
           Column(
@@ -311,9 +304,9 @@ class _CommunityAvatarUploadPageState extends State<CommunityAvatarUploadPage> {
                 width: 100,
                 height: 100,
                 decoration: BoxDecoration(
-                  color: AppColors.backgroundSecondary,
+                  color: palette.surface,
                   borderRadius: BorderRadius.circular(50),
-                  border: Border.all(color: AppColors.primary, width: 2),
+                  border: Border.all(color: palette.accent, width: 2),
                 ),
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(50),
@@ -321,10 +314,10 @@ class _CommunityAvatarUploadPageState extends State<CommunityAvatarUploadPage> {
                 ),
               ),
               const SizedBox(height: 8),
-              const Text(
+              Text(
                 'New',
                 style: TextStyle(
-                  color: AppColors.primary,
+                  color: palette.accent,
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
                 ),
@@ -337,8 +330,8 @@ class _CommunityAvatarUploadPageState extends State<CommunityAvatarUploadPage> {
       Center(
         child: Text(
           community.displayName ?? community.name,
-          style: const TextStyle(
-            color: Colors.white,
+          style: TextStyle(
+            color: palette.textPrimary,
             fontSize: 16,
             fontWeight: FontWeight.w600,
           ),
@@ -347,7 +340,7 @@ class _CommunityAvatarUploadPageState extends State<CommunityAvatarUploadPage> {
       Center(
         child: Text(
           _communityHandleLabel(community),
-          style: const TextStyle(color: AppColors.textSecondary, fontSize: 14),
+          style: TextStyle(color: palette.textSecondary, fontSize: 14),
         ),
       ),
       const SizedBox(height: 24),
@@ -362,8 +355,8 @@ class _CommunityAvatarUploadPageState extends State<CommunityAvatarUploadPage> {
               icon: const Icon(Icons.close),
               label: const Text('Clear'),
               style: OutlinedButton.styleFrom(
-                foregroundColor: Colors.white,
-                side: const BorderSide(color: AppColors.border),
+                foregroundColor: palette.textPrimary,
+                side: BorderSide(color: palette.border),
                 padding: const EdgeInsets.symmetric(vertical: 14),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(8),
@@ -380,13 +373,13 @@ class _CommunityAvatarUploadPageState extends State<CommunityAvatarUploadPage> {
               icon: const Icon(Icons.upload),
               label: Text(widget.isUploading ? 'Uploading...' : 'Upload'),
               style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.primary,
-                foregroundColor: Colors.white,
+                backgroundColor: palette.accent,
+                foregroundColor: palette.onPrimary,
                 padding: const EdgeInsets.symmetric(vertical: 14),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(8),
                 ),
-                disabledBackgroundColor: AppColors.backgroundSecondary,
+                disabledBackgroundColor: palette.surface,
               ),
             ),
           ),
@@ -401,7 +394,7 @@ class _CommunityAvatarUploadPageState extends State<CommunityAvatarUploadPage> {
           icon: const Icon(Icons.photo_library, size: 18),
           label: const Text('Select Different Image'),
           style: TextButton.styleFrom(
-            foregroundColor: AppColors.teal,
+            foregroundColor: palette.link,
             padding: const EdgeInsets.symmetric(vertical: 12),
           ),
         ),
@@ -411,12 +404,15 @@ class _CommunityAvatarUploadPageState extends State<CommunityAvatarUploadPage> {
 
   /// The community's existing avatar plus the "pick one" call to action,
   /// shown while no new image has been selected.
-  List<Widget> _buildCurrentPicture(CommunityView community) {
+  List<Widget> _buildCurrentPicture(
+    CommunityView community,
+    CovesPalette palette,
+  ) {
     return [
-      const Text(
+      Text(
         'Current Profile Picture',
         style: TextStyle(
-          color: Colors.white,
+          color: palette.textPrimary,
           fontSize: 14,
           fontWeight: FontWeight.w500,
         ),
@@ -429,37 +425,34 @@ class _CommunityAvatarUploadPageState extends State<CommunityAvatarUploadPage> {
               width: 120,
               height: 120,
               decoration: BoxDecoration(
-                color: AppColors.backgroundSecondary,
+                color: palette.surface,
                 borderRadius: BorderRadius.circular(60),
-                border: Border.all(color: AppColors.border, width: 2),
+                border: Border.all(color: palette.border, width: 2),
               ),
               child: CommunityAvatar(
                 name: community.name,
                 avatarUrl: fullSizeAvatarUrl(community.avatar),
                 size: 120,
-                fallbackColor: AppColors.backgroundSecondary,
-                fallbackIcon: const Icon(
+                fallbackColor: palette.surface,
+                fallbackIcon: Icon(
                   Icons.workspaces_outlined,
                   size: 48,
-                  color: AppColors.primary,
+                  color: palette.accent,
                 ),
               ),
             ),
             const SizedBox(height: 8),
             Text(
               community.displayName ?? community.name,
-              style: const TextStyle(
-                color: Colors.white,
+              style: TextStyle(
+                color: palette.textPrimary,
                 fontSize: 16,
                 fontWeight: FontWeight.w600,
               ),
             ),
             Text(
               _communityHandleLabel(community),
-              style: const TextStyle(
-                color: AppColors.textSecondary,
-                fontSize: 14,
-              ),
+              style: TextStyle(color: palette.textSecondary, fontSize: 14),
             ),
           ],
         ),
@@ -474,13 +467,13 @@ class _CommunityAvatarUploadPageState extends State<CommunityAvatarUploadPage> {
           icon: const Icon(Icons.add_photo_alternate),
           label: const Text('Select New Picture'),
           style: ElevatedButton.styleFrom(
-            backgroundColor: AppColors.primary,
-            foregroundColor: Colors.white,
+            backgroundColor: palette.accent,
+            foregroundColor: palette.onPrimary,
             padding: const EdgeInsets.symmetric(vertical: 16),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(8),
             ),
-            disabledBackgroundColor: AppColors.backgroundSecondary,
+            disabledBackgroundColor: palette.surface,
           ),
         ),
       ),
@@ -502,16 +495,17 @@ class _CommunitySelectTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     return GestureDetector(
       onTap: onTap,
       child: Container(
         margin: const EdgeInsets.only(bottom: 8),
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
-          color: AppColors.backgroundSecondary,
+          color: palette.surface,
           borderRadius: BorderRadius.circular(8),
           border: Border.all(
-            color: isSelected ? AppColors.primary : AppColors.border,
+            color: isSelected ? palette.accent : palette.border,
             width: isSelected ? 2 : 1,
           ),
         ),
@@ -521,11 +515,11 @@ class _CommunitySelectTile extends StatelessWidget {
               name: community.name,
               avatarUrl: community.avatar,
               size: 40,
-              fallbackColor: AppColors.background,
-              fallbackIcon: const Icon(
+              fallbackColor: palette.canvas,
+              fallbackIcon: Icon(
                 Icons.workspaces_outlined,
                 size: 20,
-                color: AppColors.primary,
+                color: palette.accent,
               ),
             ),
             const SizedBox(width: 12),
@@ -535,15 +529,15 @@ class _CommunitySelectTile extends StatelessWidget {
                 children: [
                   Text(
                     community.displayName ?? community.name,
-                    style: const TextStyle(
-                      color: Colors.white,
+                    style: TextStyle(
+                      color: palette.textPrimary,
                       fontWeight: FontWeight.w500,
                     ),
                   ),
                   Text(
                     _communityHandleLabel(community),
-                    style: const TextStyle(
-                      color: AppColors.textSecondary,
+                    style: TextStyle(
+                      color: palette.textSecondary,
                       fontSize: 12,
                     ),
                   ),
@@ -551,11 +545,7 @@ class _CommunitySelectTile extends StatelessWidget {
               ),
             ),
             if (isSelected)
-              const Icon(
-                Icons.check_circle,
-                color: AppColors.primary,
-                size: 24,
-              ),
+              Icon(Icons.check_circle, color: palette.accent, size: 24),
           ],
         ),
       ),

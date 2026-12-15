@@ -255,7 +255,7 @@ void main() {
     await tester.tap(
       find.descendant(
         of: find.byType(CommentsHeader),
-        matching: find.byType(PopupMenuButton<String>),
+        matching: find.byType(MenuAnchor),
       ),
     );
     await tester.pump();

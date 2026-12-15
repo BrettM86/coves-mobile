@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
-import '../../constants/app_colors.dart';
+import '../../constants/app_spacing.dart';
+import '../../theme/coves_palette.dart';
 import '../icons/lucide_icon_painter.dart';
 import '../icons/lucide_paths.dart';
 import 'facet_editing_controller.dart';
@@ -170,9 +171,6 @@ class _HeadingButtonState extends State<_HeadingButton> {
     final enabled = hasHeading || levels.any((entry) => entry.allowed);
     return MenuAnchor(
       controller: _menu,
-      style: const MenuStyle(
-        backgroundColor: WidgetStatePropertyAll(AppColors.backgroundSecondary),
-      ),
       menuChildren: [
         TextFieldTapRegion(
           child: Column(
@@ -227,11 +225,12 @@ class _PickerEntry extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     final color = !enabled
-        ? AppColors.textMuted
+        ? palette.textMuted
         : selected
-        ? AppColors.primary
-        : AppColors.textPrimary;
+        ? palette.accent
+        : palette.textPrimary;
     final onTap = enabled ? onPressed : null;
     return Semantics(
       container: true,
@@ -245,10 +244,23 @@ class _PickerEntry extends StatelessWidget {
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
         child: Container(
-          height: 44,
+          constraints: const BoxConstraints(minHeight: 48),
           padding: const EdgeInsets.symmetric(horizontal: 16),
           alignment: Alignment.centerLeft,
-          child: Text(label, style: TextStyle(color: color)),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  label,
+                  style: TextStyle(color: color, fontSize: 15),
+                ),
+              ),
+              if (selected) ...[
+                const SizedBox(width: AppSpacing.sm),
+                Icon(Icons.check, size: 20, color: color),
+              ],
+            ],
+          ),
         ),
       ),
     );
@@ -272,11 +284,12 @@ class _FormatButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     final color = !enabled
-        ? AppColors.textMuted
+        ? palette.textMuted
         : active
-        ? AppColors.primary
-        : AppColors.textSecondary;
+        ? palette.accent
+        : palette.textSecondary;
     final onTap = enabled ? onPressed : null;
     return Semantics(
       container: true,

@@ -16,6 +16,7 @@ import '../../services/community_record_catch_up.dart';
 import '../../services/coves_api_service.dart';
 import '../../services/moderation_errors.dart';
 import '../../services/post_change_broadcast.dart';
+import '../app_snack_bar.dart';
 import 'acting_authority_sheet.dart';
 import 'community_failure_decision.dart';
 import 'community_restore_sheet.dart';
@@ -59,11 +60,9 @@ Future<void> runPostRestore(
   // previous account and is neither shown nor applied.
   bool sessionChanged() => authority.sessionKey != sessionKey;
   bool showsReread() => (stillShowing?.call() ?? true) && !sessionChanged();
-  void showMessage(String message) {
+  void showMessage(String message, {SnackBarKind kind = SnackBarKind.error}) {
     if (messenger.mounted && !sessionChanged()) {
-      messenger.showSnackBar(
-        SnackBar(content: Text(message), behavior: SnackBarBehavior.floating),
-      );
+      messenger.showSnackBar(appSnackBar(message, kind: kind));
     }
   }
 
@@ -119,7 +118,7 @@ Future<void> runPostRestore(
     if (!showsReread()) {
       // The restore committed; the plain message stands in for the
       // re-read's warnings, which need the surface that started it.
-      showMessage('Post restored');
+      showMessage('Post restored', kind: SnackBarKind.success);
       return;
     }
     showMessage(
@@ -128,18 +127,26 @@ Future<void> runPostRestore(
           : result is PostGetCommunityRemoved
           ? 'Restored, but it is still removed by the community.'
           : 'Post restored',
+      kind: result == null
+          ? SnackBarKind.error
+          : result is PostGetCommunityRemoved
+          ? SnackBarKind.info
+          : SnackBarKind.success,
     );
   }
 
   Future<void> reportCommunityRestore({required bool alreadyApplied}) async {
     final result = await reload();
+    final appliedKind = alreadyApplied
+        ? SnackBarKind.info
+        : SnackBarKind.success;
     final appliedMessage = alreadyApplied
         ? 'This post was already restored to the community.'
         : 'Post restored to the community.';
     if (!showsReread()) {
       // The restore committed; the plain message stands in for the
       // re-read's warnings, which need the surface that started it.
-      showMessage(appliedMessage);
+      showMessage(appliedMessage, kind: appliedKind);
       return;
     }
     showMessage(
@@ -151,6 +158,11 @@ Future<void> runPostRestore(
           : result is! PostGetSuccess
           ? 'Post restored, but it is still unavailable.'
           : appliedMessage,
+      kind: result == null
+          ? SnackBarKind.error
+          : result is PostGetSuccess
+          ? appliedKind
+          : SnackBarKind.info,
     );
   }
 
@@ -192,7 +204,7 @@ Future<void> runPostRestore(
                 RestoreOutcome.restoredButUnavailable =>
                   "Restored, but it can't be shown right now.",
                 RestoreOutcome.notRemoved => 'This is no longer removed.',
-              });
+              }, kind: SnackBarKind.info);
               return const ModerationSheetDecision();
             }
             return moderationFailureDecision(
@@ -204,7 +216,10 @@ Future<void> runPostRestore(
               // stale view.
               resolveStateConflict: (_) {
                 unawaited(reload());
-                showMessage('This item changed. Showing the latest version.');
+                showMessage(
+                  'This item changed. Showing the latest version.',
+                  kind: SnackBarKind.info,
+                );
                 return true;
               },
               reloadSubject: (error) async {

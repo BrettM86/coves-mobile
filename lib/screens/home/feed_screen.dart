@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../../constants/app_colors.dart';
+import '../../constants/app_motion.dart';
 import '../../models/post.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/multi_feed_provider.dart';
+import '../../theme/coves_palette.dart';
 import '../../utils/pagination_scroll_listener.dart';
 import '../../widgets/feed_page.dart';
 import '../../widgets/icons/app_icons.dart';
@@ -12,16 +13,14 @@ import '../../widgets/icons/app_icons.dart';
 /// Header layout constants
 ///
 /// The header ([kFeedHeaderHeight]) is as tall as the 48px minimum tap
-/// target, so the feed tabs and the Communities button can fill it.
-const double _kMinTapTarget = 48;
+/// target, so the feed tabs and the search button can fill it.
 const double _kTabUnderlineWidth = 28;
 const double _kTabUnderlineHeight = 3;
-const double _kInactiveTabOpacity = 0.5;
 
 class FeedScreen extends StatefulWidget {
   const FeedScreen({super.key, this.onSearchTap});
 
-  /// Callback when search icon is tapped (to switch to communities tab)
+  /// Callback when search icon is tapped
   final VoidCallback? onSearchTap;
 
   @override
@@ -182,11 +181,11 @@ class FeedScreenState extends State<FeedScreen> {
     final currentFeed = context.read<MultiFeedProvider>().currentFeedType;
     final controller = _scrollControllers[currentFeed];
     if (controller != null && controller.hasClients) {
-      controller.animateTo(
-        0,
-        duration: const Duration(milliseconds: 300),
-        curve: Curves.easeOut,
-      );
+      if (MediaQuery.disableAnimationsOf(context)) {
+        controller.jumpTo(0);
+        return;
+      }
+      controller.animateTo(0, duration: AppMotion.page, curve: Curves.easeOut);
     }
   }
 
@@ -200,18 +199,20 @@ class FeedScreenState extends State<FeedScreen> {
       (p) => p.currentFeedType,
     );
 
+    final palette = context.palette;
+
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: palette.canvas,
       body: SafeArea(
-        child: Stack(
+        child: Column(
           children: [
-            // Feed content with PageView for swipe navigation
-            _buildBody(isAuthenticated: isAuthenticated),
-            // Transparent header overlay
             _buildHeader(
+              palette: palette,
               feedType: currentFeed,
               isAuthenticated: isAuthenticated,
             ),
+            // Feed content with PageView for swipe navigation
+            Expanded(child: _buildBody(isAuthenticated: isAuthenticated)),
           ],
         ),
       ),
@@ -219,75 +220,67 @@ class FeedScreenState extends State<FeedScreen> {
   }
 
   Widget _buildHeader({
+    required CovesPalette palette,
     required FeedType feedType,
     required bool isAuthenticated,
   }) {
     return Container(
       height: kFeedHeaderHeight,
-      decoration: BoxDecoration(
-        // Gradient fade from solid to transparent
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [
-            AppColors.background,
-            AppColors.background.withValues(alpha: 0.8),
-            AppColors.background.withValues(alpha: 0),
-          ],
-          stops: const [0.0, 0.6, 1.0],
-        ),
+      color: palette.canvas,
+      // A foreground border: as a decoration border it would pad the content
+      // and shrink the 48px tap targets by its width.
+      foregroundDecoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: palette.hairline, width: 0.5)),
       ),
-      // The right inset is 4 less than the left so the icon centred in the
-      // 48px Communities target stays where it sat in the old 40px target.
-      padding: const EdgeInsets.only(left: 16, right: 12),
-      child: Row(
-        children: [
-          // Feed type tabs in the center
-          Expanded(
-            child: _buildFeedTypeTabs(
-              feedType: feedType,
-              isAuthenticated: isAuthenticated,
-            ),
+      // NavigationToolbar centers the feed tabs across the full header width
+      // when they fit, and shifts them smoothly if large text scales need the
+      // space beside the right-side search button.
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      child: NavigationToolbar(
+        middleSpacing: 0,
+        middle: SizedBox(
+          height: kFeedHeaderHeight,
+          child: _buildFeedTypeTabs(
+            palette: palette,
+            feedType: feedType,
+            isAuthenticated: isAuthenticated,
           ),
-          // Search/Communities icon on the right
-          if (widget.onSearchTap != null)
-            Semantics(
-              label: 'Navigate to Communities',
-              button: true,
-              child: InkWell(
-                onTap: widget.onSearchTap,
-                borderRadius: BorderRadius.circular(20),
-                splashColor: AppColors.primary.withValues(alpha: 0.2),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(
-                    minWidth: _kMinTapTarget,
-                    minHeight: _kMinTapTarget,
-                  ),
-                  child: Center(
-                    child: AppIcon.search(color: AppColors.textPrimary),
+        ),
+        trailing: widget.onSearchTap != null
+            ? Semantics(
+                label: 'Search Coves',
+                button: true,
+                child: InkWell(
+                  onTap: widget.onSearchTap,
+                  borderRadius: BorderRadius.circular(20),
+                  child: SizedBox(
+                    width: kMinInteractiveDimension,
+                    height: kMinInteractiveDimension,
+                    child: Center(
+                      child: AppIcon.search(color: palette.textPrimary),
+                    ),
                   ),
                 ),
-              ),
-            ),
-        ],
+              )
+            : null,
       ),
     );
   }
 
   Widget _buildFeedTypeTabs({
+    required CovesPalette palette,
     required FeedType feedType,
     required bool isAuthenticated,
   }) {
     // If not authenticated, only show Discover
     if (!isAuthenticated) {
-      return Center(
-        child: _buildFeedTypeTab(
-          label: 'Discover',
-          isActive: true,
-          // Discover is the only feed when signed out: a selected label,
-          // not a control.
-          onTap: null,
-        ),
+      return _buildFeedTypeTab(
+        palette: palette,
+        label: 'Discover',
+        isActive: true,
+        // Discover is the only feed when signed out: a selected label,
+        // not a control.
+        onTap: null,
       );
     }
 
@@ -310,6 +303,7 @@ class FeedScreenState extends State<FeedScreen> {
   }
 
   Widget _buildFeedTypeTab({
+    required CovesPalette palette,
     required String label,
     required bool isActive,
     required VoidCallback? onTap,
@@ -330,11 +324,7 @@ class FeedScreenState extends State<FeedScreen> {
             Text(
               label,
               style: TextStyle(
-                color: isActive
-                    ? AppColors.textPrimary
-                    : AppColors.textSecondary.withValues(
-                        alpha: _kInactiveTabOpacity,
-                      ),
+                color: isActive ? palette.textPrimary : palette.textMeta,
                 fontSize: 16,
                 fontWeight: isActive ? FontWeight.w700 : FontWeight.w400,
               ),
@@ -355,13 +345,15 @@ class FeedScreenState extends State<FeedScreen> {
   void _switchToFeedType(FeedType type, int pageIndex) {
     context.read<MultiFeedProvider>().setCurrentFeed(type);
 
-    // Animate to the corresponding page
-    _pageController.animateToPage(
-      pageIndex,
-      duration: const Duration(milliseconds: 300),
-      curve: Curves.easeInOut,
-    );
-
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _pageController.jumpToPage(pageIndex);
+    } else {
+      _pageController.animateToPage(
+        pageIndex,
+        duration: AppMotion.page,
+        curve: Curves.easeInOut,
+      );
+    }
     // Load the feed if it hasn't been loaded yet
     _ensureFeedLoaded(type);
 
@@ -522,6 +514,7 @@ class _FeedTabsWithSlidingUnderline extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = context.palette;
     // Calculate opacity for each tab (smooth interpolation, no threshold snap)
     // Discover: fully visible at page 0, faded at page 1
     // Subscribed: faded at page 0, fully visible at page 1
@@ -532,17 +525,20 @@ class _FeedTabsWithSlidingUnderline extends StatelessWidget {
     // The sliding underline sits in the Discover column, in place of its
     // underline spacer, so it stays directly under the labels.
     return Row(
+      mainAxisSize: MainAxisSize.min,
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
         _buildTabLabel(
+          palette: palette,
           label: 'Discover',
           opacity: discoverOpacity,
           isSelected: pageValue.round() == 0,
           onTap: onDiscoverTap,
-          underline: _buildSlidingUnderline(),
+          underline: _buildSlidingUnderline(palette),
         ),
         const SizedBox(width: _tabSpacing),
         _buildTabLabel(
+          palette: palette,
           label: 'Subscribed',
           opacity: forYouOpacity,
           isSelected: pageValue.round() == 1,
@@ -553,6 +549,7 @@ class _FeedTabsWithSlidingUnderline extends StatelessWidget {
   }
 
   Widget _buildTabLabel({
+    required CovesPalette palette,
     required String label,
     required double opacity,
     required bool isSelected,
@@ -578,10 +575,8 @@ class _FeedTabsWithSlidingUnderline extends StatelessWidget {
               label,
               style: TextStyle(
                 color: Color.lerp(
-                  AppColors.textSecondary.withValues(
-                    alpha: _kInactiveTabOpacity,
-                  ),
-                  AppColors.textPrimary,
+                  palette.textMeta,
+                  palette.textPrimary,
                   opacity,
                 ),
                 fontSize: 16,
@@ -596,7 +591,7 @@ class _FeedTabsWithSlidingUnderline extends StatelessWidget {
     );
   }
 
-  Widget _buildSlidingUnderline() {
+  Widget _buildSlidingUnderline(CovesPalette palette) {
     // Calculate the horizontal offset for the underline.
     // At pageValue 0, underline is centered under "Discover"
     // At pageValue 1, underline is centered under "Subscribed"
@@ -616,7 +611,7 @@ class _FeedTabsWithSlidingUnderline extends StatelessWidget {
         width: _kTabUnderlineWidth,
         height: _kTabUnderlineHeight,
         decoration: BoxDecoration(
-          color: AppColors.textPrimary,
+          color: palette.accent,
           borderRadius: BorderRadius.circular(2),
         ),
       ),
