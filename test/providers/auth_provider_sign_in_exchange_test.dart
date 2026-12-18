@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../test_helpers/sentry_capture.dart';
 import '../test_helpers/sign_in_exchange_harness.dart';
 
 const _code = 'code-b9-4e1f';
@@ -147,15 +148,7 @@ void main() {
   setUp(() async {
     FlutterSecureStorage.setMockInitialValues({});
     SharedPreferences.setMockInitialValues({});
-    captured = <SentryEvent>[];
-    await Sentry.init(
-      (options) => options
-        ..dsn = 'https://public@example.invalid/1'
-        ..beforeSend = (event, hint) {
-          captured.add(event);
-          return null;
-        },
-    );
+    captured = await startSentryCapture();
   });
 
   tearDown(() async {

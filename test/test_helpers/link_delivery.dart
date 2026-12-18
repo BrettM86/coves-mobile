@@ -12,6 +12,7 @@ import 'package:mockito/mockito.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 
 import 'notifications_shell_harness.dart';
+import 'sentry_capture.dart';
 import 'test_mocks.dart';
 
 enum LinkDelivery { cold, warm }
@@ -106,17 +107,7 @@ void stubLinkTargets(MockCovesApiService api) {
 
 /// Records every Sentry event the app sends, dropping it before transport.
 Future<List<SentryEvent>> recordSentryEvents(WidgetTester tester) async {
-  final captured = <SentryEvent>[];
-  await tester.runAsync(
-    () => Sentry.init(
-      (options) => options
-        ..dsn = 'https://public@example.invalid/1'
-        ..beforeSend = (event, hint) {
-          captured.add(event);
-          return null;
-        },
-    ),
-  );
+  final captured = await tester.runAsync(startSentryCapture);
   addTearDown(() => tester.runAsync(Sentry.close));
-  return captured;
+  return captured!;
 }
