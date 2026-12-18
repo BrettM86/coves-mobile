@@ -115,6 +115,7 @@ class _PostCardActionsState extends State<PostCardActions> {
             PostOptionsMenu(
               post: post,
               sessionStamp: widget.sessionStamp,
+              consumeOutsideTap: true,
               anchorBuilder: (context, controller) => Tooltip(
                 message: 'Post options',
                 child: Semantics(
@@ -251,7 +252,7 @@ class _PostCardActionsState extends State<PostCardActions> {
                     ? 'Remove downvote'
                     : 'Downvote post';
 
-                return Stack(
+                final votes = Stack(
                   alignment: Alignment.center,
                   children: [
                     // Recessed capsule painted behind the full 48x48 vote tap
@@ -376,6 +377,13 @@ class _PostCardActionsState extends State<PostCardActions> {
                       ],
                     ),
                   ],
+                );
+                // Disabled vote buttons must not pass taps to the post card.
+                return GestureDetector(
+                  excludeFromSemantics: true,
+                  behavior: HitTestBehavior.opaque,
+                  onTap: isPending ? () {} : null,
+                  child: votes,
                 );
               },
             ),

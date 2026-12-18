@@ -282,7 +282,7 @@ class _PostCardContent extends StatelessWidget {
 
     final palette = context.palette;
 
-    return Container(
+    final card = Container(
       decoration: BoxDecoration(
         color: palette.canvas,
         border: showBorder
@@ -390,8 +390,6 @@ class _PostCardContent extends StatelessWidget {
               const SizedBox(height: 8),
             ],
 
-            // Post content - title and text are clickable, embed handles
-            // its own taps
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -409,35 +407,6 @@ class _PostCardContent extends StatelessWidget {
                   const SizedBox(height: 8),
                 ],
 
-                // Title and text wrapped in InkWell for navigation
-                if (!disableNavigation && (showsTitle || showsText))
-                  InkWell(
-                    onTap: () => _navigateToDetail(context),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        // Post title
-                        if (showsTitle) ...[
-                          Text(
-                            post.post.title!,
-                            style: TextStyle(
-                              color: palette.textPrimary,
-                              fontSize: titleFontSize,
-                              fontWeight: titleFontWeight,
-                              height: 1.28,
-                              letterSpacing: -0.2,
-                            ),
-                          ),
-                        ],
-
-                        // Spacing after title
-                        if (showsTitle && hasContentBelowTitle)
-                          const SizedBox(height: 8),
-                      ],
-                    ),
-                  )
-                else
-                // Title when navigation is disabled
                 if (showsTitle) ...[
                   Text(
                     post.post.title!,
@@ -506,16 +475,7 @@ class _PostCardContent extends StatelessWidget {
                   const SizedBox(height: 8),
                 ],
 
-                // Post text (clickable for navigation)
-                if (showsText) ...[
-                  if (!disableNavigation)
-                    InkWell(
-                      onTap: () => _navigateToDetail(context),
-                      child: _buildTextContent(palette, images),
-                    )
-                  else
-                    _buildTextContent(palette, images),
-                ],
+                if (showsText) _buildTextContent(palette, images),
               ],
             ),
 
@@ -557,6 +517,10 @@ class _PostCardContent extends StatelessWidget {
         ),
       ),
     );
+
+    return disableNavigation
+        ? card
+        : InkWell(onTap: () => _navigateToDetail(context), child: card);
   }
 
   /// Builds the text content with appropriate styling
@@ -697,11 +661,7 @@ class _PostCardContent extends StatelessWidget {
       );
     }
 
-    return _LinkThumbnail(
-      embed: embed,
-      includeFooter: includeFooter,
-      onTap: disableNavigation ? null : () => _navigateToDetail(context),
-    );
+    return _LinkThumbnail(embed: embed, includeFooter: includeFooter);
   }
 
   /// Builds the community handle with styled parts (name + instance)
@@ -808,15 +768,10 @@ class _PostCardContent extends StatelessWidget {
 /// Streamable videos take a different path — see [StreamableVideoEmbed],
 /// which plays in place instead of navigating.
 class _LinkThumbnail extends StatelessWidget {
-  const _LinkThumbnail({
-    required this.embed,
-    this.includeFooter = false,
-    this.onTap,
-  });
+  const _LinkThumbnail({required this.embed, this.includeFooter = false});
 
   final ExternalEmbed embed;
   final bool includeFooter;
-  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -828,7 +783,7 @@ class _LinkThumbnail extends StatelessWidget {
 
     final palette = context.palette;
 
-    Widget image = AspectRatio(
+    final image = AspectRatio(
       aspectRatio: 16 / 9,
       child: CachedNetworkImage(
         imageUrl: thumb,
@@ -852,10 +807,6 @@ class _LinkThumbnail extends StatelessWidget {
         },
       ),
     );
-
-    if (onTap != null) {
-      image = GestureDetector(onTap: onTap, child: image);
-    }
 
     return DecoratedBox(
       decoration: _embedFrame(palette),

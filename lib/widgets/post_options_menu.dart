@@ -44,11 +44,13 @@ class PostOptionsMenu extends StatefulWidget {
     required this.post,
     required this.sessionStamp,
     required this.anchorBuilder,
+    this.consumeOutsideTap = false,
     this.onDeleted,
     super.key,
   });
 
   final FeedViewPost post;
+  final bool consumeOutsideTap;
 
   /// The session key [post] was loaded under; null denies admin tools.
   final Object? sessionStamp;
@@ -435,6 +437,7 @@ class _PostOptionsMenuState extends State<PostOptionsMenu> {
     final authorHandle = _post.author.handle;
 
     return MenuAnchor(
+      consumeOutsideTap: widget.consumeOutsideTap,
       crossAxisUnconstrained: false,
       menuChildren: [
         Consumer<CommunitySubscriptionProvider>(

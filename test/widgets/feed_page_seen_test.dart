@@ -84,9 +84,12 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
   }
 
-  Widget feedPage(List<FeedViewPost> posts) {
+  Widget feedPage(
+    List<FeedViewPost> posts, {
+    FeedType type = FeedType.discover,
+  }) {
     return FeedPage(
-      feedType: FeedType.discover,
+      feedType: type,
       posts: posts,
       isLoading: false,
       isLoadingMore: false,
@@ -162,7 +165,8 @@ void main() {
   });
 
   final openers = [
-    (description: 'the card body', target: () => find.text('Post a')),
+    (description: 'the title', target: () => find.text('Post a')),
+    (description: 'the card body', target: () => find.text('Body a')),
     (description: 'the comments action', target: commentsAction),
   ];
 
@@ -184,7 +188,49 @@ void main() {
 
       expect(find.text('DETAIL SCREEN'), findsOneWidget);
       expect(await recording.flushed(), [_clickthroughA]);
+      GoRouter.of(tester.element(find.text('DETAIL SCREEN'))).pop();
+      await tester.pumpAndSettle();
+      expect(find.text('Post a'), findsOneWidget);
     });
+  }
+
+  for (final type in FeedType.values) {
+    testWidgets(
+      '$type card padding opens the tapped post once but drags scroll',
+      (tester) async {
+        useFixedSurface(tester);
+        final recording = RecordingSeenReporter();
+        addTearDown(recording.reporter.dispose);
+        final posts = List.generate(10, (i) => _stampedPost('$i'));
+        await pumpApp(
+          tester,
+          reporter: recording.reporter,
+          home: feedPage(posts, type: type),
+        );
+
+        await tester.drag(find.text('Body 1'), const Offset(0, -80));
+        await tester.pumpAndSettle();
+        expect(scrollController.offset, greaterThan(0));
+        expect(find.text('DETAIL SCREEN'), findsNothing);
+
+        final card = find.widgetWithText(PostCard, 'Post 2');
+        await tester.tapAt(tester.getTopLeft(card) + const Offset(3, 3));
+        await tester.pumpAndSettle();
+        final detail = find.text('DETAIL SCREEN');
+        expect(detail, findsOneWidget);
+        final context = tester.element(detail);
+        expect(
+          GoRouterState.of(context).pathParameters['uri'],
+          posts[2].post.uri,
+        );
+        GoRouter.of(context).pop();
+        await tester.pumpAndSettle();
+        expect(card, findsOneWidget);
+        expect(await recording.flushed(), [
+          endsWith('#clickthroughItem ${posts[2].post.uri}'),
+        ]);
+      },
+    );
   }
 
   testWidgets('the detail opens while the feed is still resolving, and the '
