@@ -2,11 +2,11 @@ import 'dart:async';
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/gestures.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../models/post.dart';
+import '../immediate_tap_detector.dart';
 import 'gif_codec.dart';
 import 'play_chip.dart';
 
@@ -464,30 +464,11 @@ class _GifControl extends StatelessWidget {
       label: label,
       // The custom recognizer adds no semantics action of its own.
       onTap: onTap,
-      child: RawGestureDetector(
+      child: ImmediateTapDetector(
         behavior: HitTestBehavior.opaque,
-        gestures: {
-          _ImmediateTapRecognizer:
-              GestureRecognizerFactoryWithHandlers<_ImmediateTapRecognizer>(
-                _ImmediateTapRecognizer.new,
-                (recognizer) => recognizer.onTap = onTap,
-              ),
-        },
+        onTap: onTap,
         child: chip,
       ),
     );
-  }
-}
-
-/// A tap that claims the gesture arena on pointer up instead of waiting for
-/// the arena to be swept, so an enclosing double-tap recognizer holding the
-/// arena does not delay it. A drag past the slop still rejects it first.
-class _ImmediateTapRecognizer extends TapGestureRecognizer {
-  @override
-  void handlePrimaryPointer(PointerEvent event) {
-    if (event is PointerUpEvent) {
-      resolve(GestureDisposition.accepted);
-    }
-    super.handlePrimaryPointer(event);
   }
 }

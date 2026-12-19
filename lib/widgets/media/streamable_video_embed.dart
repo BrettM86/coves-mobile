@@ -172,12 +172,13 @@ class _StreamableVideoEmbedState extends State<StreamableVideoEmbed> {
 
     return Semantics(
       button: true,
-      // Reflect the dropped tap handler while the video is resolving, so
-      // assistive tech doesn't advertise a dead button.
       enabled: !_isLoading,
       label: 'Play video',
+      onTap: _isLoading ? null : _play,
       child: GestureDetector(
-        onTap: _isLoading ? null : _play,
+        // Keep repeat taps off the enclosing post while resolving the URL.
+        excludeFromSemantics: true,
+        onTap: _isLoading ? () {} : _play,
         child: Stack(
           alignment: Alignment.center,
           children: [

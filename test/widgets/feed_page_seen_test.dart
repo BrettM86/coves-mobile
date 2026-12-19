@@ -12,6 +12,7 @@ import 'package:coves_flutter/services/seen_reporter.dart';
 import 'package:coves_flutter/utils/app_route_observer.dart';
 import 'package:coves_flutter/widgets/feed_page.dart';
 import 'package:coves_flutter/widgets/post_card.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -193,6 +194,63 @@ void main() {
       expect(find.text('Post a'), findsOneWidget);
     });
   }
+
+  testWidgets('outside taps dismiss post options, but the first drag scrolls', (
+    tester,
+  ) async {
+    useFixedSurface(tester);
+    final recording = RecordingSeenReporter();
+    addTearDown(recording.reporter.dispose);
+    await pumpApp(
+      tester,
+      reporter: recording.reporter,
+      home: feedPage(List.generate(10, (i) => _stampedPost('$i'))),
+    );
+
+    final options = find.byTooltip('Post options').first;
+    final menu = find.text('Report post');
+    final body = find.text('Body 0');
+    Future<void> openMenu() async {
+      await tester.tap(options);
+      await tester.pumpAndSettle();
+      expect(menu, findsOneWidget);
+    }
+
+    await openMenu();
+    final dismissal = await tester.startGesture(tester.getCenter(body));
+    await tester.pump(const Duration(milliseconds: 250));
+    await dismissal.up();
+    await tester.pumpAndSettle();
+    expect(menu, findsNothing);
+    expect(find.text('DETAIL SCREEN'), findsNothing);
+
+    await openMenu();
+    await tester.tap(
+      body,
+      kind: PointerDeviceKind.mouse,
+      buttons: kSecondaryMouseButton,
+    );
+    await tester.pumpAndSettle();
+    expect(menu, findsNothing);
+
+    await openMenu();
+    await tester.drag(body, const Offset(80, 0));
+    await tester.pumpAndSettle();
+    expect(menu, findsNothing);
+
+    await openMenu();
+    await tester.drag(body, const Offset(0, -80));
+    await tester.pumpAndSettle();
+    expect(menu, findsNothing);
+    expect(scrollController.offset, greaterThan(0));
+    expect(find.text('DETAIL SCREEN'), findsNothing);
+    expect(
+      (await recording.flushed()).where(
+        (event) => event.contains('#clickthroughItem'),
+      ),
+      isEmpty,
+    );
+  });
 
   for (final type in FeedType.values) {
     testWidgets(

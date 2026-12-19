@@ -19,6 +19,7 @@ import 'card_action_layout.dart';
 import 'icons/animated_heart_icon.dart';
 import 'icons/downvote_icon.dart';
 import 'icons/reply_icon.dart';
+import 'immediate_tap_detector.dart';
 import 'post_options_menu.dart';
 import 'share_button.dart';
 import 'sign_in_dialog.dart';
@@ -54,6 +55,8 @@ class PostCardActions extends StatefulWidget {
 }
 
 class _PostCardActionsState extends State<PostCardActions> {
+  final _dismissLayer = OverlayPortalController();
+
   FeedViewPost get post => widget.post;
   bool get showCommentButton => widget.showCommentButton;
 
@@ -115,30 +118,51 @@ class _PostCardActionsState extends State<PostCardActions> {
             PostOptionsMenu(
               post: post,
               sessionStamp: widget.sessionStamp,
-              consumeOutsideTap: true,
-              anchorBuilder: (context, controller) => Tooltip(
-                message: 'Post options',
-                child: Semantics(
-                  button: true,
-                  label: 'Post options',
-                  child: SquishOnPress.subtle(
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(8),
-                      onTap: () {
-                        if (controller.isOpen) {
-                          controller.close();
-                        } else {
-                          controller.open();
-                        }
-                      },
-                      child: AppTouchTarget(
-                        alignment: Alignment.centerLeft,
-                        child: Padding(
-                          padding: CardActionLayout.menuPadding,
-                          child: Icon(
-                            Icons.more_horiz,
-                            size: CardActionLayout.menuIconSize,
-                            color: neutralIconColor,
+              onClose: _dismissLayer.hide,
+              anchorBuilder: (context, controller) => OverlayPortal(
+                controller: _dismissLayer,
+                // Keep the layer in the menu's group until pointer up so a
+                // slow tap can't reach the card. The feed can still win drags.
+                overlayChildBuilder: (_) => Positioned.fill(
+                  child: TapRegion(
+                    groupId: controller,
+                    behavior: HitTestBehavior.translucent,
+                    child: Listener(
+                      behavior: HitTestBehavior.translucent,
+                      onPointerUp: (_) => controller.close(),
+                      onPointerCancel: (_) => controller.close(),
+                      child: ImmediateTapDetector(
+                        behavior: HitTestBehavior.translucent,
+                        onTap: () {},
+                      ),
+                    ),
+                  ),
+                ),
+                child: Tooltip(
+                  message: 'Post options',
+                  child: Semantics(
+                    button: true,
+                    label: 'Post options',
+                    child: SquishOnPress.subtle(
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(8),
+                        onTap: () {
+                          if (controller.isOpen) {
+                            controller.close();
+                          } else {
+                            _dismissLayer.show();
+                            controller.open();
+                          }
+                        },
+                        child: AppTouchTarget(
+                          alignment: Alignment.centerLeft,
+                          child: Padding(
+                            padding: CardActionLayout.menuPadding,
+                            child: Icon(
+                              Icons.more_horiz,
+                              size: CardActionLayout.menuIconSize,
+                              color: neutralIconColor,
+                            ),
                           ),
                         ),
                       ),
@@ -378,11 +402,11 @@ class _PostCardActionsState extends State<PostCardActions> {
                     ),
                   ],
                 );
-                // Disabled vote buttons must not pass taps to the post card.
+                // Catch the divider and disabled buttons, not active votes.
                 return GestureDetector(
                   excludeFromSemantics: true,
                   behavior: HitTestBehavior.opaque,
-                  onTap: isPending ? () {} : null,
+                  onTap: () {},
                   child: votes,
                 );
               },

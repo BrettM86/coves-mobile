@@ -284,7 +284,6 @@ class _PostCardContent extends StatelessWidget {
 
     final card = Container(
       decoration: BoxDecoration(
-        color: palette.canvas,
         border: showBorder
             ? Border(bottom: BorderSide(color: palette.hairline, width: 0.5))
             : null,
@@ -518,9 +517,12 @@ class _PostCardContent extends StatelessWidget {
       ),
     );
 
-    return disableNavigation
-        ? card
-        : InkWell(onTap: () => _navigateToDetail(context), child: card);
+    return Material(
+      color: palette.canvas,
+      child: disableNavigation
+          ? card
+          : InkWell(onTap: () => _navigateToDetail(context), child: card),
+    );
   }
 
   /// Builds the text content with appropriate styling

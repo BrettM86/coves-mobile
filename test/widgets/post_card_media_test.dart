@@ -1081,6 +1081,14 @@ void main() {
       );
       expect(find.byKey(const Key('image-viewer-alt-badge')), findsNothing);
 
+      await tester.tap(find.byTooltip('Post options'));
+      await tester.pumpAndSettle();
+      expect(find.text('Report post'), findsOneWidget);
+      await tester.tap(playGif);
+      await tester.pump();
+      expect(find.text('Report post'), findsNothing);
+      expect(loader.requests, isEmpty);
+
       await tester.tap(playGif);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 50));

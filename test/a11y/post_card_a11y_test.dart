@@ -95,6 +95,21 @@ void main() {
 
   Finder share() => find.bySemanticsLabel('Share post');
 
+  testWidgets('the card opens from its title without merging the controls', (
+    tester,
+  ) async {
+    await pumpCard(tester, _post());
+    final card = find.bySemanticsLabel(RegExp('A post title'));
+    final node = tester.getSemantics(card);
+    expect(node, isSemantics(hasTapAction: true));
+    expect(node.label, contains('Body text'));
+    expect(node.label, isNot(contains('Share post')));
+    expect(node.label, isNot(contains('Upvote post')));
+    activateBySemantics(tester, card);
+    await tester.pumpAndSettle();
+    expect(find.text('DETAIL SCREEN'), findsOneWidget);
+  });
+
   testWidgets('Feed title starts at the 16px content inset', (tester) async {
     await pumpCard(tester, _post());
     expect(tester.getTopLeft(find.text('A post title')).dx, 16);

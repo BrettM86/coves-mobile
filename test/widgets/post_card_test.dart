@@ -501,6 +501,8 @@ void main() {
 
         // Verify loading indicator is displayed
         expect(find.byType(CircularProgressIndicator), findsOneWidget);
+        await tester.tap(find.byType(CircularProgressIndicator));
+        await tester.pump();
 
         // Drain the request delay and the resulting snackbar so no timer
         // is left pending when the test tears down.
@@ -508,6 +510,7 @@ void main() {
         await tester.pump(const Duration(seconds: 5));
         await tester.pumpAndSettle();
 
+        expect(find.text('DETAIL SCREEN'), findsNothing);
         expect(find.byType(CircularProgressIndicator), findsNothing);
       },
     );
@@ -736,6 +739,27 @@ void main() {
             direction: anyNamed('direction'),
           ),
         ).thenAnswer((_) async => true);
+      });
+
+      testWidgets('the vote divider neither votes nor opens the post', (
+        tester,
+      ) async {
+        await pumpVotePost(tester);
+        final left = tester.getRect(upvoteControl('Upvote post')).centerRight;
+        final right = tester
+            .getRect(downvoteControl('Downvote post'))
+            .centerLeft;
+        await tester.tapAt((left + right) / 2);
+        await tester.pumpAndSettle();
+
+        expect(find.text('DETAIL SCREEN'), findsNothing);
+        verifyNever(
+          mockVoteProvider.toggleVote(
+            postUri: anyNamed('postUri'),
+            postCid: anyNamed('postCid'),
+            direction: anyNamed('direction'),
+          ),
+        );
       });
 
       testWidgets('orders heart, one adjusted score, then downvote', (
