@@ -48,6 +48,11 @@ class CommentsResponse {
   final dynamic post;
   final String? cursor;
   final List<ThreadViewComment> comments;
+
+  int? get commentCount => switch (post) {
+    {'stats': {'commentCount': final int count}} when count >= 0 => count,
+    _ => null,
+  };
 }
 
 class ThreadViewComment {
@@ -93,6 +98,13 @@ class ThreadViewComment {
   /// so the tree stays immutable-by-convention.
   final List<ThreadViewComment>? replies;
   final bool hasMore;
+
+  /// Count loaded replies once per immutable subtree, excluding placeholders.
+  late final int loadedCount = (replies ?? const <ThreadViewComment>[])
+      .fold<int>(
+        comment.isTombstoned ? 0 : 1,
+        (count, reply) => count + reply.loadedCount,
+      );
 
   /// Pagination cursor for this node's direct replies.
   ///

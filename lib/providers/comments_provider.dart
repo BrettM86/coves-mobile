@@ -1,4 +1,5 @@
 import 'dart:async' show Completer, Timer, unawaited;
+import 'dart:math' show max;
 
 import 'package:characters/characters.dart';
 import 'package:flutter/foundation.dart';
@@ -24,6 +25,12 @@ import '../utils/image_preparation.dart';
 import '../widgets/composer/composer_draft.dart';
 import 'auth_provider.dart';
 import 'vote_provider.dart';
+
+class _CommentsPage extends CursorPage<ThreadViewComment> {
+  const _CommentsPage({required super.items, super.cursor, this.total});
+
+  final int? total;
+}
 
 /// What a refresh is for, which decides how its loading and failure show.
 enum _RefreshKind {
@@ -94,6 +101,9 @@ class CommentsProvider with ChangeNotifier {
     // both error channels; this provider projects them through its getters.
     _controller = CursorPaginationController<ThreadViewComment>(
       fetchPage: _fetchCommentsPage,
+      onFirstPageAccepted: (page) {
+        _threadCount = (page as _CommentsPage).total ?? _threadCount;
+      },
       onPageLoaded: _hydrateCommentVotes,
       // error and loadMoreError are rendered as-is, so map the thrown object
       // to its user-facing message while its type is still known.
@@ -451,6 +461,9 @@ class CommentsProvider with ChangeNotifier {
   // Superseded refreshes never get here: their results are dropped whole.
   int? _failedRefreshRequest;
 
+  // Last known total from an accepted first page. Some responses omit it.
+  int? _threadCount;
+
   // Set when a comments request of the current refresh (its first page, a
   // later page, or a subtree load against the current tree) fails with
   // [rootNotFoundErrorCode]: the post is gone, so pagination and subtree
@@ -524,6 +537,14 @@ class CommentsProvider with ChangeNotifier {
   String get postUri => _postUri;
   String get postCid => _postCid;
   List<ThreadViewComment> get comments => _controller.items;
+
+  int? get threadCount => _threadCount;
+
+  /// Use the post as a fallback, never undercounting loaded replies.
+  int commentCount(int postCount) => max(
+    _threadCount ?? postCount,
+    comments.fold<int>(0, (sum, node) => sum + node.loadedCount),
+  );
 
   /// First-page load in flight. A quiet refresh never shows as loading.
   bool get isLoading =>
@@ -767,9 +788,7 @@ class CommentsProvider with ChangeNotifier {
     return request;
   }
 
-  Future<CursorPage<ThreadViewComment>> _fetchCommentsPage(
-    String? cursor,
-  ) async {
+  Future<_CommentsPage> _fetchCommentsPage(String? cursor) async {
     // Every page, first or next, belongs to the latest refresh when it
     // starts; one that a newer refresh superseded must not mark the post
     // gone.
@@ -784,7 +803,8 @@ class CommentsProvider with ChangeNotifier {
       );
       // A removal confirmed while this page was in flight must not be
       // undone by the content the page still carries.
-      return CursorPage(
+      return _CommentsPage(
+        total: response.commentCount,
         items: [
           for (final thread in response.comments)
             _overlay(thread, since: removalsBefore),

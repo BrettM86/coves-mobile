@@ -36,8 +36,12 @@ void main() {
   late CommentsProviderCache cache;
   late List<Completer<CommentsResponse>> requests;
 
-  CommentsResponse onePage(String rkey) => CommentsResponse(
-    post: null,
+  CommentsResponse onePage(String rkey, {int? total}) => CommentsResponse(
+    post: total == null
+        ? null
+        : {
+            'stats': {'commentCount': total},
+          },
     comments: [
       ThreadViewComment(
         comment: CommentView(
@@ -229,6 +233,81 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('No comments yet'), findsOneWidget);
+  });
+
+  testScreen('a fully filtered thread shows zero in both places', (
+    tester,
+  ) async {
+    await openPost(tester, commentCount: 5);
+    requests.single.complete(CommentsResponse(post: null, comments: []));
+    await tester.pumpAndSettle();
+
+    expect(find.text('No comments yet'), findsOneWidget);
+    expect(find.bySemanticsLabel('View 0 comments'), findsOneWidget);
+  });
+
+  testScreen('visible comments override a stale zero and both counts follow '
+      'pull-to-refresh', (tester) async {
+    await openPost(tester, commentCount: 0);
+    requests.single.complete(onePage('first', total: 0));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Comment first'), findsOneWidget);
+    expect(find.text('No comments yet'), findsNothing);
+    expect(find.text('1 Comment'), findsOneWidget);
+    expect(find.bySemanticsLabel('View 1 comment'), findsOneWidget);
+
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, 450));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(requests, hasLength(2));
+    requests.last.complete(onePage('refreshed', total: 7));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Comment refreshed'), findsOneWidget);
+    expect(find.text('Be the first to comment'), findsNothing);
+    expect(find.text('7 Comments'), findsOneWidget);
+    expect(find.bySemanticsLabel('View 7 comments'), findsOneWidget);
+  });
+
+  testScreen('a stale count cannot hide nested replies, and a conflicting '
+      'cached total is rechecked on reopen', (tester) async {
+    await openPost(tester, commentCount: 3);
+    final root = onePage('parent', total: 1);
+    requests.single.complete(
+      CommentsResponse(
+        post: root.post,
+        comments: [
+          root.comments.single.copyWith(replies: onePage('reply').comments),
+        ],
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('2 Comments'), findsOneWidget);
+    expect(find.bySemanticsLabel('View 2 comments'), findsOneWidget);
+
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Open post'));
+    await tester.pumpAndSettle();
+    expect(requests, hasLength(2));
+    requests.last.complete(onePage('updated', total: 3));
+    await tester.pumpAndSettle();
+    expect(find.text('3 Comments'), findsOneWidget);
+    expect(find.bySemanticsLabel('View 3 comments'), findsOneWidget);
+  });
+
+  testScreen('an empty page with a cursor does not claim the thread is empty', (
+    tester,
+  ) async {
+    await openPost(tester, commentCount: 0);
+    requests.single.complete(
+      CommentsResponse(post: null, cursor: 'next', comments: []),
+    );
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('No comments yet'), findsNothing);
+    expect(find.byTooltip('Sort comments'), findsOneWidget);
   });
 
   testScreen('a failed first comments request keeps the post and shows an '

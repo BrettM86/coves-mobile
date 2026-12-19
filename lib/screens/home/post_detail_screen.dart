@@ -473,7 +473,11 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
       // Background refresh if data is stale (won't cause flicker). A focused
       // comment deep link always refreshes so replies posted since the thread
       // was cached are not missed.
-      if (_commentsProvider.isStale || widget.focusCommentUri != null) {
+      final cachedCount = _commentsProvider.threadCount;
+      if (_commentsProvider.isStale ||
+          hasCommentFocus ||
+          (cachedCount != null &&
+              cachedCount != _post.post.stats.commentCount)) {
         if (kDebugMode) {
           debugPrint('🔄 Refreshing cached thread in background');
         }
@@ -968,10 +972,22 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
     }
   }
 
+  int _commentCount(CommentsProvider provider) =>
+      PostDetailScreen.displayedCommentCount(
+        serverCount: provider.commentCount(_post.post.stats.commentCount),
+        isLoading: provider.isLoading,
+        hasError: provider.error != null,
+        hasComments: provider.comments.isNotEmpty,
+        hasMore: provider.hasMore,
+      );
+
   /// Build bottom action bar with voting and comment actions
   Widget _buildActionBar() {
     return Consumer<VoteProvider>(
       builder: (context, voteProvider, child) {
+        final commentCount = context.select<CommentsProvider, int>(
+          _commentCount,
+        );
         final isVoted = voteProvider.isLiked(_post.post.uri);
         final isVotePending = voteProvider.isPending(_post.post.uri);
         final adjustedScore = voteProvider.getAdjustedScore(
@@ -982,7 +998,10 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
         // Create a modified post with adjusted score for display
         final displayPost = _post.copyWith(
           post: _post.post.copyWith(
-            stats: _post.post.stats.copyWith(score: adjustedScore),
+            stats: _post.post.stats.copyWith(
+              score: adjustedScore,
+              commentCount: commentCount,
+            ),
           ),
         );
 
@@ -1327,15 +1346,14 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
         // loaded), the header has no count and no empty state to show.
         final threadUnresolved =
             isInitialLoading || (error != null && comments.isEmpty);
-        final headerCommentCount = threadUnresolved
+        final count = _commentCount(commentsProvider);
+        // A zero with placeholders or further pages is not an empty thread.
+        final headerCommentCount =
+            threadUnresolved ||
+                (count == 0 &&
+                    (comments.isNotEmpty || commentsProvider.hasMore))
             ? null
-            : PostDetailScreen.displayedCommentCount(
-                serverCount: widget.post.post.stats.commentCount,
-                isLoading: isLoading,
-                hasError: error != null,
-                hasComments: comments.isNotEmpty,
-                hasMore: commentsProvider.hasMore,
-              );
+            : count;
 
         final palette = context.palette;
 
