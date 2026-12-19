@@ -1,0 +1,4 @@
+What's new in 1.11.1
+
+• Tap anywhere on a post in your feed to open it
+• Fixed comment counts that could show zero or "no comments yet" above existing comments
