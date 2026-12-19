@@ -1,6 +1,4 @@
-What's new in 1.11.0
+What's new in 1.11.1
 
-• A fresh new look, in light and dark, that follows your device theme
-• Search posts, comments, people and communities from your feed or Explore
-• Community banners in community headers
-• Smoother motion and press feedback throughout the app
+• Tap anywhere on a post in your feed to open it
+• Fixed comment counts that could show zero or "no comments yet" above existing comments
