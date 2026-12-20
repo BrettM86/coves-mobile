@@ -111,11 +111,13 @@ TextStyle? styleAt(InlineSpan root, int offset) {
 }
 
 /// Pumps a [FacetTextField] over a fresh controller, with
-/// [focusNode] when given, above a plain [TextField] on [otherFocusNode].
+/// [focusNode] and [onKeyboardDismissed] when given, above a plain
+/// [TextField] on [otherFocusNode].
 Future<void> pumpFieldWithNeighbour(
   WidgetTester tester, {
   FocusNode? focusNode,
   FocusNode? otherFocusNode,
+  VoidCallback? onKeyboardDismissed,
 }) async {
   final controller = FacetEditingController(text: 'aa');
   addTearDown(controller.dispose);
@@ -125,7 +127,11 @@ Future<void> pumpFieldWithNeighbour(
       home: Scaffold(
         body: Column(
           children: [
-            FacetTextField(controller: controller, focusNode: focusNode),
+            FacetTextField(
+              controller: controller,
+              focusNode: focusNode,
+              onKeyboardDismissed: onKeyboardDismissed,
+            ),
             TextField(focusNode: otherFocusNode),
           ],
         ),
@@ -583,6 +589,114 @@ void main() {
       await setBottomInset(tester, 300);
       await setBottomInset(tester, 0);
       expect(facetFieldHasFocus(tester), isFalse, reason: 'after resume');
+    },
+  );
+
+  testWidgets(
+    'D11e onKeyboardDismissed fires once for a resumed keyboard close, never '
+    'for a backgrounded inset drop or another unfocus',
+    (tester) async {
+      addTearDown(tester.view.resetViewInsets);
+      final binding = tester.binding;
+      void resume() {
+        for (final state in [
+          AppLifecycleState.hidden,
+          AppLifecycleState.inactive,
+          AppLifecycleState.resumed,
+        ]) {
+          if (binding.lifecycleState != AppLifecycleState.resumed) {
+            binding.handleAppLifecycleStateChanged(state);
+          }
+        }
+      }
+
+      addTearDown(resume);
+
+      // A resumed keyboard close: one call, and the field unfocuses
+      var dismissals = 0;
+      await pumpFieldWithNeighbour(
+        tester,
+        onKeyboardDismissed: () => dismissals++,
+      );
+      await tester.showKeyboard(find.byType(FacetTextField));
+      await setBottomInset(tester, 300);
+      await setBottomInset(tester, 120);
+      expect(dismissals, 0, reason: 'resumed: keyboard still open');
+      await setBottomInset(tester, 0);
+      expect(dismissals, 1, reason: 'resumed: keyboard closed');
+      expect(facetFieldHasFocus(tester), isFalse, reason: 'resumed');
+
+      // The same drop while the app is not resumed keeps the focus and
+      // reports nothing; resumed again, it reports the close
+      final backgrounded = <(String, List<AppLifecycleState>)>[
+        ('inactive', [AppLifecycleState.inactive]),
+        ('hidden', [AppLifecycleState.inactive, AppLifecycleState.hidden]),
+        (
+          'paused',
+          [
+            AppLifecycleState.inactive,
+            AppLifecycleState.hidden,
+            AppLifecycleState.paused,
+          ],
+        ),
+      ];
+      for (final (label, steps) in backgrounded) {
+        var calls = 0;
+        await tester.pumpWidget(const SizedBox.shrink());
+        await setBottomInset(tester, 0);
+        await pumpFieldWithNeighbour(
+          tester,
+          onKeyboardDismissed: () => calls++,
+        );
+        await tester.showKeyboard(find.byType(FacetTextField));
+        await setBottomInset(tester, 300);
+        steps.forEach(binding.handleAppLifecycleStateChanged);
+        await setBottomInset(tester, 0);
+        expect(calls, 0, reason: '$label: no dismissal reported');
+        expect(facetFieldHasFocus(tester), isTrue, reason: '$label: focused');
+
+        resume();
+        await tester.pump();
+        await setBottomInset(tester, 300);
+        await setBottomInset(tester, 0);
+        expect(calls, 1, reason: '$label: reported after resume');
+        expect(facetFieldHasFocus(tester), isFalse, reason: '$label: resumed');
+      }
+
+      // Other unfocuses report nothing; a keyboard close afterwards does
+      final otherUnfocuses = <(String, void Function(FocusNode other))>[
+        ('focus moves to the neighbour', (other) => other.requestFocus()),
+        (
+          'the focus node unfocuses',
+          (_) => FocusManager.instance.primaryFocus?.unfocus(),
+        ),
+      ];
+      for (final (label, unfocus) in otherUnfocuses) {
+        var calls = 0;
+        final otherFocusNode = FocusNode();
+        addTearDown(otherFocusNode.dispose);
+        await tester.pumpWidget(const SizedBox.shrink());
+        await setBottomInset(tester, 0);
+        await pumpFieldWithNeighbour(
+          tester,
+          otherFocusNode: otherFocusNode,
+          onKeyboardDismissed: () => calls++,
+        );
+        await tester.showKeyboard(find.byType(FacetTextField));
+        await setBottomInset(tester, 300);
+        unfocus(otherFocusNode);
+        await tester.pump();
+        expect(
+          facetFieldHasFocus(tester),
+          isFalse,
+          reason: '$label: unfocused',
+        );
+        expect(calls, 0, reason: '$label: no dismissal reported');
+
+        await tester.showKeyboard(find.byType(FacetTextField));
+        await setBottomInset(tester, 0);
+        expect(calls, 1, reason: '$label: a later keyboard close reports');
+      }
     },
   );
 

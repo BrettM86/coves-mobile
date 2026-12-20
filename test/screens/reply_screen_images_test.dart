@@ -7,6 +7,7 @@ import 'package:coves_flutter/models/post.dart';
 import 'package:coves_flutter/models/post_embed_input.dart';
 import 'package:coves_flutter/screens/compose/reply_screen.dart';
 import 'package:coves_flutter/services/api_exceptions.dart';
+import 'package:coves_flutter/theme/coves_palette.dart';
 import 'package:coves_flutter/utils/image_preparation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -90,18 +91,7 @@ void main() {
     WidgetTester tester,
     List<String> paths, {
     required bool Function() until,
-  }) async {
-    picker.nextMulti = [for (final path in paths) XFile(path)];
-    await tester.tap(replyAddImage);
-    await pumpFrames(tester);
-    expect(
-      find.text('Choose from Gallery'),
-      findsOneWidget,
-      reason: 'the add-image control opens the image source sheet',
-    );
-    await tester.tap(find.text('Choose from Gallery'));
-    await settleRealIo(tester, until: until);
-  }
+  }) => pickReplyImages(tester, picker, paths, until: until);
 
   /// Picks [path] from the library through the reply toolbar and waits for
   /// its tile.
@@ -153,8 +143,27 @@ void main() {
       await pickFromLibrary(tester, writeImage('a.png', tinyPng4x3));
 
       expect(harness.sendButton(tester).onTap, isNotNull);
+      // The header pill shows its enabled colors with no text typed
+      final pill = find.byKey(const ValueKey('replyPill'));
+      expect(
+        (tester.widget<Container>(pill).decoration! as BoxDecoration).color,
+        tester.element(pill).palette.primary,
+      );
+      expect(
+        tester
+            .widget<RichText>(
+              find.descendant(
+                of: find.descendant(of: pill, matching: find.text('Reply')),
+                matching: find.byType(RichText),
+              ),
+            )
+            .text
+            .style
+            ?.color,
+        tester.element(pill).palette.onPrimary,
+      );
 
-      await tester.tap(find.text('Send'));
+      await tester.tap(find.text('Reply'));
       await settleRealIo(tester, until: () => submitted != null);
 
       expect(uploads.calls, ['a']);
@@ -249,12 +258,12 @@ void main() {
         expect(isConverted(convertedB), isTrue, reason: convertedB);
         await setAlt(tester, 0, 'a cat');
 
-        await tester.tap(find.text('Send'));
+        await tester.tap(find.text('Reply'));
         await settleRealIo(
           tester,
           until: () =>
               _tileError(1).evaluate().isNotEmpty &&
-              find.text('Send').evaluate().isNotEmpty,
+              find.text('Reply').evaluate().isNotEmpty,
         );
         expect(uploads.calls, ['a', 'b']);
         expect(submitted, isEmpty);
@@ -283,7 +292,7 @@ void main() {
         expect(File(convertedA).existsSync(), isTrue);
         expect(File(convertedB).existsSync(), isTrue);
 
-        await tester.tap(find.text('Send'));
+        await tester.tap(find.text('Reply'));
         await settleRealIo(tester, until: () => submitted.isNotEmpty);
 
         expect(uploads.calls, ['a', 'b', 'b']);
@@ -353,12 +362,12 @@ void main() {
       );
       await pickFromLibrary(tester, writeImage('a.png', tinyPng4x3));
 
-      await tester.tap(find.text('Send'));
+      await tester.tap(find.text('Reply'));
       await settleRealIo(
         tester,
         until: () =>
             _tileError(0).evaluate().isNotEmpty &&
-            find.text('Send').evaluate().isNotEmpty,
+            find.text('Reply').evaluate().isNotEmpty,
       );
 
       expect(uploads.calls, ['a']);
@@ -367,7 +376,7 @@ void main() {
       expect(_tileRetry(0), findsOneWidget);
       expect(harness.sendButton(tester).onTap, isNotNull);
 
-      await tester.tap(find.text('Send'));
+      await tester.tap(find.text('Reply'));
       await settleRealIo(tester, until: () => submitted.isNotEmpty);
 
       expect(uploads.calls, ['a', 'a']);
@@ -393,9 +402,12 @@ void main() {
       );
       await pickFromLibrary(tester, writeImage('a.png', tinyPng4x3));
 
-      await tester.tap(find.text('Send'));
+      await tester.tap(find.text('Reply'));
       await settleRealIo(tester, until: () => uploads.calls.isNotEmpty);
-      await tester.tap(replySendControl, warnIfMissed: false);
+      await tester.tap(
+        find.byKey(const ValueKey('replyPill')),
+        warnIfMissed: false,
+      );
       await settleRealIo(tester);
 
       expect(uploads.calls, ['a']);
@@ -432,21 +444,70 @@ void main() {
       final path = writeImage('a.png', tinyPng4x3);
       await pickFromLibrary(tester, path);
 
-      await tester.tap(find.text('Send'));
+      await tester.tap(find.text('Reply'));
       await settleRealIo(
         tester,
         until: () =>
-            submitted.isNotEmpty && find.text('Send').evaluate().isNotEmpty,
+            submitted.isNotEmpty && find.text('Reply').evaluate().isNotEmpty,
       );
 
       expect(find.byType(ReplyScreen), findsOneWidget);
       expect(tilePath(tester, 0), path);
 
-      await tester.tap(find.text('Send'));
+      await tester.tap(find.text('Reply'));
       await settleRealIo(tester, until: () => submitted.length == 2);
 
       expect(uploads.calls, ['a']);
       expect(_blobLinksAndAlts(submitted[1].embed!), [('bafkrei-a', null)]);
+    });
+
+    testWidgets('a switch to another account during mention lookup keeps '
+        'the draft and waits for another Send before uploading', (
+      tester,
+    ) async {
+      installPicker();
+      final uploads = UploadScript(harness.api, {'a': tinyPng4x3});
+      final lookup = Completer<String>();
+      when(harness.api.resolveHandle(handle: 'alice.test'))
+          .thenAnswer((_) => lookup.future);
+      final comment = harness.threadComment('at://did:plc:author/comment/1');
+      final submitted = <_Submission>[];
+      await harness.pumpBase(tester);
+      await harness.pushReply(
+        tester,
+        comment: comment,
+        imagePreparer: preparer,
+        onSubmit: (content, facets, embed, {required isNsfw}) async {
+          submitted.add((content: content, facets: facets, embed: embed));
+        },
+      );
+      final path = writeImage('a.png', tinyPng4x3);
+      await pickFromLibrary(tester, path);
+      await tester.enterText(find.byType(TextField), 'hi @alice.test');
+      await tester.pump();
+
+      await tester.tap(find.text('Reply'));
+      await tester.pump();
+      verify(harness.api.resolveHandle(handle: 'alice.test')).called(1);
+      when(harness.auth.did).thenReturn('did:plc:otheruser');
+      lookup.complete('did:plc:alice');
+      await settleRealIo(
+        tester,
+        until: () =>
+            submitted.isNotEmpty || find.text('Reply').evaluate().isNotEmpty,
+      );
+
+      expect(uploads.calls, isEmpty);
+      expect(submitted, isEmpty);
+      expect(replyText(tester), 'hi @alice.test');
+      expect(tilePath(tester, 0), path);
+
+      await tester.tap(find.text('Reply'));
+      await settleRealIo(tester, until: () => submitted.isNotEmpty);
+
+      expect(uploads.calls, ['a']);
+      expect(submitted.single.content, 'hi @alice.test');
+      expect(_blobLinksAndAlts(submitted.single.embed!), [('bafkrei-a', null)]);
     });
 
     testWidgets('B13 a switch to another account during the upload never '
@@ -470,18 +531,18 @@ void main() {
       );
       await pickFromLibrary(tester, writeImage('a.png', tinyPng4x3));
 
-      await tester.tap(find.text('Send'));
+      await tester.tap(find.text('Reply'));
       await settleRealIo(tester, until: () => uploads.calls.isNotEmpty);
       when(harness.auth.did).thenReturn('did:plc:otheruser');
       gate.complete();
       await settleRealIo(
         tester,
-        until: () => find.text('Send').evaluate().isNotEmpty,
+        until: () => find.text('Reply').evaluate().isNotEmpty,
       );
 
       expect(submitted, isEmpty);
 
-      await tester.tap(find.text('Send'));
+      await tester.tap(find.text('Reply'));
       await settleRealIo(tester, until: () => submitted.isNotEmpty);
 
       expect(uploads.calls, ['a', 'a']);
@@ -509,11 +570,11 @@ void main() {
       );
       await pickFromLibrary(tester, writeImage('a.png', tinyPng4x3));
 
-      await tester.tap(find.text('Send'));
+      await tester.tap(find.text('Reply'));
       await settleRealIo(
         tester,
         until: () =>
-            submitted.isNotEmpty && find.text('Send').evaluate().isNotEmpty,
+            submitted.isNotEmpty && find.text('Reply').evaluate().isNotEmpty,
       );
       expect(uploads.calls, ['a']);
 
@@ -529,7 +590,7 @@ void main() {
       await tester.pump();
       expect(find.byType(ReplyScreen), findsOneWidget);
 
-      await tester.tap(find.text('Send'));
+      await tester.tap(find.text('Reply'));
       await settleRealIo(tester, until: () => submitted.length == 2);
 
       expect(uploads.calls, ['a', 'a']);
@@ -702,7 +763,7 @@ void main() {
         final sent = tilePath(tester, 0);
         expect(isConverted(sent), isTrue, reason: sent);
 
-        await tester.tap(find.text('Send'));
+        await tester.tap(find.text('Reply'));
         await settleRealIo(tester, until: () => uploads.calls.isNotEmpty);
         await harness.systemBack(tester);
         await settleRealIo(tester);
@@ -765,7 +826,7 @@ void main() {
         }
 
         if (row.submitThrows) {
-          await tester.tap(find.text('Send'));
+          await tester.tap(find.text('Reply'));
           await settleRealIo(tester, until: () => submitted.length == 2);
 
           expect(uploads.calls, ['a']);
@@ -800,14 +861,14 @@ void main() {
     final sent = tilePath(tester, 0);
     expect(isConverted(sent), isTrue, reason: sent);
 
-    await tester.tap(find.text('Send'));
+    await tester.tap(find.text('Reply'));
     await settleRealIo(tester, until: () => uploads.calls.isNotEmpty);
     return sent;
   }
 
   group('a reply with a converted image closed mid-send', () {
     final closes = <String, Future<void> Function(WidgetTester)>{
-      'the Cancel button': (tester) => tester.tap(find.text('Cancel')),
+      'the Close button': (tester) => tester.tap(find.text('Close')),
       'system back': (tester) => tester.binding.handlePopRoute(),
     };
     for (final close in closes.entries) {

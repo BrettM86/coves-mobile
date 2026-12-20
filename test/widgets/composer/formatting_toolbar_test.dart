@@ -1,6 +1,8 @@
 import 'dart:ui' show PointerDeviceKind, Tristate;
 
+import 'package:coves_flutter/theme/coves_palette.dart';
 import 'package:coves_flutter/widgets/composer/facet_editing_controller.dart';
+import 'package:coves_flutter/widgets/composer/formatting_toolbar.dart';
 import 'package:coves_flutter/widgets/icons/lucide_icon_painter.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -38,6 +40,43 @@ Color iconColor(WidgetTester tester, String label) {
   final icon = tester.widget<Icon>(icons);
   return icon.color ?? IconTheme.of(tester.element(icons)).color!;
 }
+
+/// The active tile color: accent at 16% alpha.
+final activeTileColor = CovesPalette.dark.accent.withValues(alpha: 0.16);
+
+/// The fill colors of the [BoxDecoration]s drawn inside the button labelled
+/// [label].
+List<Color> tileColors(WidgetTester tester, String label) {
+  expect(button(label), findsOneWidget, reason: 'toolbar button "$label"');
+  return find
+      .descendant(of: button(label), matching: find.byType(DecoratedBox))
+      .evaluate()
+      .map((element) => (element.widget as DecoratedBox).decoration)
+      .whereType<BoxDecoration>()
+      .map((decoration) => decoration.color)
+      .whereType<Color>()
+      .where((color) => color.a > 0)
+      .toList();
+}
+
+/// The color the [LucideGlyph] inside the button labelled [label] is given.
+Color? glyphColor(WidgetTester tester, String label) {
+  expect(button(label), findsOneWidget, reason: 'toolbar button "$label"');
+  final glyph = find.descendant(
+    of: button(label),
+    matching: find.byType(LucideGlyph),
+  );
+  expect(glyph, findsOneWidget, reason: 'glyph inside "$label"');
+  return tester.widget<LucideGlyph>(glyph).color;
+}
+
+/// The scroll fade over the button row's right edge.
+final scrollFade = find.byKey(const ValueKey('formattingToolbarScrollFade'));
+
+/// The scroll fade over the button row's left edge.
+final scrollFadeStart = find.byKey(
+  const ValueKey('formattingToolbarScrollFadeStart'),
+);
 
 /// A host control with its own semantic label, calling [onTap] when tapped.
 Widget hostControl(String label, {VoidCallback? onTap}) => GestureDetector(
@@ -111,6 +150,32 @@ void main() {
           reason: '${order[i]} sits right of ${order[i - 1]}',
         );
       }
+    });
+
+    toolbarTest('one divider between Code and Quote, centered in the gap', (
+      tester,
+    ) async {
+      await pumpToolbar(tester, FacetEditingController());
+
+      for (var i = 1; i < buttonLabels.length; i++) {
+        expect(
+          tester.getCenter(button(buttonLabels[i])).dx,
+          greaterThan(tester.getCenter(button(buttonLabels[i - 1])).dx),
+          reason: '${buttonLabels[i]} sits right of ${buttonLabels[i - 1]}',
+        );
+      }
+      final divider = find.descendant(
+        of: find.byType(FormattingToolbar),
+        matching: find.byType(VerticalDivider),
+      );
+      expect(divider, findsOneWidget, reason: 'one group divider');
+      final rect = tester.getRect(divider);
+      final codeRight = tester.getRect(button('Code')).right;
+      final quoteLeft = tester.getRect(button('Quote')).left;
+      expect(rect.left, greaterThanOrEqualTo(codeRight), reason: 'after Code');
+      expect(rect.right, lessThanOrEqualTo(quoteLeft), reason: 'before Quote');
+      expect(rect.center.dx, closeTo((codeRight + quoteLeft) / 2, 0.5));
+      expect(rect.height, greaterThan(0), reason: 'the divider is drawn');
     });
 
     toolbarTest('with no host controls only the eight buttons', (tester) async {
@@ -291,6 +356,130 @@ void main() {
     });
   });
 
+  group('FormattingToolbar button styling', () {
+    toolbarTest('caret in bold text: Bold has the accent tile, Italic none', (
+      tester,
+    ) async {
+      final controller = selected('hello world', 0, 5)
+        ..toggleInline(InlineFormat.bold)
+        ..selection = const TextSelection.collapsed(offset: 2);
+      await pumpToolbar(tester, controller);
+
+      expect(selectedState(tester, 'Bold'), Tristate.isTrue);
+      expect(glyphColor(tester, 'Bold'), CovesPalette.dark.accent);
+      expect(tileColors(tester, 'Bold'), [activeTileColor]);
+      expect(tileColors(tester, 'Italic'), isEmpty, reason: 'Italic tile');
+    });
+
+    toolbarTest('caret in a code block: inline buttons muted, no tile, '
+        'disabled', (tester) async {
+      final controller = FacetEditingController(text: 'code')
+        ..selection = const TextSelection.collapsed(offset: 2)
+        ..toggleBlock(BlockFormat.codeBlock);
+      await pumpToolbar(tester, controller);
+
+      for (final label in const [
+        'Bold',
+        'Italic',
+        'Strikethrough',
+        'Spoiler',
+        'Code',
+      ]) {
+        expect(
+          glyphColor(tester, label),
+          CovesPalette.dark.textMuted,
+          reason: label,
+        );
+        expect(tileColors(tester, label), isEmpty, reason: '$label tile');
+        expect(enabledState(tester, label), Tristate.isFalse, reason: label);
+      }
+    });
+  });
+
+  group('FormattingToolbar scroll fade', () {
+    toolbarTest('a narrow row shows the fade until scrolled to its end', (
+      tester,
+    ) async {
+      await pumpToolbar(tester, selected('hello world', 0, 5), width: 200);
+
+      expect(scrollFade, findsOneWidget, reason: 'row can scroll right');
+      await tester.drag(button('Bold'), const Offset(-1000, 0));
+      await tester.pumpAndSettle();
+      expect(
+        tester.getRect(button('Code block')).right,
+        lessThanOrEqualTo(200),
+        reason: 'scrolled to the end',
+      );
+      expect(scrollFade, findsNothing, reason: 'row at its end');
+    });
+
+    toolbarTest('a narrow row fades its left edge once scrolled from its '
+        'start and its right edge until its end', (tester) async {
+      // 32 of the 200 go to the host control: the row is 168 of its 368
+      await pumpToolbar(
+        tester,
+        selected('hello world', 0, 5),
+        width: 200,
+        leading: [hostControl('Host leading')],
+      );
+      final row = tester
+          .state<ScrollableState>(
+            find
+                .descendant(
+                  of: find.byType(FormattingToolbar),
+                  matching: find.byType(Scrollable),
+                )
+                .first,
+          )
+          .position;
+
+      expect(scrollFade, findsOneWidget, reason: 'start: right fade');
+      expect(scrollFadeStart, findsNothing, reason: 'start: no left fade');
+
+      row.jumpTo(80);
+      await tester.pump();
+      expect(scrollFade, findsOneWidget, reason: 'middle: right fade');
+      expect(scrollFadeStart, findsOneWidget, reason: 'middle: left fade');
+
+      row.jumpTo(200);
+      await tester.pump();
+      expect(scrollFade, findsNothing, reason: 'end: no right fade');
+      expect(scrollFadeStart, findsOneWidget, reason: 'end: left fade');
+
+      final fade = tester.getRect(scrollFadeStart);
+      expect(fade.left, 32, reason: 'at the row\'s left edge');
+      expect(fade.width, 24);
+      final gradient =
+          (tester
+                          .widget<DecoratedBox>(
+                            find.descendant(
+                              of: scrollFadeStart,
+                              matching: find.byType(DecoratedBox),
+                            ),
+                          )
+                          .decoration
+                      as BoxDecoration)
+                  .gradient!
+              as LinearGradient;
+      expect(gradient.colors, [
+        CovesPalette.dark.surface,
+        CovesPalette.dark.surface.withValues(alpha: 0),
+      ]);
+      expect(gradient.begin, Alignment.centerLeft);
+      expect(gradient.end, Alignment.centerRight);
+    });
+
+    toolbarTest('a row that fits shows no fade', (tester) async {
+      await pumpToolbar(tester, selected('hello world', 0, 5), width: 800);
+
+      expect(
+        tester.getRect(button('Code block')).right,
+        lessThanOrEqualTo(800),
+      );
+      expect(scrollFade, findsNothing);
+    });
+  });
+
   group('FormattingToolbar at a narrow width', () {
     toolbarTest('the button row scrolls and the host controls stay usable', (
       tester,
@@ -309,6 +498,15 @@ void main() {
         ],
       );
       expect(tester.takeException(), isNull);
+
+      for (final label in buttonLabels) {
+        expect(button(label), findsOneWidget, reason: label);
+        expect(
+          tester.getSize(button(label)),
+          const Size(44, 44),
+          reason: label,
+        );
+      }
 
       for (final label in ['Host leading', 'Host trailing']) {
         expect(button(label), findsOneWidget, reason: label);

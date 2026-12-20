@@ -24,53 +24,71 @@ import '../../utils/image_picker_utils.dart';
 import '../../utils/image_preparation.dart';
 import '../../utils/rich_text_composer.dart';
 import '../../widgets/app_snack_bar.dart';
-import '../../widgets/comment_thread.dart';
 import '../../widgets/composer/composer_draft.dart';
 import '../../widgets/composer/facet_editing_controller.dart';
 import '../../widgets/composer/facet_serialization.dart';
 import '../../widgets/composer/facet_text_field.dart';
 import '../../widgets/composer/formatting_toolbar.dart';
 import '../../widgets/composer/image_attachment_strip.dart';
-import '../../widgets/composer/nsfw_toggle.dart';
 import '../../widgets/composer/preparing_images_tile.dart';
+import '../../widgets/icons/lucide_icon_painter.dart';
+import '../../widgets/icons/lucide_paths.dart';
 import '../../widgets/image_source_picker.dart';
-import '../../widgets/post_card.dart';
 import '../../widgets/separated_selection_area.dart';
 import '../../widgets/sign_in_again_dialog.dart';
 import '../../widgets/squish_on_press.dart';
+import 'reply/ancestor_rows.dart';
+import 'reply/comment_context.dart';
+import 'reply/draft_strip.dart';
+import 'reply/editor_scroll_controller.dart';
+import 'reply/post_context.dart';
+import 'reply/reply_layout.dart';
 
 /// The padding around the reply text field; its start side also holds the
 /// field's quote bars.
 const _composerPadding = 16.0;
 
+/// The editor's font size and line height; its least height is 3 lines.
+const _editorFontSize = 16.0;
+const _editorLineHeight = 1.4;
+const _editorStyle = TextStyle(
+  fontSize: _editorFontSize,
+  height: _editorLineHeight,
+);
+
 /// Reply Screen
 ///
-/// Full-screen reply interface inspired by Thunder's natural scrolling
-/// approach:
-/// - Scrollable content area (post/comment preview + text input)
-/// - Fixed bottom action bar with keyboard-aware margin
-/// - "Cancel" button in app bar (left)
-/// - "Send" button in the bottom bar (pill-shaped, enabled when text or an
-///   image is present)
+/// Full-screen reply interface:
+/// - A header with Cancel, the NSFW switch and the Reply pill
+///   (enabled when text or an image is present); no title
+/// - The context pane (the post or comment being replied to) in Peek or
+///   Split, the handle that switches them, and the editor pane, each
+///   scrolling on its own, then the attached images
+/// - Read, once the keyboard is dismissed: the parent in full over a draft
+///   strip that resumes writing in the earlier Peek or Split
+/// - While the editor has focus, a bar on the keyboard: Add image and a
+///   divider, the scrolling formatting row, and Hide keyboard
+/// - Manual keyboard-inset and safe-area tracking, so the bar follows the
+///   keyboard without rebuilding the screen
 ///
-/// Key Features:
-/// - Natural scrolling without fixed split ratios
-/// - Thunder-style keyboard handling with manual margin
-/// - Post/comment context visible while composing
-/// - Text selection and copy/paste enabled
+/// The route is named "Reply to {name}" for screen readers, after the author
+/// being replied to.
 ///
-/// With [ReplyScreen.editing] it edits that comment instead: the field opens
-/// on the stored text and formatting, the button says "Save", and no reply
-/// draft is read, saved or cleared. An edit changes the text only: images
+/// With [ReplyScreen.editing] it edits that comment instead: the header is
+/// titled "Edit comment", the pill says "Save", the bar has no Add image,
+/// the field opens on the stored text and formatting, and no reply draft is
+/// read, saved or cleared. An edit changes the text only: images
 /// cannot be added, and the comment keeps the ones it has.
 class ReplyScreen extends StatefulWidget {
   const ReplyScreen({
     this.post,
     this.comment,
+    this.community,
     this.editing,
     required this.onSubmit,
     this.commentsProvider,
     this.imagePreparer,
+    this.ancestors = const [],
     super.key,
   }) : assert(
          editing != null
@@ -85,6 +103,9 @@ class ReplyScreen extends StatefulWidget {
 
   /// Comment being replied to (mutually exclusive with post)
   final ThreadViewComment? comment;
+
+  /// The parent post's community for comment label attribution.
+  final CommunityRef? community;
 
   /// The signed-in author's comment being edited (mutually exclusive with
   /// post and comment)
@@ -110,25 +131,60 @@ class ReplyScreen extends StatefulWidget {
   /// Prepares picked images; defaults to [ImagePreparer.platform].
   final ImagePreparer? imagePreparer;
 
+  /// The comments above [comment], root first, excluding it.
+  final List<ThreadViewComment> ancestors;
+
   @override
   State<ReplyScreen> createState() => _ReplyScreenState();
 }
 
-class _ReplyScreenState extends State<ReplyScreen> with WidgetsBindingObserver {
+class _ReplyScreenState extends State<ReplyScreen>
+    with WidgetsBindingObserver, SingleTickerProviderStateMixin {
   late final FacetEditingController _textController;
   final FocusNode _focusNode = FocusNode();
-  final ScrollController _scrollController = ScrollController();
+  Animation<double>? _entrance;
+  bool _resumeAfterDismissal = false;
+
+  /// The context region, cleared when the draft's text changes
+  GlobalKey<SeparatedSelectionAreaState> _contextSelectionKey = GlobalKey();
+
+  /// The draft text as of the last controller notification, so a caret-only
+  /// change leaves the context selection alone
+  late String _lastText;
+
+  /// The editor pane's scroll
+  final _editorScrollController = ReplyEditorScrollController();
+
+  /// The context pane's Peek and Split
+  late final ReplyPaneController _panes = ReplyPaneController(vsync: this);
+
+  /// The parent's revealed spoilers, kept across Peek, Split and Read
+  final Set<String> _revealedParentSpoilers = {};
+
+  /// The earlier comments' expansion, kept across Peek, Split and Read
+  late EarlierComments _earlier = EarlierComments(widget.ancestors)
+    ..addListener(_clearContextSelection);
+
+  /// Whether the parent post's sensitive content is revealed, kept across
+  /// Peek, Split and Read
+  final ValueNotifier<bool> _parentPostRevealed = ValueNotifier(false);
+
+  /// Whether a caret reveal is scheduled for the end of this frame
+  bool _caretRevealScheduled = false;
   bool _hasText = false;
 
   /// The NSFW switch: off for a reply, the stored `nsfw` self-label for an
   /// edit
   bool _isNsfw = false;
-  bool _isKeyboardOpening = false;
   bool _isSubmitting = false;
   bool _authInvalidated = false;
-  double _lastKeyboardHeight = 0;
-  Timer? _bannerDismissTimer;
   FlutterView? _cachedView;
+
+  /// The keyboard's height in logical pixels: the bar's bottom margin
+  final ValueNotifier<double> _keyboardInset = ValueNotifier(0);
+
+  /// The bottom safe area the keyboard does not cover, in logical pixels
+  final ValueNotifier<double> _safeAreaBottom = ValueNotifier(0);
   CommentsProviderCache? _commentsCache;
   AuthProvider? _authProvider;
 
@@ -173,8 +229,12 @@ class _ReplyScreenState extends State<ReplyScreen> with WidgetsBindingObserver {
                   ?.isNsfw ??
               false;
     _hasText = _textController.text.trim().isNotEmpty;
+    _lastText = _textController.text;
     _textController.addListener(_onTextChanged);
-    _focusNode.addListener(_onFocusChanged);
+    _parentPostRevealed.addListener(_clearContextSelection);
+    _panes
+      ..addListener(_clearContextSelection)
+      ..expansion.addListener(_scheduleCaretReveal);
     _images = ImageAttachmentsController(
       upload: (bytes, contentType, {onSendProgress}) => _apiService.uploadImage(
         bytes,
@@ -192,25 +252,35 @@ class _ReplyScreenState extends State<ReplyScreen> with WidgetsBindingObserver {
 
     // Pin the provider in the cache (acquire/release contract from
     // CommentsProviderCache): without a pin, LRU eviction could dispose
-    // widget.commentsProvider while _ContextPreview's Consumer is still
-    // listening — e.g. if the owning detail route is removed under this
+    // widget.commentsProvider while the context pane still listens to its
+    // time — e.g. if the owning detail route is removed under this
     // reply route.
     _acquireProviderPin();
 
-    // Autofocus after frame is built
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         _setupAuthListener();
-
-        // Autofocus with delay (Thunder approach - let screen render first)
-        Future.delayed(const Duration(milliseconds: 300), () {
-          if (mounted) {
-            _isKeyboardOpening = true;
-            _focusNode.requestFocus();
-          }
-        });
+        _entrance = ModalRoute.of(context)?.animation;
+        if (_entrance?.isCompleted ?? true) {
+          _onEntrance(AnimationStatus.completed);
+        } else {
+          _entrance!.addStatusListener(_onEntrance);
+        }
       }
     });
+  }
+
+  void _onEntrance(AnimationStatus status) {
+    if (status != AnimationStatus.completed) {
+      return;
+    }
+    _entrance?.removeStatusListener(_onEntrance);
+    _entrance = null;
+    if (!_panes.reading &&
+        !_closing &&
+        (ModalRoute.isCurrentOf(context) ?? true)) {
+      _focusNode.requestFocus();
+    }
   }
 
   @override
@@ -219,6 +289,45 @@ class _ReplyScreenState extends State<ReplyScreen> with WidgetsBindingObserver {
     // Cache the view reference so we can safely use it in didChangeMetrics
     // even when the widget is being deactivated
     _cachedView = View.of(context);
+    _updateInsets();
+  }
+
+  /// Reads the keyboard inset and the uncovered safe area from the view.
+  void _updateInsets() {
+    final view = _cachedView;
+    if (!mounted || view == null) {
+      return;
+    }
+    final devicePixelRatio = view.devicePixelRatio;
+    final keyboardInset = view.viewInsets.bottom / devicePixelRatio;
+    final viewPaddingBottom = view.viewPadding.bottom / devicePixelRatio;
+    // A second tap can reverse the IME animation before it reaches zero.
+    // The next dismissal then belongs to the newly focused editor.
+    if (_focusNode.hasFocus && keyboardInset > _keyboardInset.value) {
+      _resumeAfterDismissal = false;
+    }
+    // Without a native hide signal the growing viewport can clamp the
+    // draft's scroll offset before the last frame puts us in Read.
+    if (_focusNode.hasFocus && keyboardInset < _keyboardInset.value) {
+      _editorScrollController.rememberOffset(
+        _focusNode,
+        _textController.selection,
+      );
+    }
+    _keyboardInset.value = keyboardInset;
+    _safeAreaBottom.value = math.max(0, viewPaddingBottom - keyboardInset);
+    if (_resumeAfterDismissal && keyboardInset == 0) {
+      // Let the field process this same dismissal before restoring focus.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || !_resumeAfterDismissal) {
+          return;
+        }
+        _resumeAfterDismissal = false;
+        if (!_closing && (ModalRoute.isCurrentOf(context) ?? true)) {
+          _focusNode.requestFocus();
+        }
+      });
+    }
   }
 
   void _acquireProviderPin() {
@@ -262,15 +371,22 @@ class _ReplyScreenState extends State<ReplyScreen> with WidgetsBindingObserver {
     if (did != _uploadsDid) {
       _uploadsDid = did;
       _images.forgetUploads();
+      // The earlier rows and reveal decisions belong to the old viewer.
+      _contextSelectionKey = GlobalKey();
+      _parentPostRevealed.value = false;
+      _revealedParentSpoilers.clear();
+      _earlier.dispose();
+      setState(() {
+        _earlier = EarlierComments(const [])
+          ..addListener(_clearContextSelection);
+      });
     }
 
     try {
       final authProvider = context.read<AuthProvider>();
       if (!authProvider.isAuthenticated) {
         _authInvalidated = true;
-        if (mounted) {
-          Navigator.of(context).pop();
-        }
+        _closeComposer();
       }
     } on ProviderNotFoundException {
       // Expected in tests - AuthProvider may not be available
@@ -312,55 +428,76 @@ class _ReplyScreenState extends State<ReplyScreen> with WidgetsBindingObserver {
     );
   }
 
-  void _onFocusChanged() {
-    // When text field gains focus, scroll to bottom as keyboard opens
-    if (_focusNode.hasFocus) {
-      _isKeyboardOpening = true;
+  void _clearContextSelection() =>
+      _contextSelectionKey.currentState?.clearSelection();
+
+  /// Keeps the caret in view while the handle resizes the editor, which
+  /// EditableText only does for inset changes.
+  void _scheduleCaretReveal() {
+    _editorScrollController.cancelRestore();
+    if (_caretRevealScheduled) {
+      return;
     }
+    _caretRevealScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _caretRevealScheduled = false;
+      final selection = _textController.selection;
+      if (!mounted || !selection.isValid) {
+        return;
+      }
+      _focusNode.context
+          ?.findAncestorStateOfType<EditableTextState>()
+          ?.bringIntoView(selection.extent);
+    });
   }
 
   @override
   void didChangeMetrics() {
     super.didChangeMetrics();
-    // Guard against being called after widget is deactivated
-    // (can happen during keyboard animation while navigating away)
-    if (!mounted || _cachedView == null) {
+    // Follow the platform animation directly. A second easing curve leaves
+    // a gap between the collapsing draft and the keyboard.
+    _updateInsets();
+  }
+
+  /// Enters Read after a confirmed keyboard dismissal; never while editing.
+  /// A closing or covered screen needs no check: the pop or the covering
+  /// route takes the focus first, so the field reports no dismissal.
+  void _enterRead() {
+    // The user may also tap the editor while the old keyboard is closing.
+    // Its final inset change still belongs to the previous dismissal.
+    if (!mounted || widget.editing != null || _resumeAfterDismissal) {
       return;
     }
+    setState(_panes.enterRead);
+  }
 
-    final keyboardHeight = _cachedView!.viewInsets.bottom;
-
-    // Detect keyboard closing and unfocus text field
-    if (_lastKeyboardHeight > 0 && keyboardHeight == 0) {
-      // Keyboard just closed - unfocus the text field
-      if (_focusNode.hasFocus) {
-        _focusNode.unfocus();
+  /// Leaves Read for the earlier Peek or Split and focuses the editor at
+  /// its caret.
+  void _resumeWriting() {
+    if (_panes.reading) {
+      _editorScrollController.rememberOffset(
+        _focusNode,
+        _textController.selection,
+      );
+      setState(_panes.leaveRead);
+      // Hide enters Read immediately. Let the old IME finish closing before
+      // refocusing, or its last inset change dismisses the new session.
+      if ((_cachedView?.viewInsets.bottom ?? 0) > 0) {
+        _resumeAfterDismissal = true;
+        return;
       }
     }
+    _focusNode.requestFocus();
+  }
 
-    _lastKeyboardHeight = keyboardHeight;
-
-    // Scroll to bottom as keyboard opens
-    if (_isKeyboardOpening && _scrollController.hasClients) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && _scrollController.hasClients) {
-          _scrollController.jumpTo(_scrollController.position.maxScrollExtent);
-
-          // Stop auto-scrolling after keyboard animation completes
-          if (keyboardHeight > 100) {
-            // Keyboard is substantially open, stop tracking after a delay
-            Future.delayed(const Duration(milliseconds: 500), () {
-              _isKeyboardOpening = false;
-            });
-          }
-        }
-      });
-    }
+  void _hideKeyboard() {
+    _resumeAfterDismissal = false;
+    _focusNode.unfocus();
+    _enterRead();
   }
 
   @override
   void dispose() {
-    _bannerDismissTimer?.cancel();
     _authProvider?.removeListener(_onAuthChanged);
     // Release the cache pin so the provider becomes evictable again.
     final pinned = widget.commentsProvider;
@@ -369,8 +506,14 @@ class _ReplyScreenState extends State<ReplyScreen> with WidgetsBindingObserver {
     }
     WidgetsBinding.instance.removeObserver(this);
     _textController.dispose();
+    _entrance?.removeStatusListener(_onEntrance);
     _focusNode.dispose();
-    _scrollController.dispose();
+    _editorScrollController.dispose();
+    _panes.dispose();
+    _earlier.dispose();
+    _parentPostRevealed.dispose();
+    _keyboardInset.dispose();
+    _safeAreaBottom.dispose();
     // A send in flight still holds the images; it disposes the controller
     // when it ends
     if (!_sendInFlight) {
@@ -391,6 +534,12 @@ class _ReplyScreenState extends State<ReplyScreen> with WidgetsBindingObserver {
       _preparingImageCount == 0;
 
   void _onTextChanged() {
+    _editorScrollController.cancelRestore();
+    final text = _textController.text;
+    if (text != _lastText) {
+      _lastText = text;
+      _clearContextSelection();
+    }
     final hasText = _textController.text.trim().isNotEmpty;
     if (hasText != _hasText) {
       setState(() {
@@ -441,12 +590,15 @@ class _ReplyScreenState extends State<ReplyScreen> with WidgetsBindingObserver {
     // The account that started the send; null when there is no AuthProvider
     final authProvider = _authProvider;
     final submittingDid = authProvider?.did;
+    bool accountChanged() =>
+        _authInvalidated || authProvider?.did != submittingDid;
     // Captured before any await so a failed mention lookup is still reported,
     // on the screen below, after system back has closed this one
     final messenger = ScaffoldMessenger.of(context);
 
     // Claimed and shown in one synchronous step, so a second tap is ignored
     // and no await separates the claim from the draft handling below
+    _clearContextSelection();
     setState(() => _isSubmitting = true);
     _sendInFlight = true;
     unawaited(HapticFeedback.lightImpact());
@@ -476,15 +628,18 @@ class _ReplyScreenState extends State<ReplyScreen> with WidgetsBindingObserver {
       // Upload the images that have no blob yet; a failed tile shows its
       // error and Retry, and nothing is sent
       var uploadsFailed = false;
-      try {
-        await _images.uploadMissing();
-      } on ImageUploadFailedException {
-        uploadsFailed = true;
+      // Mention resolution can outlive the account that picked the images.
+      if (!accountChanged()) {
+        try {
+          await _images.uploadMissing();
+        } on ImageUploadFailedException {
+          uploadsFailed = true;
+        }
       }
       // The session would now write as another account; the draft is kept,
       // but not the blobs uploaded under the old one. Shown on the captured
       // messenger, so it is seen after the screen has closed too.
-      if (_authInvalidated || authProvider?.did != submittingDid) {
+      if (accountChanged()) {
         _images.forgetUploads();
         if (messenger.mounted) {
           messenger.showSnackBar(
@@ -498,11 +653,17 @@ class _ReplyScreenState extends State<ReplyScreen> with WidgetsBindingObserver {
       }
       if (uploadsFailed) {
         // A closed screen shows no failed tile, so the failure is reported
-        // on the screen below
+        // on the screen below; an open one in Read shows it again, and
+        // focuses the editor only when no route covers the screen
+        if (mounted && !_closing && _panes.reading) {
+          if (ModalRoute.isCurrentOf(context) ?? false) {
+            _resumeWriting();
+          } else {
+            setState(_panes.leaveRead);
+          }
+        }
         if ((!mounted || _closing) && messenger.mounted) {
-          messenger.showSnackBar(
-            appSnackBar(_uploadFailureMessage, kind: SnackBarKind.error),
-          );
+          messenger.showSnackBar(_uploadFailureSnackBar());
         } else if (authProvider != null && _images.needsSignInAgain) {
           // Not awaited: the send ends now, so Send stays enabled behind it
           unawaited(showSignInAgainDialog(context, authProvider: authProvider));
@@ -517,10 +678,8 @@ class _ReplyScreenState extends State<ReplyScreen> with WidgetsBindingObserver {
         isNsfw: snapshot.isNsfw,
       );
       succeeded = true;
-      // After a user back the route is animating out and no longer current;
-      // pop() would then remove the screen below
-      if (mounted && (ModalRoute.of(context)?.isCurrent ?? false)) {
-        Navigator.of(context).pop();
+      if (mounted) {
+        _closeComposer();
       }
     } on Exception {
       // The parent screens report onSubmit failures and rethrow them; the
@@ -542,6 +701,7 @@ class _ReplyScreenState extends State<ReplyScreen> with WidgetsBindingObserver {
           );
         }
         if (mounted) {
+          _clearContextSelection();
           setState(() {
             _isSubmitting = false;
           });
@@ -557,49 +717,18 @@ class _ReplyScreenState extends State<ReplyScreen> with WidgetsBindingObserver {
     }
   }
 
-  String get _uploadFailureMessage {
+  /// Says the reply was not sent, with the first failed tile's error.
+  SnackBar _uploadFailureSnackBar() {
     final reason = _images.attachments
         .map((attachment) => attachment.error)
         .nonNulls
         .firstOrNull;
-    return reason == null
-        ? 'Your reply was not sent.'
-        : 'Your reply was not sent. $reason';
-  }
-
-  void _showComingSoonBanner(String feature) {
-    // Cancel any existing timer to prevent multiple banners
-    _bannerDismissTimer?.cancel();
-
-    final messenger = ScaffoldMessenger.of(context);
-    final palette = context.palette;
-    messenger.showMaterialBanner(
-      MaterialBanner(
-        content: Text(
-          '$feature coming soon!',
-          style: TextStyle(color: palette.onPrimary),
-        ),
-        backgroundColor: palette.primary,
-        leading: Icon(Icons.info_outline, color: palette.onPrimary),
-        actions: [
-          TextButton(
-            onPressed: messenger.hideCurrentMaterialBanner,
-            child: Text('Dismiss', style: TextStyle(color: palette.onPrimary)),
-          ),
-        ],
-      ),
+    return appSnackBar(
+      reason == null
+          ? 'Your reply was not sent.'
+          : 'Your reply was not sent. $reason',
+      kind: SnackBarKind.error,
     );
-
-    // Auto-hide after 2 seconds with cancelable timer
-    _bannerDismissTimer = Timer(const Duration(seconds: 2), () {
-      if (mounted) {
-        messenger.hideCurrentMaterialBanner();
-      }
-    });
-  }
-
-  void _handleMentionTap() {
-    _showComingSoonBanner('Mention feature');
   }
 
   /// Asks for a source, then attaches the images picked from it.
@@ -670,13 +799,23 @@ class _ReplyScreenState extends State<ReplyScreen> with WidgetsBindingObserver {
         .showSnackBar(appSnackBar(message, kind: SnackBarKind.error));
   }
 
-  void _handleCancel() {
+  void _closeComposer() {
+    final route = ModalRoute.of(context);
+    if (route == null || !route.isActive || _closing) {
+      return;
+    }
+    _closing = true;
     // Save draft before closing, except while a send is in flight:
     // _handleSubmit owns the draft slot then
     if (!_isSubmitting) {
       _saveDraft();
     }
-    Navigator.of(context).pop();
+    if (route.isCurrent) {
+      Navigator.of(context).pop();
+    } else {
+      // A viewer can cover this route while a send or sign-out completes.
+      Navigator.of(context).removeRoute(route);
+    }
   }
 
   /// Hands the text, formatting and images to the draft (none when
@@ -706,10 +845,27 @@ class _ReplyScreenState extends State<ReplyScreen> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
-    // Provide CommentsProvider to descendant widgets (Consumer in
-    // _ContextPreview)
-    final commentsProvider = widget.commentsProvider;
+    final textScaler = MediaQuery.textScalerOf(context);
     final palette = context.palette;
+    final sides = MediaQuery.viewPaddingOf(context).copyWith(top: 0, bottom: 0);
+    final size = MediaQuery.sizeOf(context);
+    final width = size.width - sides.horizontal;
+    // Use the window, not the animated keyboard inset: inset frames must
+    // not rebuild the panes. In short landscape keep one row of actions.
+    final compactHeader = size.height < 400 && size.width > size.height;
+    final verticalPadding = compactHeader ? 0.0 : _composerPadding;
+    final editing = widget.editing != null;
+    final stackTitle =
+        editing && !compactHeader && width < 100 + textScaler.scale(280);
+    final titleHeight = textScaler.scale(16) * 1.4 + 8;
+    const editTitle = FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Text(
+        'Edit comment',
+        style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+      ),
+    );
+    final editorStyle = _editorStyle.copyWith(color: palette.textPrimary);
     final screen =
         // System back / predictive back saves the draft just like the app-bar
         // Cancel button. Not while a send is in flight: _handleSubmit owns the
@@ -726,404 +882,284 @@ class _ReplyScreenState extends State<ReplyScreen> with WidgetsBindingObserver {
               _saveDraft();
             }
           },
-          child: GestureDetector(
-            // Tap-to-dismiss the keyboard is a pointer convenience; a screen
-            // reader must not see a full-screen button.
-            excludeFromSemantics: true,
-            onTap: () {
-              // Dismiss keyboard when tapping outside
-              FocusManager.instance.primaryFocus?.unfocus();
-            },
-            child: Scaffold(
+          child: Scaffold(
+            backgroundColor: palette.canvas,
+            resizeToAvoidBottomInset: false,
+            appBar: AppBar(
               backgroundColor: palette.canvas,
-              resizeToAvoidBottomInset: false, // Thunder approach
-              appBar: AppBar(
-                backgroundColor: palette.canvas,
-                surfaceTintColor: Colors.transparent,
-                foregroundColor: palette.textPrimary,
-                elevation: 0,
-                automaticallyImplyLeading: false,
-                leading: TextButton(
-                  onPressed: _handleCancel,
+              surfaceTintColor: Colors.transparent,
+              foregroundColor: palette.textPrimary,
+              elevation: 0,
+              toolbarHeight: compactHeader
+                  ? kMinInteractiveDimension
+                  : math.max(52, textScaler.scale(16) + 24),
+              automaticallyImplyLeading: false,
+              leading: TextButton(
+                onPressed: _closeComposer,
+                style: TextButton.styleFrom(
+                  overlayColor: Colors.transparent,
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                ),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
                   child: Text(
-                    'Cancel',
+                    _isSubmitting ? 'Close' : 'Cancel',
                     style: TextStyle(color: palette.textPrimary, fontSize: 16),
                   ),
                 ),
-                leadingWidth: 80,
-                title: widget.editing == null
-                    ? null
-                    : const Text('Edit comment'),
               ),
-              body: Column(
-                children: [
-                  // Scrollable content area (Thunder style)
-                  Expanded(
-                    child: SingleChildScrollView(
-                      controller: _scrollController,
-                      padding: const EdgeInsets.only(bottom: 16),
-                      child: Column(
-                        children: [
-                          // Post or comment preview (none when editing)
-                          if (widget.editing == null) ...[
-                            _buildContext(),
-
-                            const SizedBox(height: 8),
-
-                            // Divider between post and text input
-                            Container(height: 1, color: palette.border),
-
-                            Padding(
-                              padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  ImageAttachmentStrip(
-                                    controller: _images,
-                                    onAdd: _addImages,
-                                    enabled: !_isSubmitting,
-                                  ),
-                                  if (_preparingImageCount > 0)
-                                    PreparingImagesTile(
-                                      count: _preparingImageCount,
-                                    ),
-                                ],
-                              ),
-                            ),
-                          ],
-
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(
-                              _composerPadding,
-                              _composerPadding,
-                              _composerPadding,
-                              0,
-                            ),
-                            child: Align(
-                              alignment: AlignmentDirectional.centerStart,
-                              child: SizedBox(
-                                width: 160,
-                                child: NsfwToggle(
-                                  value: _isNsfw,
-                                  // Locked while sending: the send carries
-                                  // the choice from when Send was pressed
-                                  onChanged: _isSubmitting
-                                      ? null
-                                      : (value) =>
-                                            setState(() => _isNsfw = value),
-                                ),
-                              ),
-                            ),
-                          ),
-
-                          // Text input - no background box, types directly into
-                          // main area
-                          Padding(
-                            padding: const EdgeInsets.all(_composerPadding),
-                            child: FacetTextField(
-                              controller: _textController,
-                              focusNode: _focusNode,
-                              // The quote bars sit in the screen padding
-                              outerStartMargin: _composerPadding,
-                              minLines: 8,
-                              autocorrect: false,
-                              textCapitalization: TextCapitalization.sentences,
-                              style: TextStyle(
-                                color: palette.textPrimary,
-                                fontSize: 16,
-                                height: 1.4,
-                              ),
-                              decoration: InputDecoration(
-                                hintText: 'Say something...',
-                                hintStyle: TextStyle(
-                                  color: palette.textSecondary,
-                                  fontSize: 16,
-                                ),
-                                border: InputBorder.none,
-                                contentPadding: EdgeInsets.zero,
-                              ),
-                            ),
-                          ),
-                        ],
+              leadingWidth: math.min(width * .3, 24 + textScaler.scale(56)),
+              titleSpacing: 0,
+              title: editing && !stackTitle ? editTitle : null,
+              bottom: stackTitle
+                  ? PreferredSize(
+                      preferredSize: Size.fromHeight(titleHeight),
+                      child: SizedBox(
+                        height: titleHeight,
+                        child: Semantics(
+                          header: true,
+                          namesRoute: true,
+                          child: editTitle,
+                        ),
                       ),
+                    )
+                  : null,
+              actions: [
+                ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: width * .35),
+                  child: _buildNsfwToggle(),
+                ),
+                ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: width * .33),
+                  child: _buildPill(),
+                ),
+              ],
+            ),
+            body: Padding(
+              padding: sides,
+              child: ReplyPaneLayout(
+                controller: _panes,
+                contextPane: widget.editing == null
+                    ? _buildContextPane()
+                    : null,
+                editorPane: _buildEditorPane(editorStyle, verticalPadding),
+                attachments: _buildAttachments(),
+                editorMinimumHeight:
+                    (3 * textScaler.scale(_editorFontSize) * _editorLineHeight)
+                        .ceilToDouble() +
+                    2 * verticalPadding,
+                contextMinimumHeight: CommentContext.authorRowHeight(
+                  textScaler,
+                ),
+                draftStrip: DraftStrip(
+                  key: const ValueKey('replyDraftStrip'),
+                  controller: _textController,
+                  imageCount: _images.attachments.length,
+                  uploadFailed: _images.attachments.any(
+                    (image) => image.error != null,
+                  ),
+                  bodyStyle: editorStyle,
+                  onTap: _resumeWriting,
+                ),
+              ),
+            ),
+            // The bar is the bottom bar so snackbars float above it
+            bottomNavigationBar: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // The keyboard inset outlives the bar: content ends at the
+                // keyboard even after the editor unfocuses before the
+                // keyboard has gone. The margin itself is unpainted, so the
+                // keyboard animating away reveals the screen background.
+                ValueListenableBuilder<double>(
+                  valueListenable: _keyboardInset,
+                  builder: (context, inset, child) => Padding(
+                    padding: EdgeInsets.only(bottom: inset),
+                    child: child,
+                  ),
+                  child: ListenableBuilder(
+                    listenable: _focusNode,
+                    builder: (context, _) =>
+                        _focusNode.hasFocus && !_isSubmitting
+                        ? _buildBar(sides)
+                        : const SizedBox.shrink(),
+                  ),
+                ),
+                // The safe area under the bar takes the bar's color only
+                // while the bar shows
+                ListenableBuilder(
+                  listenable: Listenable.merge([_safeAreaBottom, _focusNode]),
+                  builder: (context, _) => Container(
+                    height: _safeAreaBottom.value,
+                    decoration: BoxDecoration(
+                      color: _focusNode.hasFocus && !_isSubmitting
+                          ? palette.surface
+                          : palette.canvas,
                     ),
                   ),
-                ],
-              ),
-              // The toolbar is the bottom bar so snackbars float above it
-              // rather than over Send
-              bottomNavigationBar: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  // Divider - simple straight line like posts and comments
-                  Container(height: 1, color: palette.border),
-
-                  _ReplyToolbar(
-                    controller: _textController,
-                    focusNode: _focusNode,
-                    canSend: widget.editing == null
-                        ? _canSend
-                        : _hasText && !_isSubmitting,
-                    isSubmitting: _isSubmitting,
-                    isEditing: widget.editing != null,
-                    onImageTap: widget.editing == null ? _addImages : null,
-                    onMentionTap: _handleMentionTap,
-                    onSubmit: _handleSubmit,
-                  ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
         );
-    return commentsProvider == null
-        ? screen
-        : ChangeNotifierProvider.value(value: commentsProvider, child: screen);
+    return widget.editing == null
+        ? Semantics(
+            namesRoute: true,
+            scopesRoute: true,
+            explicitChildNodes: true,
+            label: _routeLabel(),
+            child: screen,
+          )
+        : screen;
   }
 
-  /// Build context area (post or comment chain)
-  Widget _buildContext() {
-    // Wrap in RepaintBoundary to isolate from keyboard animation rebuilds
-    // The selection area lets the user long-press to copy the text being
-    // replied to; the scope keeps authors, timestamps and embeds out of it.
-    return RepaintBoundary(
-      child: SeparatedSelectionArea(
-        child: ContentOnlySelectionScope(
-          child: _ContextPreview(post: widget.post, comment: widget.comment),
+  /// "Reply to" the author being replied to: their display name, else
+  /// `@handle`; just "Reply" for a comment sent without its author.
+  String _routeLabel() {
+    final author = widget.comment?.comment.author ?? widget.post?.post.author;
+    if (author == null) {
+      return 'Reply';
+    }
+    final displayName = author.displayName?.trim();
+    return displayName != null && displayName.isNotEmpty
+        ? 'Reply to $displayName'
+        : 'Reply to @${author.handle}';
+  }
+
+  Widget _buildNsfwToggle() {
+    final palette = context.palette;
+    final change = _isSubmitting
+        ? null
+        : (bool value) => setState(() => _isNsfw = value);
+    return MergeSemantics(
+      key: const ValueKey('replyNsfwToggle'),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Flexible(
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              excludeFromSemantics: true,
+              onTap: change == null ? null : () => change(!_isNsfw),
+              child: SizedBox(
+                height: 48,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    'NSFW',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: _isNsfw ? palette.accent : palette.textSecondary,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          Transform.scale(
+            scale: .8,
+            transformHitTests: false,
+            child: Switch.adaptive(
+              value: _isNsfw,
+              activeTrackColor: palette.accent,
+              onChanged: change,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// The header pill: Reply (Save when editing), a spinner while sending.
+  Widget _buildPill() {
+    final palette = context.palette;
+    final isEditing = widget.editing != null;
+    final canSend = isEditing ? _hasText && !_isSubmitting : _canSend;
+    final onTap = canSend ? _handleSubmit : null;
+    return Semantics(
+      button: true,
+      // The label alone: the pill's visible text would merge into it
+      excludeSemantics: true,
+      label: _isSubmitting
+          ? (isEditing ? 'Saving comment' : 'Sending comment')
+          : (isEditing ? 'Save comment' : 'Send comment'),
+      liveRegion: _isSubmitting,
+      // excludeSemantics drops the GestureDetector's tap, so restate it
+      enabled: canSend,
+      onTap: onTap,
+      child: SquishOnPress.subtle(
+        enabled: canSend,
+        child: GestureDetector(
+          // The whole header height around the pill takes the tap
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Center(
+              widthFactor: 1,
+              child: Container(
+                key: const ValueKey('replyPill'),
+                constraints: const BoxConstraints(minHeight: 32),
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                decoration: BoxDecoration(
+                  color: canSend || _isSubmitting
+                      ? palette.primary
+                      : palette.recessed,
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Center(
+                  widthFactor: 1,
+                  heightFactor: 1,
+                  child: _isSubmitting
+                      ? SizedBox(
+                          width: 14,
+                          height: 14,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            valueColor: AlwaysStoppedAnimation<Color>(
+                              palette.onPrimary,
+                            ),
+                          ),
+                        )
+                      : FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            isEditing ? 'Save' : 'Reply',
+                            style: TextStyle(
+                              color: canSend
+                                  ? palette.onPrimary
+                                  : palette.textSecondary,
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                ),
+              ),
+            ),
+          ),
         ),
       ),
     );
   }
-}
 
-/// Isolated context preview that doesn't rebuild on keyboard changes
-class _ContextPreview extends StatelessWidget {
-  const _ContextPreview({this.post, this.comment});
-
-  final FeedViewPost? post;
-  final ThreadViewComment? comment;
-
-  @override
-  Widget build(BuildContext context) {
-    if (post != null) {
-      // Show full post card - Consumer only rebuilds THIS widget, not parents
-      return Consumer<CommentsProvider>(
-        builder: (context, commentsProvider, child) {
-          return PostCard(
-            post: post!,
-            // The parent post is shown for context only: no admin tools.
-            sessionStamp: null,
-            currentTime: commentsProvider.currentTimeNotifier.value,
-            showCommentButton: false,
-            disableNavigation: true,
-            showActions: false,
-            showBorder: false,
-            showFullText: true,
-            showAuthorFooter: true,
-            textFontSize: 16,
-            textLineHeight: 1.6,
-            embedHeight: 280,
-            titleFontSize: 20,
-          );
-        },
-      );
-    } else if (comment != null) {
-      // Show comment thread/chain
-      return Consumer<CommentsProvider>(
-        builder: (context, commentsProvider, child) {
-          return CommentThread(
-            thread: comment!,
-            // The comment is shown for context only: no admin tools.
-            sessionStamp: null,
-            currentTime: commentsProvider.currentTimeNotifier.value,
-            maxDepth: 6,
-          );
-        },
-      );
-    }
-
-    return const SizedBox.shrink();
-  }
-}
-
-class _ReplyToolbar extends StatefulWidget {
-  const _ReplyToolbar({
-    required this.controller,
-    required this.focusNode,
-    required this.canSend,
-    required this.isSubmitting,
-    required this.isEditing,
-    required this.onMentionTap,
-    required this.onImageTap,
-    required this.onSubmit,
-  });
-
-  /// The body field's controller, which the formatting toolbar edits
-  final FacetEditingController controller;
-
-  /// The body field's focus node: the formatting toolbar shows only while
-  /// the field has focus
-  final FocusNode focusNode;
-
-  /// Whether Send is enabled
-  final bool canSend;
-  final bool isSubmitting;
-
-  /// Labels the button "Save" for an edit instead of "Send"
-  final bool isEditing;
-  final VoidCallback onMentionTap;
-
-  /// Null hides the image button (an edit cannot add images)
-  final VoidCallback? onImageTap;
-  final VoidCallback onSubmit;
-
-  @override
-  State<_ReplyToolbar> createState() => _ReplyToolbarState();
-}
-
-class _ReplyToolbarState extends State<_ReplyToolbar>
-    with WidgetsBindingObserver {
-  final ValueNotifier<double> _keyboardMarginNotifier = ValueNotifier(0);
-  final ValueNotifier<double> _safeAreaBottomNotifier = ValueNotifier(0);
-  FlutterView? _cachedView;
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addObserver(this);
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    // Cache view reference for safe access in didChangeMetrics
-    _cachedView = View.of(context);
-    _updateMargins();
-  }
-
-  @override
-  void dispose() {
-    _keyboardMarginNotifier.dispose();
-    _safeAreaBottomNotifier.dispose();
-    WidgetsBinding.instance.removeObserver(this);
-    super.dispose();
-  }
-
-  @override
-  void didChangeMetrics() {
-    // Schedule update after frame to ensure context is valid
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _updateMargins();
-    });
-  }
-
-  void _updateMargins() {
-    if (!mounted || _cachedView == null) {
-      return;
-    }
-    final view = _cachedView!;
-    final devicePixelRatio = view.devicePixelRatio;
-    final keyboardInset = view.viewInsets.bottom / devicePixelRatio;
-    final viewPaddingBottom = view.viewPadding.bottom / devicePixelRatio;
-    final safeAreaBottom = math
-        .max(0, viewPaddingBottom - keyboardInset)
-        .toDouble();
-
-    // Smooth tracking: Follow keyboard height in real-time (Bluesky/Thunder approach)
-    _keyboardMarginNotifier.value = keyboardInset;
-    _safeAreaBottomNotifier.value = safeAreaBottom;
-  }
-
-  @override
-  Widget build(BuildContext context) {
+  /// The bar on the keyboard, shown while the editor has focus: Add image
+  /// and a divider (not when editing), the formatting row, Hide keyboard.
+  Widget _buildBar(EdgeInsets sides) {
     final palette = context.palette;
-    final leading = <Widget>[
-      Semantics(
-        button: true,
-        label: 'Mention user',
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: widget.onMentionTap,
-          child: Padding(
-            padding: const EdgeInsets.all(12),
-            child: Icon(
-              Icons.alternate_email_rounded,
-              size: 24,
-              color: palette.textSecondary,
-            ),
-          ),
-        ),
-      ),
-      if (widget.onImageTap != null) ...[
-        Semantics(
-          button: true,
-          label: 'Add image',
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: widget.onImageTap,
-            // 8px on the left keeps the icon where it sat after the old 4px
-            // gap and 8px padding; 16px on the right keeps the target 48 wide.
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(8, 12, 16, 12),
-              child: Icon(
-                Icons.image_outlined,
-                size: 24,
-                color: palette.textSecondary,
-              ),
-            ),
-          ),
-        ),
-      ],
-    ];
-    final send = Semantics(
+    final isEditing = widget.editing != null;
+    final hideKeyboard = Semantics(
       button: true,
-      // The label alone: the pill's visible text would merge into it
-      excludeSemantics: true,
-      label: widget.isEditing ? 'Save comment' : 'Send comment',
-      // excludeSemantics drops the GestureDetector's tap, so restate it
-      enabled: widget.canSend,
-      onTap: widget.canSend ? widget.onSubmit : null,
-      child: SquishOnPress.subtle(
-        enabled: widget.canSend,
-        child: GestureDetector(
-          onTap: widget.canSend ? widget.onSubmit : null,
-          child: Container(
-            height: 32,
-            padding: const EdgeInsets.symmetric(horizontal: 14),
-            decoration: BoxDecoration(
-              color: widget.canSend
-                  ? palette.primary
-                  : palette.textSecondary.withValues(alpha: 0.3),
-              borderRadius: BorderRadius.circular(20),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (widget.isSubmitting)
-                  SizedBox(
-                    width: 14,
-                    height: 14,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      valueColor: AlwaysStoppedAnimation<Color>(
-                        widget.canSend
-                            ? palette.onPrimary
-                            : palette.textPrimary,
-                      ),
-                    ),
-                  )
-                else
-                  Text(
-                    widget.isEditing ? 'Save' : 'Send',
-                    style: TextStyle(
-                      color: widget.canSend
-                          ? palette.onPrimary
-                          : palette.textPrimary,
-                      fontSize: 13,
-                      fontWeight: FontWeight.normal,
-                    ),
-                  ),
-              ],
-            ),
+      label: 'Hide keyboard',
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: _hideKeyboard,
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: LucideGlyph(
+            LucidePaths.chevronDown,
+            color: palette.textSecondary,
           ),
         ),
       ),
@@ -1131,45 +1167,175 @@ class _ReplyToolbarState extends State<_ReplyToolbar>
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        ValueListenableBuilder<double>(
-          valueListenable: _keyboardMarginNotifier,
-          builder: (context, margin, child) {
-            return AnimatedContainer(
-              duration: const Duration(milliseconds: 100),
-              curve: Curves.easeOut,
-              margin: EdgeInsets.only(bottom: margin),
-              color: palette.surface,
-              // The 48px Mention target takes the 4px of left and vertical
-              // padding that used to surround its 40px visual, and the Add
-              // image target takes the 4px gap that followed it, so the icons
-              // and the bar's height stay put.
-              padding: const EdgeInsets.only(left: 4, right: 8),
-              child: child,
-            );
-          },
-          child: ListenableBuilder(
-            listenable: widget.focusNode,
-            builder: (context, _) => widget.focusNode.hasFocus
-                ? FormattingToolbar(
-                    controller: widget.controller,
-                    leading: leading,
-                    trailing: [send],
-                  )
-                : Row(children: [...leading, const Spacer(), send]),
+        // Divider - simple straight line like posts and comments
+        Container(height: 1, color: palette.border),
+        Container(
+          color: palette.surface,
+          padding: sides + const EdgeInsets.only(left: 4, right: 8),
+          child: FormattingToolbar(
+            controller: _textController,
+            editorScrollController: _editorScrollController,
+            columnScrollController: _panes.columnScroll,
+            leading: [
+              if (!isEditing) ...[
+                Semantics(
+                  button: true,
+                  label: 'Add image',
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: _addImages,
+                    child: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Icon(
+                        Icons.image_outlined,
+                        size: 24,
+                        color: palette.textSecondary,
+                      ),
+                    ),
+                  ),
+                ),
+                SizedBox(
+                  key: const ValueKey('replyBarImageDivider'),
+                  height: 24,
+                  child: VerticalDivider(
+                    width: 16,
+                    thickness: 1,
+                    color: palette.border,
+                  ),
+                ),
+              ],
+            ],
+            trailing: [hideKeyboard],
           ),
         ),
-        ValueListenableBuilder<double>(
-          valueListenable: _safeAreaBottomNotifier,
-          builder: (context, safeAreaBottom, child) {
-            return AnimatedContainer(
-              duration: const Duration(milliseconds: 100),
-              curve: Curves.easeOut,
-              height: safeAreaBottom,
-              color: palette.surface,
-            );
-          },
-        ),
       ],
+    );
+  }
+
+  /// Inserts [area]'s selected text, as it is at the tap, into the editor
+  /// as a quote, clears the context selection and focuses the editor (from
+  /// Read, in the earlier Peek or Split), without scrolling the context in
+  /// Peek or Split. Does nothing when nothing was inserted.
+  void _quoteInReply(SeparatedSelectionAreaState area) {
+    if (_isSubmitting || !_textController.insertQuote(area.quotableText)) {
+      return;
+    }
+    _clearContextSelection();
+    if (!_focusNode.hasFocus) {
+      _resumeWriting();
+    }
+    _scheduleCaretReveal();
+  }
+
+  /// The context pane: the comment or post being replied to, in its own
+  /// scroll. The selection area lets the user long-press to copy or quote
+  /// it; the scope keeps authors, timestamps and embeds out of it. It never
+  /// takes focus, so selecting leaves the editor and keyboard up.
+  Widget _buildContextPane() {
+    final comment = widget.comment;
+    final post = widget.post;
+    return ReplyPane.context(
+      // The selection area sits inside the scroll: a Scrollable between it
+      // and the text would copy the parts without their separating newlines
+      child: SingleChildScrollView(
+        controller: _panes.contextScroll,
+        child: SeparatedSelectionArea(
+          key: _contextSelectionKey,
+          focusable: false,
+          menuListenable: _textController,
+          extraMenuItemsBuilder: (context, area) => [
+            ContextMenuButtonItem(
+              label: 'Quote in reply',
+              onPressed:
+                  !_isSubmitting &&
+                      _textController.canInsertQuote(area.quotableText)
+                  ? () => _quoteInReply(area)
+                  : null,
+            ),
+          ],
+          child: ContentOnlySelectionScope(
+            child: comment != null
+                ? CommentContext(
+                    comment: comment.comment,
+                    community: widget.community,
+                    controller: _panes,
+                    earlier: _earlier,
+                    revealedSpoilers: _revealedParentSpoilers,
+                    currentTime: widget.commentsProvider!.currentTimeNotifier,
+                    onAuthorTap: _clearContextSelection,
+                  )
+                : PostContext(
+                    post: post!,
+                    controller: _panes,
+                    revealed: _parentPostRevealed,
+                    revealedSpoilers: _revealedParentSpoilers,
+                    currentTime: widget.commentsProvider!.currentTimeNotifier,
+                    onAuthorTap: _clearContextSelection,
+                  ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// The editor pane: the text field filling it, in its own scroll.
+  Widget _buildEditorPane(TextStyle editorStyle, double verticalPadding) {
+    return ReplyPane.editor(
+      child: Padding(
+        padding: EdgeInsets.symmetric(
+          horizontal: _composerPadding,
+          vertical: verticalPadding,
+        ),
+        child: KeyedSubtree(
+          key: const ValueKey('replyEditorViewport'),
+          child: FacetTextField(
+            controller: _textController,
+            readOnly: _isSubmitting,
+            focusNode: _focusNode,
+            scrollController: _editorScrollController,
+            expands: true,
+            // The quote bars sit in the screen padding
+            outerStartMargin: _composerPadding,
+            autocorrect: false,
+            textCapitalization: TextCapitalization.sentences,
+            style: editorStyle,
+            onKeyboardDismissed: widget.editing == null ? _enterRead : null,
+            decoration: InputDecoration(
+              hintText: 'Say something...',
+              hintStyle: TextStyle(
+                color: context.palette.textSecondary,
+                fontSize: _editorFontSize,
+              ),
+              border: InputBorder.none,
+              contentPadding: EdgeInsets.zero,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// The attached images and the preparing tile, under the editor; null
+  /// when there are none (always when editing).
+  Widget? _buildAttachments() {
+    if (widget.editing != null ||
+        (_images.attachments.isEmpty && _preparingImageCount == 0)) {
+      return null;
+    }
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ImageAttachmentStrip(
+            controller: _images,
+            onAdd: _addImages,
+            enabled: !_isSubmitting,
+          ),
+          if (_preparingImageCount > 0)
+            PreparingImagesTile(count: _preparingImageCount),
+        ],
+      ),
     );
   }
 }

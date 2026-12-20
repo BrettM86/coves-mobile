@@ -1,0 +1,94 @@
+# Section E — check 14: long-pressing a word in the reply screen's context
+# preview and tapping "Quote in reply" in the selection toolbar inserts the
+# selection into the editor as a quote, and the editor keeps focus (the focused
+# bar's "Hide keyboard" stays visible).
+# Requires sign-in and a "QA c2 comment <timestamp>" in the !science NASA
+# thread (run a1 then c2 on a fresh fixture). Creates no content:
+# the flow ends with Cancel.
+# NOTE: never use hideKeyboard here — Maestro implements it as a BACK press
+# on Android.
+appId: social.coves.dev
+---
+- retry:
+    maxRetries: 2
+    commands:
+      - launchApp:
+          stopApp: true
+      - extendedWaitUntil:
+          visible: "Discover feed.*"
+          timeout: 30000
+- runFlow:
+    file: subflows/open_science_post.yaml
+    env:
+      QUERY: "NASA delays"
+      TITLE: "NASA delays .*Swift telescope.*"
+- extendedWaitUntil:
+    visible: "View [0-9]+ comments?[\\s\\S]*"
+    timeout: 20000
+- tapOn: "View [0-9]+ comments?[\\s\\S]*"
+# --- open a reply to a text comment ---
+# Target a c2 comment by its text, not the first comment: e11_reply_image
+# leaves an image comment at the top of this thread, and tapping that opens
+# the image viewer.
+- scrollUntilVisible:
+    element:
+      text: "[\\s\\S]*QA c2 comment [0-9]+[\\s\\S]*collapse thread[\\s\\S]*"
+    direction: DOWN
+    timeout: 20000
+    centerElement: true
+- tapOn:
+    text: "[\\s\\S]*QA c2 comment [0-9]+[\\s\\S]*collapse thread[\\s\\S]*"
+    index: 0
+- extendedWaitUntil:
+    visible: "Send comment[\\s\\S]*"
+    timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 5000
+- extendedWaitUntil:
+    visible: "Hide keyboard"
+    timeout: 5000
+- takeScreenshot: build/maestro/e14_reply_focused
+# --- long-press a word in the context pane ---
+# The context pane opens in Peek: the parent's author row, then its first
+# text line at 14% of the screen height (y 305-357 of 2400 on the
+# emulator); 20% across lands on "c2"/"comment".
+- longPressOn:
+    point: "20%,14%"
+- waitForAnimationToEnd:
+    timeout: 3000
+# A selection was made: the text-selection toolbar is up
+- extendedWaitUntil:
+    visible: "Copy"
+    timeout: 5000
+- takeScreenshot: build/maestro/e14_context_selected
+# --- Quote in reply (behind the toolbar's overflow when it doesn't fit) ---
+- runFlow:
+    when:
+      notVisible: "Quote in reply"
+    commands:
+      - tapOn: "More"
+- extendedWaitUntil:
+    visible: "Quote in reply"
+    timeout: 5000
+- tapOn: "Quote in reply"
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: build/maestro/e14_quoted
+# The selection toolbar closed
+- assertNotVisible: "Quote in reply"
+# The selected text is in the editor. The long-pressed spot lands on the
+# replied-to comment's line ("QA c2 comment <timestamp>"); depending on layout
+# and Android's smart selection the selection is one word of it or the whole
+# line. The editor's node holds the selection plus the newline of the empty
+# plain line below the quote; the context pane's text node has no trailing
+# newline, so this full-match regex only hits the editor.
+- assertVisible: "(QA|c2|comment|[0-9]{13})( (c2|comment|[0-9]{13}))*\\n"
+# The editor kept focus: the focused bar is still showing
+- assertVisible: "Hide keyboard"
+- assertVisible: "Send comment[\\s\\S]*"
+# Leave no draft behind: empty the editor (the caret sits after the quote)
+- eraseText: 60
+- tapOn: "Cancel"
+- extendedWaitUntil:
+    notVisible: "Send comment[\\s\\S]*"
+    timeout: 15000

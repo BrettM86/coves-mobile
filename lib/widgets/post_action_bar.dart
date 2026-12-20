@@ -12,6 +12,45 @@ import 'icons/lucide_paths.dart';
 import 'icons/reply_icon.dart';
 import 'squish_on_press.dart';
 
+/// The compose hint shared by PostDetail and the collapsed reply editor.
+class CommentPill extends StatelessWidget {
+  const CommentPill(this.label, {super.key});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    return Container(
+      constraints: const BoxConstraints(minHeight: 40),
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      decoration: BoxDecoration(
+        color: palette.recessed,
+        border: Border.all(color: palette.hairline),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Row(
+        children: [
+          LucideGlyph(
+            LucidePaths.pencilSparkles,
+            size: 16,
+            color: palette.textMeta,
+          ),
+          const SizedBox(width: 8),
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(color: palette.textMeta, fontSize: 14),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 /// Post Action Bar
 ///
 /// Bottom bar with comment input, voting, bookmark, and comment count actions.
@@ -87,49 +126,10 @@ class PostActionBar extends StatelessWidget {
                   behavior: HitTestBehavior.opaque,
                   onTap: onCommentInputTap ?? onCommentTap,
                   // The 48-tall box is the tap target around the 40-tall pill.
-                  child: SizedBox(
+                  child: const SizedBox(
                     height: kMinInteractiveDimension,
                     child: Center(
-                      child: Container(
-                        height: 40,
-                        padding: const EdgeInsets.symmetric(horizontal: 12),
-                        decoration: BoxDecoration(
-                          color: palette.recessed,
-                          border: Border.all(color: palette.hairline),
-                          borderRadius: const BorderRadius.all(
-                            Radius.circular(20),
-                          ),
-                        ),
-                        child: Row(
-                          children: [
-                            LucideGlyph(
-                              LucidePaths.pencilSparkles,
-                              size: 16,
-                              color: palette.textMeta,
-                            ),
-                            const SizedBox(width: 8),
-                            // This pill is the only child the outer Row can
-                            // squeeze, so it is where a crowded action bar
-                            // lands. The label yields rather than the counts
-                            // beside it: it is a hint whose affordance the
-                            // edit icon already carries, while a truncated
-                            // number would be misinformation.
-                            Flexible(
-                              child: ExcludeSemantics(
-                                child: Text(
-                                  'Comment',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    color: palette.textMeta,
-                                    fontSize: 14,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
+                      child: ExcludeSemantics(child: CommentPill('Comment')),
                     ),
                   ),
                 ),

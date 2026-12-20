@@ -26,6 +26,16 @@ void main() {
   Future<void> reopen(WidgetTester tester) =>
       harness.pushReply(tester, comment: createComment(_parentUri));
 
+  // The UI locks during submission. Simulate a late controller update to
+  // verify the snapshot still owns both the text and its formatting.
+  Future<void> lateEdit(WidgetTester tester) async {
+    expect(tester.widget<TextField>(find.byType(TextField)).readOnly, isTrue);
+    final controller = fieldController(tester)..clear();
+    expect(controller.inlineRanges, isEmpty);
+    expect(controller.blockRanges, isEmpty);
+    await tester.pump();
+  }
+
   /// Types [text] and gives the field [selection]
   Future<void> typeAndSelect(
     WidgetTester tester,
@@ -195,17 +205,7 @@ void main() {
       await tapButton(tester, 'Bold');
 
       await tapSendAndPumpUntilInFlight(tester);
-      await focusField(
-        tester,
-        const TextSelection(baseOffset: 2, extentOffset: 4),
-      );
-      await tapButton(tester, 'Bold');
-      expect(fieldController(tester).inlineRanges, isEmpty);
-      await tester.enterText(
-        find.byType(EditableText),
-        '  Hi @alice.test edited  ',
-      );
-      await tester.pump();
+      await lateEdit(tester);
 
       lookup.complete('did:plc:alice');
       await tester.pumpAndSettle();
@@ -238,13 +238,7 @@ void main() {
       await tapButton(tester, 'Bold');
 
       await tapSendAndPumpUntilInFlight(tester);
-      await focusField(
-        tester,
-        const TextSelection(baseOffset: 0, extentOffset: 2),
-      );
-      await tapButton(tester, 'Bold');
-      await tester.enterText(find.byType(EditableText), 'hi @alice.test more');
-      await tester.pump();
+      await lateEdit(tester);
       await systemBackAndFinishTransition(tester);
       expect(find.byType(ReplyScreen), findsNothing);
 
@@ -280,14 +274,7 @@ void main() {
       await tapButton(tester, 'Quote');
 
       await tapSendAndPumpUntilInFlight(tester);
-      await focusField(
-        tester,
-        const TextSelection(baseOffset: 0, extentOffset: 5),
-      );
-      await tapButton(tester, 'Bold');
-      await tapButton(tester, 'Quote');
-      await tester.enterText(find.byType(EditableText), 'hello world again');
-      await tester.pump();
+      await lateEdit(tester);
       await systemBackAndFinishTransition(tester);
       expect(find.byType(ReplyScreen), findsNothing);
 
@@ -361,7 +348,7 @@ void main() {
       final submissions = await harness.openRecordingReply(tester);
       expect(fieldController(tester).inlineRanges, hasLength(201));
 
-      await tester.tap(find.text('Send'));
+      await tester.tap(find.text('Reply'));
       await tester.pumpAndSettle();
 
       expect(submissions, isEmpty);

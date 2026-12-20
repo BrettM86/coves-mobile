@@ -1,10 +1,14 @@
 import 'package:coves_flutter/constants/app_theme.dart';
 import 'package:coves_flutter/providers/auth_provider.dart';
 import 'package:coves_flutter/screens/home/create_post_screen.dart';
+import 'package:coves_flutter/widgets/composer/formatting_toolbar.dart';
+import 'package:coves_flutter/widgets/separated_selection_area.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 
+import '../screens/compose/reply_panes_test_helpers.dart' show replyDraftStrip;
 import '../test_helpers/create_post_harness.dart' as create_post;
 import '../test_helpers/reply_screen_harness.dart';
 import '../test_helpers/semantics_helpers.dart';
@@ -41,46 +45,21 @@ void main() {
       );
     }
 
-    Finder mention() => find.bySemanticsLabel('Mention user');
     Finder addImage() => find.bySemanticsLabel('Add image');
-
-    testWidgets('Mention user is at least 48x48 and acts', (tester) async {
-      final handle = tester.ensureSemantics();
-      await pumpReply(tester);
-
-      expect(
-        tester.getSemantics(mention()),
-        isSemantics(isButton: true, hasTapAction: true),
-      );
-      expectTapTargetAtLeast48(tester, mention());
-
-      activateBySemantics(tester, mention());
-      await tester.pumpAndSettle();
-      expect(find.text('Mention feature coming soon!'), findsOneWidget);
-      await tester.pumpAndSettle(const Duration(seconds: 3));
-      expect(find.text('Mention feature coming soon!'), findsNothing);
-
-      await tapInsideAddedArea(
-        tester,
-        mention(),
-        oldBounds: Rect.fromCenter(
-          center: tester.getCenter(find.byIcon(Icons.alternate_email_rounded)),
-          width: 40,
-          height: 40,
-        ),
-      );
-      await tester.pumpAndSettle();
-      expect(find.text('Mention feature coming soon!'), findsOneWidget);
-      await tester.pumpAndSettle(const Duration(seconds: 3));
-
-      handle.dispose();
-    });
 
     testWidgets('Add image is at least 48x48 and opens the source sheet', (
       tester,
     ) async {
       final handle = tester.ensureSemantics();
       await pumpReply(tester);
+      expect(
+        tester
+            .widget<EditableText>(find.byType(EditableText))
+            .focusNode
+            .hasFocus,
+        isTrue,
+        reason: 'the bar shows only while the editor is focused',
+      );
 
       expect(
         tester.getSemantics(addImage()),
@@ -95,13 +74,18 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Select Image Source'), findsNothing);
 
+      // The bar shows only while the editor is focused
+      await tester.showKeyboard(find.byType(EditableText));
+      await tester.pumpAndSettle();
+      // A finger near the corner of the 48x48 area, outside the 24x24
+      // glyph, opens the sheet too
       await tapInsideAddedArea(
         tester,
         addImage(),
         oldBounds: Rect.fromCenter(
-          center: tester.getCenter(find.byIcon(Icons.image_outlined)),
-          width: 40,
-          height: 40,
+          center: tester.getCenter(addImage()),
+          width: 24,
+          height: 24,
         ),
       );
       await tester.pumpAndSettle();
@@ -130,7 +114,7 @@ void main() {
       handle.dispose();
     });
 
-    testWidgets('F9 the NSFW switch row does not overflow at 2x text on a '
+    testWidgets('F9 the NSFW header control does not overflow at 2x text on a '
         '360-wide screen', (tester) async {
       tester.view.physicalSize = const Size(360, 800);
       tester.view.devicePixelRatio = 1;
@@ -158,26 +142,137 @@ void main() {
       expect(find.text('NSFW'), findsOneWidget);
     });
 
-    testWidgets('guard: tapping outside the text field still dismisses the '
-        'keyboard', (tester) async {
-      await pumpReply(tester);
-
+    /// The reply field is focused and the keyboard is up.
+    void expectEditorFocused(WidgetTester tester, {required String reason}) {
       final editable = find.byType(EditableText);
       expect(
         tester.widget<EditableText>(editable).focusNode.hasFocus,
         isTrue,
-        reason: 'the reply field autofocuses',
+        reason: reason,
       );
+      expect(tester.testTextInput.isVisible, isTrue, reason: reason);
+    }
 
-      await tester.tap(
-        find.text(
-          'Parent comment for '
-          'at://did:plc:test/social.coves.community.comment/c1',
-        ),
+    testWidgets('tapping the context pane\'s text or its blank space keeps '
+        'the reply field focused', (tester) async {
+      await pumpReply(tester);
+      expectEditorFocused(tester, reason: 'the reply field autofocuses');
+
+      final parentText = find.text(
+        'Parent comment for '
+        'at://did:plc:test/social.coves.community.comment/c1',
       );
+      await tester.tap(parentText);
       await tester.pump();
-      expect(tester.widget<EditableText>(editable).focusNode.hasFocus, isFalse);
+      expectEditorFocused(tester, reason: 'after tapping the parent text');
+
+      // Past the double-tap timeout, so the next tap is a fresh single tap.
+      await tester.pump(kDoubleTapTimeout + const Duration(milliseconds: 1));
+
+      // The context preview's left padding, level with the parent text:
+      // inside the selectable context region, on no text.
+      final textRect = tester.getRect(parentText);
+      final blank = Offset(textRect.left - 10, textRect.center.dy);
+      final region = tester.getRect(find.byType(SeparatedSelectionArea));
+      expect(region.contains(blank), isTrue, reason: 'inside the context');
+      for (final paragraph
+          in find
+              .descendant(
+                of: find.byType(SeparatedSelectionArea),
+                matching: find.byType(RichText),
+              )
+              .evaluate()) {
+        final box = paragraph.renderObject! as RenderBox;
+        expect(
+          (box.localToGlobal(Offset.zero) & box.size).contains(blank),
+          isFalse,
+          reason: 'the blank spot must not be on any text',
+        );
+      }
+      await tester.tapAt(blank);
+      await tester.pump();
+      expectEditorFocused(tester, reason: 'after tapping blank context space');
     });
+
+    Finder hideKeyboard() => find.bySemanticsLabel('Hide keyboard');
+
+    // Reply mode dismisses into Read; edit mode only unfocuses
+    for (final (mode, open, reads)
+        in <(String, Future<void> Function(WidgetTester), bool)>[
+          ('reply', pumpReply, true),
+          (
+            'edit',
+            (tester) async {
+              usePhoneViewport(tester);
+              await harness.pumpBase(tester);
+              await harness.pushEdit(
+                tester,
+                comment: harness
+                    .threadComment(
+                      'at://did:plc:testuser/social.coves.community.comment/e1',
+                    )
+                    .comment,
+              );
+            },
+            false,
+          ),
+        ]) {
+      final outcome = reads ? 'into Read' : 'back to the unfocused bar';
+      testWidgets('$mode mode: Hide keyboard is at least 48x48 and dismisses '
+          'the keyboard $outcome', (tester) async {
+        /// Whether the editor, hidden or not, has focus.
+        bool editorHasFocus() => tester
+            .widget<EditableText>(
+              find.byType(EditableText, skipOffstage: false),
+            )
+            .focusNode
+            .hasFocus;
+
+        final handle = tester.ensureSemantics();
+        await open(tester);
+        expectEditorFocused(tester, reason: 'the field autofocuses');
+        expect(find.byType(FormattingToolbar), findsOneWidget);
+
+        expect(hideKeyboard(), findsOneWidget);
+        expectTapTargetAtLeast48(tester, hideKeyboard());
+
+        activateBySemantics(tester, hideKeyboard());
+        await tester.pumpAndSettle();
+
+        expect(editorHasFocus(), isFalse);
+        expect(hideKeyboard(), findsNothing);
+        expect(find.byType(FormattingToolbar), findsNothing);
+        expect(replyDraftStrip, reads ? findsOneWidget : findsNothing);
+
+        // A finger near the corner of the 48x48 area, outside the 24x24
+        // glyph, must dismiss the keyboard too. Read is left by its strip.
+        if (reads) {
+          await tester.tap(replyDraftStrip);
+        } else {
+          await tester.showKeyboard(find.byType(EditableText));
+        }
+        await tester.pumpAndSettle();
+        expectEditorFocused(tester, reason: 'refocused before the corner tap');
+        await tapInsideAddedArea(
+          tester,
+          hideKeyboard(),
+          oldBounds: Rect.fromCenter(
+            center: tester.getCenter(hideKeyboard()),
+            width: 24,
+            height: 24,
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          editorHasFocus(),
+          isFalse,
+          reason: 'a tap in the padding around the glyph hides the keyboard',
+        );
+        expect(replyDraftStrip, reads ? findsOneWidget : findsNothing);
+
+        handle.dispose();
+      });
+    }
   });
 
   testWidgets('B15 create post NSFW switch is announced with its visible '

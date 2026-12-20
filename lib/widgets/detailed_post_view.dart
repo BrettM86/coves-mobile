@@ -50,6 +50,20 @@ class DetailedPostView extends StatefulWidget {
     super.key,
   });
 
+  static TextStyle titleStyle(CovesPalette palette) => TextStyle(
+    fontSize: 15,
+    fontWeight: FontWeight.w600,
+    color: palette.textPrimary,
+    height: 1.35,
+  );
+
+  static TextStyle bodyStyle(CovesPalette palette) => TextStyle(
+    fontSize: 13.5,
+    fontWeight: FontWeight.w400,
+    color: palette.textPrimary.withValues(alpha: 0.95),
+    height: 1.5,
+  );
+
   final FeedViewPost post;
   final DateTime? currentTime;
   final bool showSources;
@@ -379,12 +393,7 @@ class _DetailedPostViewState extends State<DetailedPostView> {
       padding: const EdgeInsets.symmetric(horizontal: 16),
       child: Text(
         widget.post.post.title!,
-        style: TextStyle(
-          fontSize: 15,
-          fontWeight: FontWeight.w600,
-          color: context.palette.textPrimary,
-          height: 1.35,
-        ),
+        style: DetailedPostView.titleStyle(context.palette),
       ),
     );
   }
@@ -776,12 +785,7 @@ class _DetailedPostViewState extends State<DetailedPostView> {
         facets: widget.post.post.facets,
         images: layout,
         galleryFirstInLightbox: true,
-        style: TextStyle(
-          fontSize: 13.5,
-          fontWeight: FontWeight.w400,
-          color: context.palette.textPrimary.withValues(alpha: 0.95),
-          height: 1.5,
-        ),
+        style: DetailedPostView.bodyStyle(context.palette),
       ),
     );
   }

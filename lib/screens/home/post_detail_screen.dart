@@ -1152,8 +1152,12 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
     _goBack();
   }
 
-  /// Open reply screen for replying to a comment
-  void _openReplyToComment(ThreadViewComment comment) {
+  /// Open reply screen for replying to a comment below [ancestors], root
+  /// first
+  void _openReplyToComment(
+    ThreadViewComment comment,
+    List<ThreadViewComment> ancestors,
+  ) {
     // Check authentication
     final authProvider = context.read<AuthProvider>();
     if (!authProvider.isAuthenticated) {
@@ -1168,6 +1172,8 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
       MaterialPageRoute<void>(
         builder: (context) => ReplyScreen(
           comment: comment,
+          community: _post.post.community,
+          ancestors: ancestors,
           onSubmit: (content, facets, embed, {required isNsfw}) =>
               _handleCommentReply(
                 content,
@@ -1663,7 +1669,7 @@ class _CommentItem extends StatelessWidget {
   /// needs.
   final PostView? parentPost;
   final ValueNotifier<DateTime?> currentTimeNotifier;
-  final void Function(ThreadViewComment)? onCommentTap;
+  final void Function(ThreadViewComment, List<ThreadViewComment>)? onCommentTap;
   final Set<String> collapsedComments;
   final void Function(String uri)? onCollapseToggle;
   final void Function(ThreadViewComment, List<ThreadViewComment>)?

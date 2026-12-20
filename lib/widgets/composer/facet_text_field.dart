@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
@@ -30,11 +31,15 @@ class FacetTextField extends StatefulWidget {
     this.minLines,
     this.maxLines,
     this.maxLength,
+    this.readOnly = false,
     this.autocorrect = true,
     this.spellCheckConfiguration,
     this.textCapitalization = TextCapitalization.none,
     this.autofocus = false,
     this.outerStartMargin = 0,
+    this.scrollController,
+    this.expands = false,
+    this.onKeyboardDismissed,
   });
 
   final FacetEditingController controller;
@@ -47,6 +52,7 @@ class FacetTextField extends StatefulWidget {
   /// The most characters (grapheme clusters) the field holds, for typing and
   /// for pastes; null for no limit.
   final int? maxLength;
+  final bool readOnly;
   final bool autocorrect;
   final SpellCheckConfiguration? spellCheckConfiguration;
   final TextCapitalization textCapitalization;
@@ -55,6 +61,17 @@ class FacetTextField extends StatefulWidget {
   /// Empty space outside the field on its start side, such as a screen's
   /// padding, that the quote bars and code background may paint into.
   final double outerStartMargin;
+
+  /// The field's scroll controller; the field keeps its own when null.
+  final ScrollController? scrollController;
+
+  /// Whether the field fills its parent's height; needs null [minLines]
+  /// and [maxLines].
+  final bool expands;
+
+  /// Called when the field unfocuses because the soft keyboard closed while
+  /// the app is resumed.
+  final VoidCallback? onKeyboardDismissed;
 
   @override
   State<FacetTextField> createState() => _FacetTextFieldState();
@@ -66,9 +83,13 @@ class _FacetTextFieldState extends State<FacetTextField>
   /// the painter measures the field's lines from.
   final _paintKey = GlobalKey();
 
-  /// The field's own scroll controller, so the block painter repaints when
-  /// a bounded field scrolls.
-  final _scrollController = ScrollController();
+  /// The scroll controller the field creates when none is supplied.
+  ScrollController? _ownScrollController;
+
+  /// The field's scroll controller, so the block painter repaints when a
+  /// bounded field scrolls.
+  ScrollController get _scrollController =>
+      widget.scrollController ?? (_ownScrollController ??= ScrollController());
 
   /// The focus node the field creates when none is supplied. It lives until
   /// [dispose], so a widget that switches to a supplied node and back reuses
@@ -105,6 +126,8 @@ class _FacetTextFieldState extends State<FacetTextField>
   /// keyboard (the inset dropping to zero) can be told apart from a
   /// hardware keyboard, which never raises it.
   double? _bottomInset;
+  bool _restorePending = false;
+  Timer? _settleTimer;
 
   /// The least start room (padding plus [FacetTextField.outerStartMargin])
   /// the block decorations need right now; the field rebuilds only when it
@@ -115,6 +138,10 @@ class _FacetTextFieldState extends State<FacetTextField>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    if (widget.onKeyboardDismissed != null &&
+        defaultTargetPlatform == TargetPlatform.android) {
+      const MethodChannel('social.coves/ime').setMethodCallHandler(_onImeEvent);
+    }
     _requiredStartRoom = _startRoomFor(widget.controller);
     widget.controller.addListener(_updateRequiredStartRoom);
   }
@@ -122,6 +149,15 @@ class _FacetTextFieldState extends State<FacetTextField>
   @override
   void didUpdateWidget(FacetTextField oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (widget.readOnly != oldWidget.readOnly) {
+      // Submitting closes the input connection. A fast failure can make
+      // the field editable again before that hide reaches Flutter.
+      if (widget.readOnly) {
+        _rememberKeyboard();
+      } else if (_restorePending) {
+        WidgetsBinding.instance.addPostFrameCallback(_restoreKeyboard);
+      }
+    }
     if (oldWidget.controller != widget.controller) {
       oldWidget.controller.removeListener(_updateRequiredStartRoom);
       widget.controller.addListener(_updateRequiredStartRoom);
@@ -166,6 +202,69 @@ class _FacetTextFieldState extends State<FacetTextField>
     _bottomInset ??= view.viewInsets.bottom;
   }
 
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.inactive && !widget.readOnly) {
+      _rememberKeyboard();
+    }
+    if (state == AppLifecycleState.resumed && _restorePending) {
+      WidgetsBinding.instance.addPostFrameCallback(_restoreKeyboard);
+    }
+  }
+
+  void _rememberKeyboard() {
+    _settleTimer?.cancel();
+    if (_focusNode.hasFocus && (_bottomInset ?? 0) > 0) {
+      _restorePending = true;
+    }
+  }
+
+  void _finishRestore() {
+    _settleTimer?.cancel();
+    _restorePending = false;
+  }
+
+  void _restoreKeyboard(Duration _) {
+    final state = WidgetsBinding.instance.lifecycleState;
+    if (!mounted ||
+        !_restorePending ||
+        widget.readOnly ||
+        (state != null && state != AppLifecycleState.resumed)) {
+      return;
+    }
+    if (!_focusNode.hasFocus || !(ModalRoute.isCurrentOf(context) ?? true)) {
+      _finishRestore();
+      return;
+    }
+    // Android may pause between frames of the old hide animation. Stop
+    // waiting once the inset has been stable for a short interval.
+    if (_bottomInset! > 0) {
+      _settleTimer?.cancel();
+      _settleTimer = Timer(const Duration(milliseconds: 200), _finishRestore);
+      return;
+    }
+    _finishRestore();
+    _focusNode.context
+        ?.findAncestorStateOfType<EditableTextState>()
+        ?.requestKeyboard();
+  }
+
+  // The channel belongs to the engine. Resolve the focused field at delivery
+  // so a covered or disposed composer never receives another field's hide.
+  static Future<void> _onImeEvent(MethodCall call) async {
+    if (call.method != 'hiding') {
+      return;
+    }
+    final field = FocusManager.instance.primaryFocus?.context
+        ?.findAncestorStateOfType<_FacetTextFieldState>();
+    if (field != null &&
+        field.widget.onKeyboardDismissed != null &&
+        (field._bottomInset ?? 0) > 0 &&
+        (ModalRoute.isCurrentOf(field.context) ?? true)) {
+      field._dismissKeyboard();
+    }
+  }
+
   /// Unfocuses the field when the soft keyboard closes while the app is in
   /// the foreground, so the system back gesture that dismissed the keyboard
   /// also ends editing. An inset drop while the app is not resumed (the
@@ -179,22 +278,38 @@ class _FacetTextFieldState extends State<FacetTextField>
       return;
     }
     final bottomInset = view.viewInsets.bottom;
-    final keyboardClosed = (_bottomInset ?? 0) > 0 && bottomInset == 0;
+    final previous = _bottomInset ?? 0;
     _bottomInset = bottomInset;
+    if (_restorePending && bottomInset > previous) {
+      _finishRestore();
+    } else if (_restorePending && bottomInset < previous) {
+      WidgetsBinding.instance.addPostFrameCallback(_restoreKeyboard);
+    } else if (previous > 0 && bottomInset == 0) {
+      _dismissKeyboard();
+    }
+  }
+
+  void _dismissKeyboard() {
     final lifecycleState = WidgetsBinding.instance.lifecycleState;
     final resumed =
         lifecycleState == null || lifecycleState == AppLifecycleState.resumed;
-    if (keyboardClosed && resumed && _focusNode.hasFocus) {
+    // Switching to read-only closes the IME without a user dismissal.
+    if (resumed &&
+        !_restorePending &&
+        !widget.readOnly &&
+        _focusNode.hasFocus) {
       _focusNode.unfocus();
+      widget.onKeyboardDismissed?.call();
     }
   }
 
   @override
   void dispose() {
+    _settleTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     widget.controller.removeListener(_updateRequiredStartRoom);
     _ownFocusNode?.dispose();
-    _scrollController.dispose();
+    _ownScrollController?.dispose();
     super.dispose();
   }
 
@@ -207,9 +322,12 @@ class _FacetTextFieldState extends State<FacetTextField>
     TextSelectionDelegate editable, {
     required bool hideToolbar,
   }) async {
+    if (widget.readOnly) {
+      return;
+    }
     final data = await Clipboard.getData(Clipboard.kTextPlain);
     var text = data?.text;
-    if (!mounted || text == null || text.isEmpty) {
+    if (!mounted || widget.readOnly || text == null || text.isEmpty) {
       return;
     }
     final maxLength = widget.maxLength;
@@ -310,6 +428,7 @@ class _FacetTextFieldState extends State<FacetTextField>
         ),
         child: TextField(
           controller: widget.controller,
+          readOnly: widget.readOnly,
           scrollController: _scrollController,
           focusNode: _focusNode,
           // Flutter's default `max` width (on every non-web platform)
@@ -324,6 +443,7 @@ class _FacetTextFieldState extends State<FacetTextField>
           style: widget.style,
           minLines: widget.minLines,
           maxLines: widget.maxLines,
+          expands: widget.expands,
           maxLength: widget.maxLength,
           autocorrect: widget.autocorrect,
           spellCheckConfiguration: widget.spellCheckConfiguration,

@@ -38,6 +38,7 @@ void main() {
     StreamableService? streamableService,
     AuthProvider? authProvider,
     VoteProvider? voteProvider,
+    Widget Function(FeedViewPost post)? card,
   }) {
     // PostCard's subtree navigates with go_router (TappableAuthor,
     // TappableCommunity, _navigateToDetail), so it needs a router rather
@@ -46,8 +47,9 @@ void main() {
       routes: [
         GoRoute(
           path: '/',
-          builder: (context, state) =>
-              Scaffold(body: PostCard(post: post, sessionStamp: null)),
+          builder: (context, state) => Scaffold(
+            body: card?.call(post) ?? PostCard(post: post, sessionStamp: null),
+          ),
         ),
         GoRoute(
           path: '/post/:uri',
@@ -1036,6 +1038,83 @@ void main() {
         );
         verify(mockVoteProvider.isPending(postUri)).called(1);
       });
+    });
+  });
+
+  group('PostCard author label and parent-owned reveal', () {
+    const body = 'Body the parent keeps behind the NSFW gate';
+
+    FeedViewPost authorPost({bool sensitive = false}) => FeedViewPost(
+      post: PostView(
+        uri: 'at://did:example/post/123',
+        cid: 'cid123',
+        rkey: '123',
+        author: AuthorView(
+          did: 'did:plc:author',
+          handle: 'author.test',
+          displayName: 'Rosalind Tidewater',
+        ),
+        community: CommunityRef(did: 'did:plc:community', name: 'tidepools'),
+        createdAt: DateTime(2024),
+        indexedAt: DateTime(2024),
+        record: PostRecord(
+          title: 'Gate title',
+          content: body,
+          labels: sensitive ? const ['nsfw'] : const [],
+        ),
+        stats: PostStats(upvotes: 0, downvotes: 0, score: 0, commentCount: 0),
+      ),
+    );
+
+    testWidgets('by default the header and the author footer show the '
+        '@handle, never the display name', (tester) async {
+      await tester.pumpWidget(
+        createTestWidget(
+          authorPost(),
+          card: (post) =>
+              PostCard(post: post, sessionStamp: null, showAuthorFooter: true),
+        ),
+      );
+
+      expect(find.text('@author.test'), findsNWidgets(2));
+      expect(find.text('Rosalind Tidewater'), findsNothing);
+    });
+
+    testWidgets('with revealed and onRevealChanged, Show and Hide report the '
+        'wanted state and only the parent changes what shows', (tester) async {
+      final revealed = ValueNotifier<bool>(false);
+      addTearDown(revealed.dispose);
+      final requested = <bool>[];
+      await tester.pumpWidget(
+        createTestWidget(
+          authorPost(sensitive: true),
+          card: (post) => ValueListenableBuilder<bool>(
+            valueListenable: revealed,
+            builder: (context, value, _) => PostCard(
+              post: post,
+              sessionStamp: null,
+              revealed: value,
+              onRevealChanged: requested.add,
+            ),
+          ),
+        ),
+      );
+      expect(find.text(body), findsNothing, reason: 'starts concealed');
+
+      await tester.tap(find.text('Show'));
+      await tester.pump();
+      expect(requested, [true], reason: 'Show asks to reveal');
+      expect(find.text(body), findsNothing, reason: 'still concealed');
+      expect(find.text('Show'), findsOneWidget, reason: 'still Show');
+
+      revealed.value = true;
+      await tester.pump();
+      expect(find.text(body), findsOneWidget, reason: 'the parent revealed');
+
+      await tester.tap(find.text('Hide'));
+      await tester.pump();
+      expect(requested, [true, false], reason: 'Hide asks to conceal');
+      expect(find.text(body), findsOneWidget, reason: 'still revealed');
     });
   });
 

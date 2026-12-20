@@ -1,0 +1,162 @@
+# Section E — check 17: replying to a POST shows a compact post context in
+# Peek (author row, title, body clamped with a fade; no PostCard header,
+# embed or actions), and Split shows the full PostCard. A sensitive post is
+# concealed in Peek; Show reveals its body, the reveal carries into Split,
+# Hide there conceals it, and Peek stays concealed afterwards.
+# Fixtures (read-only): the !science "NASA delays ... Swift telescope" post
+# (title, a body longer than 4 Peek lines, a link card embed) and mari's
+# !geology "<n> NSFW image" post (self-labelled nsfw, title, one-line body,
+# an image), both reached through community post search.
+# Assumes a signed-in session as mari (suite order: after a1). Creates no
+# content: each reply screen ends with Cancel on an empty editor.
+# NOTE: never use hideKeyboard here — Maestro implements it as a BACK press
+# on Android, which would enter Read.
+appId: social.coves.dev
+---
+- retry:
+    maxRetries: 2
+    commands:
+      - launchApp:
+          stopApp: true
+      - extendedWaitUntil:
+          visible: "Discover feed.*"
+          timeout: 30000
+# ===== Part 1: a long text post =====
+- runFlow:
+    file: subflows/open_science_post.yaml
+    env:
+      QUERY: "NASA delays"
+      TITLE: "NASA delays .*Swift telescope.*"
+- extendedWaitUntil:
+    visible: "NASA delays[\\s\\S]*"
+    timeout: 15000
+- tapOn: "Comment"
+- extendedWaitUntil:
+    visible: "Send comment[\\s\\S]*"
+    timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 5000
+# --- Peek: author row, title, clamped body; no PostCard chrome ---
+- assertVisible: "@test-aggregator.local.coves.dev"
+- assertVisible: "NASA delays \\$30 million rescue mission for the Swift telescope"
+- assertVisible: "NASA’s reboost of the ageing Swift observatory slips again[\\s\\S]*"
+# The PostCard header (community chip) and its action bar are absent
+- assertNotVisible: "!science@coves.social"
+- assertNotVisible: "Share post"
+- assertNotVisible: "Post options"
+- assertNotVisible: "Score [0-9-]+, Upvote post"
+- assertVisible: "Hide keyboard"
+- takeScreenshot: build/maestro/e17_post_peek
+# --- tap the handle: Split shows the full PostCard ---
+- tapOn: "Expand conversation"
+- waitForAnimationToEnd:
+    timeout: 5000
+- extendedWaitUntil:
+    visible: "!science@coves.social"
+    timeout: 5000
+- assertVisible: "NASA delays \\$30 million rescue mission for the Swift telescope"
+# Still no action bar in the reply screen's PostCard
+- assertNotVisible: "Share post"
+- assertNotVisible: "Score [0-9-]+, Upvote post"
+# The editor kept focus through the state change
+- assertVisible: "Hide keyboard"
+- takeScreenshot: build/maestro/e17_post_split
+- tapOn: "Cancel"
+- extendedWaitUntil:
+    notVisible: "Send comment[\\s\\S]*"
+    timeout: 15000
+# ===== Part 2: a sensitive post, revealed and hidden across states =====
+# Relaunch to get back to the bottom nav from the post detail screen
+- retry:
+    maxRetries: 2
+    commands:
+      - launchApp:
+          stopApp: true
+      - extendedWaitUntil:
+          visible: "Discover feed.*"
+          timeout: 30000
+- waitForAnimationToEnd:
+    timeout: 5000
+# stale-semantics flake guard on the first tap after a launch
+- retry:
+    maxRetries: 2
+    commands:
+      - tapOn: "Me"
+      - extendedWaitUntil:
+          visible: "[\\s\\S]*@mari.local.coves.dev[\\s\\S]*"
+          timeout: 15000
+- scrollUntilVisible:
+    element:
+      text: "!geology@coves.social"
+    direction: DOWN
+    timeout: 60000
+- tapOn:
+    text: "!geology@coves.social"
+    index: 0
+- extendedWaitUntil:
+    visible: "Search posts"
+    timeout: 15000
+- tapOn: "Search posts"
+- inputText: "NSFW image"
+- pressKey: Enter
+- extendedWaitUntil:
+    visible: "[0-9]+ NSFW image"
+    timeout: 20000
+- tapOn:
+    text: "[0-9]+ NSFW image"
+    index: 0
+- extendedWaitUntil:
+    notVisible: "Close search"
+    timeout: 15000
+- extendedWaitUntil:
+    visible: "NSFW Content"
+    timeout: 20000
+- tapOn: "Comment"
+- extendedWaitUntil:
+    visible: "Send comment[\\s\\S]*"
+    timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 5000
+# --- Peek: concealed, body hidden ---
+- assertVisible: "[0-9]+ NSFW image"
+- assertVisible: "Show sensitive content"
+- assertNotVisible: "Self-labelled nsfw[\\s\\S]*"
+- assertNotVisible: "!geology@coves.social"
+- takeScreenshot: build/maestro/e17_nsfw_peek_concealed
+# --- Show in Peek: the body appears ---
+- tapOn: "Show sensitive content"
+- extendedWaitUntil:
+    visible: "Self-labelled nsfw[\\s\\S]*"
+    timeout: 5000
+- assertVisible: "Hide sensitive content"
+- takeScreenshot: build/maestro/e17_nsfw_peek_revealed
+# --- Split: the reveal carried over ---
+- tapOn: "Expand conversation"
+- waitForAnimationToEnd:
+    timeout: 5000
+- extendedWaitUntil:
+    visible: "!geology@coves.social"
+    timeout: 5000
+- assertVisible: "Hide sensitive content"
+- takeScreenshot: build/maestro/e17_nsfw_split_revealed
+# --- Hide in Split: concealed ---
+- tapOn: "Hide sensitive content"
+- extendedWaitUntil:
+    visible: "Show sensitive content"
+    timeout: 5000
+- assertNotVisible: "Self-labelled nsfw[\\s\\S]*"
+- takeScreenshot: build/maestro/e17_nsfw_split_hidden
+# --- back to Peek: still concealed ---
+- tapOn: "Collapse conversation"
+- waitForAnimationToEnd:
+    timeout: 5000
+- extendedWaitUntil:
+    notVisible: "!geology@coves.social"
+    timeout: 5000
+- assertVisible: "Show sensitive content"
+- assertNotVisible: "Self-labelled nsfw[\\s\\S]*"
+- takeScreenshot: build/maestro/e17_nsfw_peek_hidden
+- tapOn: "Cancel"
+- extendedWaitUntil:
+    notVisible: "Send comment[\\s\\S]*"
+    timeout: 15000

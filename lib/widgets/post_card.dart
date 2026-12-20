@@ -18,6 +18,7 @@ import 'bot_badge.dart';
 import 'card_action_layout.dart';
 import 'community_avatar.dart';
 import 'community_software_logo.dart';
+import 'detailed_post_view.dart';
 import 'external_link_bar.dart';
 import 'image_viewer.dart';
 import 'label_attribution.dart';
@@ -70,11 +71,11 @@ class PostCard extends StatefulWidget {
     this.showFullText = false,
     this.showAuthorFooter = false,
     this.showSources = false,
-    this.textFontSize = 13.5,
-    this.textLineHeight = 1.45,
     this.embedHeight = 180,
-    this.titleFontSize = 16,
-    this.titleFontWeight = FontWeight.w600,
+    this.revealed,
+    this.onRevealChanged,
+    this.showAuthorDisplayName = false,
+    this.revealedSpoilers,
     super.key,
   });
 
@@ -92,11 +93,22 @@ class PostCard extends StatefulWidget {
   final bool showFullText;
   final bool showAuthorFooter;
   final bool showSources;
-  final double textFontSize;
-  final double textLineHeight;
   final double embedHeight;
-  final double titleFontSize;
-  final FontWeight titleFontWeight;
+
+  /// Whether the post's sensitive content is revealed, when the parent owns
+  /// that state. Null leaves it to the card, per post.
+  final bool? revealed;
+
+  /// Called by Show and Hide with the wanted [revealed] value, when the
+  /// parent owns it.
+  final ValueChanged<bool>? onRevealChanged;
+
+  /// Names the author by display name, falling back to `@handle`, in the
+  /// header and the author footer, on one line. Off shows `@handle`.
+  final bool showAuthorDisplayName;
+
+  /// The body's revealed spoilers, when the parent owns them.
+  final Set<String>? revealedSpoilers;
 
   @override
   State<PostCard> createState() => _PostCardState();
@@ -126,6 +138,11 @@ class _PostCardState extends State<PostCard> {
   }
 
   void _toggleReveal() {
+    final revealed = widget.revealed;
+    if (revealed != null) {
+      widget.onRevealChanged?.call(!revealed);
+      return;
+    }
     final uri = widget.post.post.uri;
     setState(() {
       _revealedUri = _revealedUri == uri ? null : uri;
@@ -145,13 +162,12 @@ class _PostCardState extends State<PostCard> {
       showFullText: widget.showFullText,
       showAuthorFooter: widget.showAuthorFooter,
       showSources: widget.showSources,
-      textFontSize: widget.textFontSize,
-      textLineHeight: widget.textLineHeight,
       embedHeight: widget.embedHeight,
-      titleFontSize: widget.titleFontSize,
-      titleFontWeight: widget.titleFontWeight,
+      showAuthorDisplayName: widget.showAuthorDisplayName,
+      revealedSpoilers: widget.revealedSpoilers,
       concealed:
-          widget.post.post.isSensitive && _revealedUri != widget.post.post.uri,
+          widget.post.post.isSensitive &&
+          !(widget.revealed ?? _revealedUri == widget.post.post.uri),
       onToggleReveal: _toggleReveal,
       sessionStamp: widget.sessionStamp,
       currentGalleryIndex: () => _galleryIndex,
@@ -174,11 +190,9 @@ class _PostCardContent extends StatelessWidget {
     required this.showFullText,
     required this.showAuthorFooter,
     required this.showSources,
-    required this.textFontSize,
-    required this.textLineHeight,
     required this.embedHeight,
-    required this.titleFontSize,
-    required this.titleFontWeight,
+    required this.showAuthorDisplayName,
+    required this.revealedSpoilers,
     required this.concealed,
     required this.onToggleReveal,
     required this.sessionStamp,
@@ -196,11 +210,9 @@ class _PostCardContent extends StatelessWidget {
   final bool showFullText;
   final bool showAuthorFooter;
   final bool showSources;
-  final double textFontSize;
-  final double textLineHeight;
   final double embedHeight;
-  final double titleFontSize;
-  final FontWeight titleFontWeight;
+  final bool showAuthorDisplayName;
+  final Set<String>? revealedSpoilers;
 
   /// Whether the post's content is currently hidden behind the reveal
   /// controls. Only ever true for a self-labelled post.
@@ -358,7 +370,7 @@ class _PostCardContent extends StatelessWidget {
                               children: [
                                 Flexible(
                                   child: Text(
-                                    '@${post.post.author.handle}',
+                                    _authorLabel,
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
@@ -409,13 +421,15 @@ class _PostCardContent extends StatelessWidget {
                 if (showsTitle) ...[
                   Text(
                     post.post.title!,
-                    style: TextStyle(
-                      color: palette.textPrimary,
-                      fontSize: titleFontSize,
-                      fontWeight: titleFontWeight,
-                      height: 1.28,
-                      letterSpacing: -0.2,
-                    ),
+                    style: showFullText
+                        ? DetailedPostView.titleStyle(palette)
+                        : TextStyle(
+                            color: palette.textPrimary,
+                            fontSize: 16,
+                            fontWeight: FontWeight.w600,
+                            height: 1.28,
+                            letterSpacing: -0.2,
+                          ),
                   ),
                   if (hasContentBelowTitle) const SizedBox(height: 8),
                 ],
@@ -528,19 +542,12 @@ class _PostCardContent extends StatelessWidget {
   /// Builds the text content with appropriate styling
   Widget _buildTextContent(CovesPalette palette, ImageLayout images) {
     if (showFullText) {
-      // Detail view: no container, better readability
-      return Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 4),
-        child: RichTextRenderer(
-          text: post.post.text,
-          facets: post.post.facets,
-          images: images,
-          style: TextStyle(
-            color: palette.textPrimary,
-            fontSize: textFontSize,
-            height: textLineHeight,
-          ),
-        ),
+      return RichTextRenderer(
+        text: post.post.text,
+        facets: post.post.facets,
+        images: images,
+        style: DetailedPostView.bodyStyle(palette),
+        revealedSpoilers: revealedSpoilers,
       );
     } else {
       // Feed view: clean borderless preview directly on the canvas
@@ -550,11 +557,12 @@ class _PostCardContent extends StatelessWidget {
         images: images,
         style: TextStyle(
           color: palette.textPrimary,
-          fontSize: textFontSize,
-          height: textLineHeight,
+          fontSize: 13.5,
+          height: 1.45,
         ),
         maxLines: 5,
         overflow: TextOverflow.ellipsis,
+        revealedSpoilers: revealedSpoilers,
       );
     }
   }
@@ -706,7 +714,17 @@ class _PostCardContent extends StatelessWidget {
     );
   }
 
-  /// Builds author footer with avatar, handle, and timestamp
+  String get _authorLabel {
+    final author = post.post.author;
+    final displayName = author.displayName;
+    return showAuthorDisplayName &&
+            displayName != null &&
+            displayName.trim().isNotEmpty
+        ? displayName
+        : '@${author.handle}';
+  }
+
+  /// Builds author footer with avatar, name, and timestamp
   Widget _buildAuthorFooter(BuildContext context, CovesPalette palette) {
     final author = post.post.author;
 
@@ -730,10 +748,9 @@ class _PostCardContent extends StatelessWidget {
                   ),
                   const SizedBox(width: 8),
 
-                  // Author handle
                   Flexible(
                     child: Text(
-                      '@${author.handle}',
+                      _authorLabel,
                       style: TextStyle(
                         color: palette.textPrimary,
                         fontSize: 13,

@@ -1,0 +1,142 @@
+# Section E — check 18: a reply to a comment opened from the post thread
+# carries its ancestor chain. The parent's author row ends with "N earlier";
+# tapping it moves Peek to Split and shows the earlier comments as one-line
+# rows above the parent. Tapping a row expands it (full text, timestamp,
+# "Show less"), and a word long-pressed in the expanded text quotes into the
+# editor with "Quote in reply".
+# Uses the QA deep chain fixture from c5_deep_chain_focused.yaml:
+# "chain depth 05 (mari)" sits under depth 01-04, so its reply
+# shows "4 earlier". Depth 02 hides behind 6 tombstones under depth 01's
+# load-more; the WIDE parent's load-more is exhausted first so the index-0
+# "Load more replies" tap is depth 01's (same prefix as c5).
+# Assumes a signed-in session (suite order: after a1). Creates no content:
+# the flow empties the editor and ends with Cancel.
+# NOTE: never use hideKeyboard here — Maestro implements it as a BACK press
+# on Android.
+appId: social.coves.dev
+---
+- retry:
+    maxRetries: 2
+    commands:
+      - launchApp:
+          stopApp: true
+      - extendedWaitUntil:
+          visible: "Discover feed.*"
+          timeout: 30000
+- runFlow:
+    file: subflows/open_science_post.yaml
+    env:
+      QUERY: "deep chain fixture"
+      TITLE: "QA deep chain fixture"
+- extendedWaitUntil:
+    visible: "QA deep chain fixture[\\s\\S]*"
+    timeout: 15000
+# --- Exhaust the WIDE parent's load-more first (disambiguation) ---
+- scrollUntilVisible:
+    element:
+      text: "[\\s\\S]*wide reply 06 of 7[\\s\\S]*"
+    direction: DOWN
+    timeout: 60000
+    centerElement: true
+- tapOn:
+    text: "Load more replies"
+    index: 0
+- extendedWaitUntil:
+    visible: "[\\s\\S]*wide reply 05 of 7[\\s\\S]*"
+    timeout: 20000
+# --- Load depth 02 under depth 01 ---
+- scrollUntilVisible:
+    element:
+      text: "[\\s\\S]*chain depth 01 \\(mari\\)[\\s\\S]*"
+    direction: DOWN
+    timeout: 60000
+    centerElement: true
+- scrollUntilVisible:
+    element:
+      text: "Load more replies"
+    direction: DOWN
+    timeout: 30000
+- tapOn:
+    text: "Load more replies"
+    index: 0
+- extendedWaitUntil:
+    visible: "[\\s\\S]*chain depth 02 \\(agg\\)[\\s\\S]*"
+    timeout: 20000
+# --- open a reply to depth 05 ---
+- scrollUntilVisible:
+    element:
+      text: "[\\s\\S]*chain depth 05 \\(mari\\)[\\s\\S]*collapse thread[\\s\\S]*"
+    direction: DOWN
+    timeout: 30000
+    centerElement: true
+- tapOn:
+    text: "[\\s\\S]*chain depth 05 \\(mari\\)[\\s\\S]*collapse thread[\\s\\S]*"
+    index: 0
+- extendedWaitUntil:
+    visible: "Send comment[\\s\\S]*"
+    timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 5000
+# --- Peek: the parent's author row ends with "4 earlier"; no rows yet ---
+- assertVisible: "4 earlier"
+- assertVisible: "chain depth 05 \\(mari\\)"
+- assertNotVisible: "[\\s\\S]*chain depth 04 \\(agg\\)[\\s\\S]*"
+- takeScreenshot: build/maestro/e18_peek
+# --- tap "4 earlier": Split with the rows above the parent ---
+- tapOn: "4 earlier"
+- waitForAnimationToEnd:
+    timeout: 5000
+- extendedWaitUntil:
+    visible: "[\\s\\S]*chain depth 04 \\(agg\\)[\\s\\S]*"
+    timeout: 5000
+- assertVisible: "[\\s\\S]*chain depth 03 \\(mari\\)[\\s\\S]*"
+- assertVisible: "chain depth 05 \\(mari\\)"
+# All 4 fit under the cap of 5: no "Show N more"
+- assertNotVisible: "Show [0-9]+ more"
+# Split shows the parent in full: the editor kept focus through the change
+- assertVisible: "Hide keyboard"
+- takeScreenshot: build/maestro/e18_split_rows
+# --- tap the nearest row: it expands with "Show less" ---
+- tapOn: "[\\s\\S]*chain depth 04 \\(agg\\)[\\s\\S]*"
+- waitForAnimationToEnd:
+    timeout: 5000
+- extendedWaitUntil:
+    visible: "Show less"
+    timeout: 5000
+- takeScreenshot: build/maestro/e18_row_expanded
+# --- long-press a word in the expanded text and quote it ---
+- longPressOn: "chain depth 04 \\(agg\\)"
+- waitForAnimationToEnd:
+    timeout: 3000
+- extendedWaitUntil:
+    visible: "Copy"
+    timeout: 5000
+- runFlow:
+    when:
+      notVisible: "Quote in reply"
+    commands:
+      - tapOn: "More"
+- extendedWaitUntil:
+    visible: "Quote in reply"
+    timeout: 5000
+- tapOn: "Quote in reply"
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: build/maestro/e18_quoted
+- assertNotVisible: "Quote in reply"
+# The selection (one word of "chain depth 04 (agg)", or more with smart
+# selection) is in the editor, followed by the newline of the empty line
+# below the quote; the context pane's nodes have no trailing newline.
+- assertVisible: "(chain|depth|04|\\(?agg\\)?)( (chain|depth|04|\\(?agg\\)?))*\\n"
+- assertVisible: "Send comment[\\s\\S]*"
+# Leave no draft behind: empty the editor (the caret sits after the quote)
+- eraseText: 60
+- tapOn: "Cancel"
+- runFlow:
+    when:
+      visible: "Discard"
+    commands:
+      - tapOn: "Discard"
+- extendedWaitUntil:
+    notVisible: "Send comment[\\s\\S]*"
+    timeout: 15000

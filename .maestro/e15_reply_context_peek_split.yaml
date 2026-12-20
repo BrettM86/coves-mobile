@@ -1,0 +1,84 @@
+# Section E — check 15: the reply screen's context pane opens in Peek (the
+# parent clamped to 4 lines), tapping the clamped text enters Split (the full
+# comment), and tapping the handle returns to Peek.
+# The parent is an e10_formatted_comment comment ("E10 <stamp> plain bold,
+# ..." with a quote, a line between, and a code block): longer than 4 lines.
+# Assumes a signed-in session (suite order: after a1) and at least one e10
+# comment in the !science NASA thread. Creates no content: the flow ends with
+# Cancel on an empty editor.
+# The parent's first text line sits at 14% on the 1080x2400 emulator.
+# NOTE: never use hideKeyboard here — Maestro implements it as a BACK press
+# on Android.
+appId: social.coves.dev
+---
+- retry:
+    maxRetries: 2
+    commands:
+      - launchApp:
+          stopApp: true
+      - extendedWaitUntil:
+          visible: "Discover feed.*"
+          timeout: 30000
+- runFlow:
+    file: subflows/open_science_post.yaml
+    env:
+      QUERY: "NASA delays"
+      TITLE: "NASA delays .*Swift telescope.*"
+- extendedWaitUntil:
+    visible: "View [0-9]+ comments?[\\s\\S]*"
+    timeout: 20000
+- tapOn: "View [0-9]+ comments?[\\s\\S]*"
+# --- open a reply to an e10 comment ---
+# The e10 card's node reads "<age>\nQuoted heading <tag>\nBetween the blocks
+# <tag>, Double tap and hold to collapse thread"; its centre is plain text.
+- scrollUntilVisible:
+    element:
+      text: "[\\s\\S]*Quoted heading [a-z0-9]+\\nBetween the blocks[\\s\\S]*collapse thread[\\s\\S]*"
+    direction: DOWN
+    timeout: 30000
+    centerElement: true
+- tapOn:
+    text: "[\\s\\S]*Quoted heading [a-z0-9]+\\nBetween the blocks[\\s\\S]*collapse thread[\\s\\S]*"
+    index: 0
+- extendedWaitUntil:
+    visible: "Send comment[\\s\\S]*"
+    timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 5000
+# --- Peek: the parent is clamped ---
+# In Peek the clamped text is one node that starts with "E10" and the blocks
+# below the 4th line share a node starting "\nQuoted heading"; the code block
+# has no node of its own.
+- assertVisible: "E10 [0-9]+ plain bold, italic, struck, "
+- assertNotVisible: "Code line one [a-z0-9]+\\nCode line two [a-z0-9]+"
+- assertNotVisible: "Between the blocks [a-z0-9]+"
+- takeScreenshot: build/maestro/e15_peek
+# --- tap the clamped text (plain digits of the stamp, not a link or the
+# spoiler): Split shows the full comment ---
+- tapOn:
+    point: "20%,14%"
+- waitForAnimationToEnd:
+    timeout: 5000
+- extendedWaitUntil:
+    visible: "Code line one [a-z0-9]+\\nCode line two [a-z0-9]+"
+    timeout: 5000
+- assertVisible: "Between the blocks [a-z0-9]+"
+- assertVisible: "Quoted heading [a-z0-9]+"
+- assertVisible: "E10 [0-9]+ plain bold, italic, struck, "
+# The editor kept focus through the state change
+- assertVisible: "Hide keyboard"
+- takeScreenshot: build/maestro/e15_split
+# --- tap the handle: back to Peek ---
+- tapOn: "Collapse conversation"
+- waitForAnimationToEnd:
+    timeout: 5000
+- extendedWaitUntil:
+    notVisible: "Code line one [a-z0-9]+\\nCode line two [a-z0-9]+"
+    timeout: 5000
+- assertNotVisible: "Between the blocks [a-z0-9]+"
+- assertVisible: "E10 [0-9]+ plain bold, italic, struck, "
+- takeScreenshot: build/maestro/e15_peek_again
+- tapOn: "Cancel"
+- extendedWaitUntil:
+    notVisible: "Send comment[\\s\\S]*"
+    timeout: 15000

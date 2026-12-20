@@ -35,7 +35,8 @@
 # inline buttons, a left swipe on it brings Quote, Heading and Code block
 # into view.
 # NOTE: never use hideKeyboard in the composer — Maestro implements it as a
-# BACK press, which closes the reply screen.
+# BACK press on Android. With the keyboard open this enters Read; another
+# Back closes the composer.
 # Assumes a signed-in session as mari (a1_login_session). Each run's stamp
 # and tag make its comment distinguishable from earlier runs' comments.
 appId: social.coves.dev
@@ -110,6 +111,8 @@ appId: social.coves.dev
     visible: "Heading 1"
     timeout: 5000
 - tapOn: "Heading 1"
+# The heading strip closes after the pick
+- assertNotVisible: "Normal text"
 # --- line 3: plain between the blocks (Enter carried the quote over) ---
 - pressKey: Enter
 - inputText: "Between the blocks ${output.e10Tag}"

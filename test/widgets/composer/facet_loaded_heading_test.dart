@@ -98,6 +98,60 @@ void main() {
       ]);
     });
 
+    toolbarTest('lists Heading 5 after Heading 3, then the divider, then '
+        'Normal text', (tester) async {
+      await pumpToolbar(tester, loadedHeading5(2));
+
+      await openPicker(tester);
+
+      const order = [
+        'Heading 1',
+        'Heading 2',
+        'Heading 3',
+        'Heading 5',
+        'Normal text',
+      ];
+      for (final label in order) {
+        expect(button(label), findsOneWidget, reason: label);
+      }
+      for (var i = 1; i < order.length; i++) {
+        expect(
+          tester.getCenter(button(order[i])).dx,
+          greaterThan(tester.getCenter(button(order[i - 1])).dx),
+          reason: '${order[i]} right of ${order[i - 1]}',
+        );
+      }
+      final dividers = stripDividerRects(tester);
+      expect(dividers, hasLength(1), reason: 'one strip divider');
+      expect(
+        dividers.single.left,
+        greaterThanOrEqualTo(tester.getRect(button('Heading 5')).right),
+        reason: 'divider after Heading 5',
+      );
+      expect(
+        dividers.single.right,
+        lessThanOrEqualTo(tester.getRect(button('Normal text')).left),
+        reason: 'divider before Normal text',
+      );
+    });
+
+    toolbarTest('offers no Heading 4, 5 or 6 over mixed H4 and H6 lines', (
+      tester,
+    ) async {
+      final controller = FacetEditingController.fromRecord('h4\nh6', [
+        facet(0, 2, [const HeadingFacetFeature(level: 4)]),
+        facet(3, 5, [const HeadingFacetFeature(level: 6)]),
+      ])..selection = const TextSelection(baseOffset: 0, extentOffset: 5);
+      await pumpToolbar(tester, controller);
+
+      await openPicker(tester);
+
+      expect(button('Heading 1'), findsOneWidget, reason: 'strip open');
+      for (final label in const ['Heading 4', 'Heading 5', 'Heading 6']) {
+        expect(button(label), findsNothing, reason: label);
+      }
+    });
+
     toolbarTest('offers no Heading 4, 5 or 6 with the caret on a plain line', (
       tester,
     ) async {

@@ -99,7 +99,7 @@ void main() {
 
       await tester.enterText(find.byType(TextField), 'Ship it');
       await tester.pump();
-      await tester.tap(find.text('Send'));
+      await tester.tap(find.text('Reply'));
       await tester.pumpAndSettle();
 
       expect(submitted, 'Ship it');
@@ -168,11 +168,11 @@ void main() {
   group('ReplyScreen draft when system back interrupts an in-flight send', () {
     final sendPill = find.byWidgetPredicate(
       (widget) =>
-          widget is Semantics && widget.properties.label == 'Send comment',
+          widget is Semantics && widget.properties.label == 'Sending comment',
     );
 
     void expectSendInFlight() {
-      expect(find.text('Send'), findsNothing);
+      expect(find.text('Reply'), findsNothing);
       expect(
         find.descendant(
           of: sendPill,
@@ -290,7 +290,7 @@ void main() {
       final restoredField = tester.widget<TextField>(find.byType(TextField));
       expect(restoredField.controller!.text, 'Previously saved draft');
 
-      await tester.tap(find.text('Send'));
+      await tester.tap(find.text('Reply'));
       await tester.pumpAndSettle();
 
       expect(submittedContent, 'Previously saved draft');
@@ -339,7 +339,7 @@ void main() {
       await tester.pump();
     });
 
-    testWidgets('Cancel during an in-flight send leaves the draft empty; a '
+    testWidgets('Close during an in-flight send leaves the draft empty; a '
         'failed send restores the text', (tester) async {
       final comment = createComment('at://did:plc:author/comment/1');
       final submitCompleter = Completer<void>();
@@ -357,7 +357,7 @@ void main() {
       expectSendInFlight();
 
       final replyState = tester.state(find.byType(ReplyScreen));
-      await tester.tap(find.text('Cancel'));
+      await tester.tap(find.text('Close'));
       await tester.pump();
       await tester.pump(const Duration(seconds: 2));
       await tester.pump();
@@ -454,6 +454,51 @@ void main() {
       expect(reopenedField.controller!.text, 'Newer draft');
     });
 
+    for (final sending in [true, false]) {
+      testWidgets('${sending ? 'successful send' : 'sign out'} closes only '
+          'the composer underneath a viewer', (tester) async {
+        final comment = createComment('at://did:plc:author/comment/1');
+        final submitted = Completer<void>();
+        await pumpBase(tester);
+        await pushReply(
+          tester,
+          comment: comment,
+          onSubmit: (content, facets, embed, {required isNsfw}) =>
+              submitted.future,
+        );
+        await tester.enterText(find.byType(TextField), 'Covered reply');
+        await tester.pump();
+        if (sending) {
+          await tapSendAndPumpUntilInFlight(tester);
+        }
+        final navigator = harness.navigatorKey.currentState!;
+        unawaited(
+          navigator.push(
+            MaterialPageRoute<void>(
+              builder: (_) => const Scaffold(body: Text('viewer')),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        if (sending) {
+          submitted.complete();
+        } else {
+          when(mockAuthProvider.isAuthenticated).thenReturn(false);
+          harness.notifyAuthListeners();
+        }
+        await tester.pumpAndSettle();
+        expect(find.text('viewer'), findsOneWidget);
+        expect(find.byType(ReplyScreen, skipOffstage: false), findsNothing);
+        navigator.pop();
+        await tester.pumpAndSettle();
+        expect(find.text('base route'), findsOneWidget);
+        expect(
+          commentsProvider.getDraft(parentUri: comment.comment.uri)?.text,
+          sending ? null : 'Covered reply',
+        );
+      });
+    }
+
     testWidgets('send succeeding during the back transition does not also pop '
         'the route below', (tester) async {
       final comment = createComment('at://did:plc:author/comment/1');
@@ -518,7 +563,7 @@ void main() {
         '"https://a.com/x".  ',
       );
       await tester.pump();
-      await tester.tap(find.text('Send'));
+      await tester.tap(find.text('Reply'));
       await tester.pumpAndSettle();
 
       const expectedContent =
@@ -572,7 +617,7 @@ void main() {
 
       await tester.enterText(find.byType(TextField), 'hi @alice.coves.social');
       await tester.pump();
-      await tester.tap(find.text('Send'));
+      await tester.tap(find.text('Reply'));
       await tester.pumpAndSettle();
 
       expect(submissions, hasLength(1));
@@ -614,7 +659,7 @@ void main() {
 
       await tester.enterText(find.byType(TextField), 'hi @alice.coves.social');
       await tester.pump();
-      await tester.tap(find.text('Send'));
+      await tester.tap(find.text('Reply'));
       await tester.pumpAndSettle();
 
       expect(submitCalls, 0);
@@ -652,7 +697,7 @@ void main() {
 
       await tester.enterText(find.byType(TextField), 'hi @alice.coves.social');
       await tester.pump();
-      await tester.tap(find.text('Send'));
+      await tester.tap(find.text('Reply'));
       await tester.pump();
       await tester.pump();
       when(mockAuthProvider.did).thenReturn('did:plc:otheruser');
@@ -692,7 +737,7 @@ void main() {
 
       await tester.enterText(find.byType(TextField), 'hi @alice.coves.social');
       await tester.pump();
-      await tester.tap(find.text('Send'));
+      await tester.tap(find.text('Reply'));
       await tester.pump();
       await tester.pump();
       await systemBackAndFinishTransition(tester);
@@ -751,7 +796,7 @@ void main() {
       expect(submitCalls, 1);
     });
 
-    testWidgets('Cancel while the Send haptic is still pending keeps the '
+    testWidgets('Close while the Send haptic is still pending keeps the '
         'draft when that send then fails', (tester) async {
       final comment = createComment('at://did:plc:author/comment/1');
       await pumpBase(tester);
@@ -773,9 +818,9 @@ void main() {
 
       await tester.enterText(find.byType(TextField), 'Reply that must survive');
       await tester.pump();
-      await tester.tap(find.text('Send'));
+      await tester.tap(find.text('Reply'));
       await tester.pump();
-      await tester.tap(find.text('Cancel'));
+      await tester.tap(find.text('Close'));
       await tester.pump();
       await tester.pump(const Duration(seconds: 2));
       expect(find.byType(ReplyScreen), findsNothing);
@@ -807,7 +852,7 @@ void main() {
 
       await tester.enterText(find.byType(TextField), 'Ship it');
       await tester.pump();
-      await tester.tap(find.text('Send'));
+      await tester.tap(find.text('Reply'));
       await tester.pumpAndSettle();
 
       expect(find.textContaining('Failed to submit'), findsNothing);

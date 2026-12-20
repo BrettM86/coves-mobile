@@ -19,9 +19,12 @@ import 'package:coves_flutter/utils/image_preparation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:image_picker_platform_interface/image_picker_platform_interface.dart';
 import 'package:mockito/mockito.dart';
 import 'package:provider/provider.dart';
 
+import 'image_picking_fakes.dart';
+import 'pump_helpers.dart';
 import 'test_mocks.dart';
 
 const replyHarnessPostUri = 'at://did:plc:test/social.coves.post.record/123';
@@ -125,11 +128,12 @@ class ReplyScreenHarness {
     );
   }
 
-  /// Pushes ReplyScreen for [comment] and settles the push, the draft
-  /// restore and the delayed autofocus.
+  /// Pushes ReplyScreen for [comment] (below [ancestors], root first) and
+  /// settles the push, the draft restore and the delayed autofocus.
   Future<void> pushReply(
     WidgetTester tester, {
     required ThreadViewComment comment,
+    List<ThreadViewComment> ancestors = const [],
     ReplySubmit? onSubmit,
     ImagePreparer? imagePreparer,
   }) async {
@@ -138,11 +142,31 @@ class ReplyScreenHarness {
         MaterialPageRoute<void>(
           builder: (_) => ReplyScreen(
             comment: comment,
+            ancestors: ancestors,
             commentsProvider: commentsProvider,
             imagePreparer: imagePreparer,
             onSubmit:
                 onSubmit ??
                 (content, facets, embed, {required isNsfw}) async {},
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  /// Pushes ReplyScreen editing [comment] (no CommentsProvider, as the
+  /// edit flow opens it) and settles the push and the delayed autofocus.
+  Future<void> pushEdit(
+    WidgetTester tester, {
+    required CommentView comment,
+  }) async {
+    unawaited(
+      navigatorKey.currentState!.push(
+        MaterialPageRoute<void>(
+          builder: (_) => ReplyScreen(
+            editing: comment,
+            onSubmit: (content, facets, embed, {required isNsfw}) async {},
           ),
         ),
       ),
@@ -175,25 +199,50 @@ class ReplyScreenHarness {
     await tester.pumpAndSettle();
   }
 
-  /// The Send pill's tap target (nearest GestureDetector around 'Send').
+  /// The header Reply pill's tap target (nearest GestureDetector around
+  /// 'Reply').
   GestureDetector sendButton(WidgetTester tester) =>
       tester.widget<GestureDetector>(
         find
             .ancestor(
-              of: find.text('Send'),
+              of: find.text('Reply'),
               matching: find.byType(GestureDetector),
             )
             .first,
       );
 }
 
-/// The reply toolbar's Send control, found whether it shows 'Send' or the
+/// The header Reply pill's control, found whether it shows 'Reply' or the
 /// in-flight spinner.
 final replySendControl = find.byWidgetPredicate(
-  (widget) => widget is Semantics && widget.properties.label == 'Send comment',
+  (widget) =>
+      widget is Semantics &&
+      (widget.properties.label == 'Send comment' ||
+          widget.properties.label == 'Sending comment'),
 );
 
 /// The reply toolbar's add-image control.
 final replyAddImage = find.byWidgetPredicate(
   (widget) => widget is Semantics && widget.properties.label == 'Add image',
 );
+
+/// Picks [paths] from the library in one multi-image pick through the
+/// reply toolbar's add-image control, answered by [picker], and waits until
+/// [until] holds.
+Future<void> pickReplyImages(
+  WidgetTester tester,
+  FakePostImagePicker picker,
+  List<String> paths, {
+  required bool Function() until,
+}) async {
+  picker.nextMulti = [for (final path in paths) XFile(path)];
+  await tester.tap(replyAddImage);
+  await pumpFrames(tester);
+  expect(
+    find.text('Choose from Gallery'),
+    findsOneWidget,
+    reason: 'the add-image control opens the image source sheet',
+  );
+  await tester.tap(find.text('Choose from Gallery'));
+  await settleRealIo(tester, until: until);
+}

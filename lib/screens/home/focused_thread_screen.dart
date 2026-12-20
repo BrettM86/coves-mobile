@@ -51,6 +51,8 @@ class FocusedThreadScreen extends StatefulWidget {
     required this.ancestors,
     required this.commentsProvider,
     this.parentPost,
+    this.composerAncestors = const [],
+    this.composerRemovalsSeen = 0,
     super.key,
   });
 
@@ -63,6 +65,14 @@ class FocusedThreadScreen extends StatefulWidget {
 
   /// Ancestor comments leading to this thread (for context display)
   final List<ThreadViewComment> ancestors;
+
+  /// Comments above [ancestors], root first, that this screen never
+  /// renders. Composer-only: they lead every reply chain this screen hands
+  /// to ReplyScreen.
+  final List<ThreadViewComment> composerAncestors;
+
+  /// The removal sequence already reflected in the resolved prefix.
+  final int composerRemovalsSeen;
 
   /// The comments provider of the screen that opened this one. It only
   /// identifies the post: this screen pins the post's provider itself.
@@ -130,6 +140,8 @@ class _FocusedThreadScreenState extends State<FocusedThreadScreen> {
         body: _FocusedThreadBody(
           thread: widget.thread,
           ancestors: widget.ancestors,
+          composerAncestors: widget.composerAncestors,
+          composerRemovalsSeen: widget.composerRemovalsSeen,
           parentPost: widget.parentPost,
           commentsProvider: _commentsProvider,
         ),
@@ -142,12 +154,19 @@ class _FocusedThreadBody extends StatefulWidget {
   const _FocusedThreadBody({
     required this.thread,
     required this.ancestors,
+    required this.composerAncestors,
+    required this.composerRemovalsSeen,
     required this.commentsProvider,
     this.parentPost,
   });
 
   final ThreadViewComment thread;
   final List<ThreadViewComment> ancestors;
+
+  /// Composer-only chain above [ancestors]; see
+  /// [FocusedThreadScreen.composerAncestors].
+  final List<ThreadViewComment> composerAncestors;
+  final int composerRemovalsSeen;
 
   /// The provider exposed above this body. A new instance means the
   /// signed-in account changed.
@@ -190,7 +209,9 @@ class _FocusedThreadBodyState extends State<_FocusedThreadBody> {
   /// Seeded from the widget and replaced row by row by [refreshSnapshots].
   /// A row keeps its stamp across a session change, so admin tools stay
   /// denied on it until a fetch for the current session replaces it.
-  late List<({ThreadViewComment row, int removalsSeen, Object? sessionStamp})>
+  /// A null watermark means the snapshot belongs to a different provider
+  /// and must not be offered for quoting, even if both stamps are null.
+  late List<({ThreadViewComment row, int? removalsSeen, Object? sessionStamp})>
   _ancestors;
 
   /// Monotonic sequence for ancestor refreshes so an older in-flight
@@ -266,7 +287,7 @@ class _FocusedThreadBodyState extends State<_FocusedThreadBody> {
         for (final ancestor in _ancestors)
           (
             row: ancestor.row,
-            removalsSeen: 0,
+            removalsSeen: null,
             sessionStamp: ancestor.sessionStamp,
           ),
       ];
@@ -478,7 +499,12 @@ class _FocusedThreadBodyState extends State<_FocusedThreadBody> {
     });
   }
 
-  void _openReplyScreen(ThreadViewComment comment) {
+  /// Opens the composer on [comment]; [chain] is every comment above it,
+  /// root first.
+  void _openReplyScreen(
+    ThreadViewComment comment,
+    List<ThreadViewComment> chain,
+  ) {
     // Check authentication
     final authProvider = context.read<AuthProvider>();
     if (!authProvider.isAuthenticated) {
@@ -492,6 +518,8 @@ class _FocusedThreadBodyState extends State<_FocusedThreadBody> {
       MaterialPageRoute<void>(
         builder: (navigatorContext) => ReplyScreen(
           comment: comment,
+          ancestors: chain,
+          community: widget.parentPost?.community,
           onSubmit: (content, facets, embed, {required isNsfw}) =>
               _submitReply(content, facets, embed, comment, isNsfw: isNsfw),
           commentsProvider: context.read<CommentsProvider>(),
@@ -654,12 +682,23 @@ class _FocusedThreadBodyState extends State<_FocusedThreadBody> {
     ThreadViewComment thread,
     List<ThreadViewComment> ancestors,
   ) {
+    final provider = widget.commentsProvider;
+    // Every row is resolved through this point. Replaying earlier removals
+    // in the nested screen could hide a later, restored server snapshot.
+    final prefix = [
+      ..._composerRows(provider),
+      for (final row in _screenRows(provider))
+        if (row.current) row.row,
+    ];
+    final removalsSeen = provider.removalSequence;
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (navigatorContext) => FocusedThreadScreen(
           thread: thread,
           ancestors: ancestors,
-          commentsProvider: context.read<CommentsProvider>(),
+          composerAncestors: prefix,
+          composerRemovalsSeen: removalsSeen,
+          commentsProvider: provider,
           parentPost: widget.parentPost,
         ),
       ),
@@ -685,6 +724,15 @@ class _FocusedThreadBodyState extends State<_FocusedThreadBody> {
           _thread,
           since: _threadRemovalsSeen,
         );
+
+    final rows = _screenRows(commentsProvider);
+    final prefix = _composerRows(commentsProvider);
+    List<ThreadViewComment> chainBefore(int index) => [
+      ...prefix,
+      for (final row in rows.take(index))
+        if (row.current) row.row,
+    ];
+    final rowChain = chainBefore(rows.length);
 
     // Calculate minimum bottom padding to allow anchor to scroll to top
     final screenHeight = MediaQuery.of(context).size.height;
@@ -736,13 +784,10 @@ class _FocusedThreadBodyState extends State<_FocusedThreadBody> {
                 sliver: SliverList(
                   delegate: SliverChildListDelegate([
                     // Ancestor comments (shown flat, not nested)
-                    for (final ancestor in _ancestors)
+                    for (final (index, row) in rows.indexed)
                       _buildAncestorComment(
-                        commentsProvider.applyRemovalOverlay(
-                          ancestor.row,
-                          since: ancestor.removalsSeen,
-                        ),
-                        ancestor.sessionStamp,
+                        row,
+                        chainBefore(index),
                         commentsProvider,
                       ),
 
@@ -765,6 +810,7 @@ class _FocusedThreadBodyState extends State<_FocusedThreadBody> {
                         child: _buildAnchorComment(
                           thread,
                           commentsProvider.sessionStamp,
+                          rowChain,
                         ),
                       ),
 
@@ -776,7 +822,12 @@ class _FocusedThreadBodyState extends State<_FocusedThreadBody> {
                             thread: reply,
                             depth: 1,
                             maxDepth: 6,
-                            onCommentTap: _openReplyScreen,
+                            // The CommentThread chain starts at the anchor.
+                            onCommentTap: (comment, threadChain) =>
+                                _openReplyScreen(comment, [
+                                  ...rowChain,
+                                  ...threadChain,
+                                ]),
                             collapsedComments: _collapsedComments,
                             onCollapseToggle: _toggleCollapsed,
                             onContinueThread: _onContinueThread,
@@ -843,6 +894,49 @@ class _FocusedThreadBodyState extends State<_FocusedThreadBody> {
     return null;
   }
 
+  /// The rows above this screen's own, which it does not render: the
+  /// provider's loaded copy when present, else only a same-session snapshot
+  /// with removals since the hand-off applied.
+  List<ThreadViewComment> _composerRows(CommentsProvider commentsProvider) => [
+    for (final row in widget.composerAncestors)
+      if (_findInLoadedTree(commentsProvider, row.comment.uri)
+          case final loaded?)
+        loaded
+      else if (!_ancestorsFromPreviousSession)
+        commentsProvider.applyRemovalOverlay(
+          row,
+          since: widget.composerRemovalsSeen,
+        ),
+  ];
+
+  /// Each ancestor row as this screen renders it: the provider's loaded
+  /// copy when present, else the retained snapshot with removals confirmed
+  /// since it was taken applied. `loaded` marks the provider's copy.
+  List<
+    ({ThreadViewComment row, bool loaded, bool current, Object? sessionStamp})
+  >
+  _screenRows(CommentsProvider commentsProvider) => [
+    for (final ancestor in _ancestors)
+      if (_findInLoadedTree(commentsProvider, ancestor.row.comment.uri)
+          case final loadedRow?)
+        (
+          row: loadedRow,
+          loaded: true,
+          current: true,
+          sessionStamp: ancestor.sessionStamp,
+        )
+      else
+        (
+          row: commentsProvider.applyRemovalOverlay(
+            ancestor.row,
+            since: ancestor.removalsSeen ?? 0,
+          ),
+          loaded: false,
+          current: ancestor.removalsSeen != null,
+          sessionStamp: ancestor.sessionStamp,
+        ),
+  ];
+
   /// Build an ancestor comment (shown flat as context above anchor)
   /// Styled more subtly than the anchor to show it's contextual
   ///
@@ -852,31 +946,30 @@ class _FocusedThreadBodyState extends State<_FocusedThreadBody> {
   /// loaded tree has it: that provider was created for the new session, so
   /// its tree came from responses whose votes it applied.
   ///
-  /// [sessionStamp] is the stamp the retained row's snapshot was loaded
+  /// The row's sessionStamp is the stamp its retained snapshot was loaded
   /// under, so a row retained from a previous session is denied admin tools.
+  /// [chain] is every comment above the row, root first.
   Widget _buildAncestorComment(
-    ThreadViewComment ancestor,
-    Object? sessionStamp,
+    ({ThreadViewComment row, bool loaded, bool current, Object? sessionStamp})
+    ancestor,
+    List<ThreadViewComment> chain,
     CommentsProvider commentsProvider,
   ) {
-    final loadedAncestor = _findInLoadedTree(
-      commentsProvider,
-      ancestor.comment.uri,
-    );
-    final currentAncestor = loadedAncestor ?? ancestor;
-    final controlsEnabled =
-        !_ancestorsFromPreviousSession || loadedAncestor != null;
+    final currentAncestor = ancestor.row;
+    final controlsEnabled = !_ancestorsFromPreviousSession || ancestor.loaded;
     return Opacity(
       opacity: 0.6,
       child: CommentCard(
         comment: currentAncestor.comment,
-        onTap: controlsEnabled ? () => _openReplyScreen(currentAncestor) : null,
+        onTap: controlsEnabled
+            ? () => _openReplyScreen(currentAncestor, chain)
+            : null,
         onDelete: _onDelete,
         onEdit: controlsEnabled ? _openEditComment : null,
         parentPost: widget.parentPost,
-        sessionStamp: loadedAncestor != null
+        sessionStamp: ancestor.loaded
             ? commentsProvider.sessionStamp
-            : sessionStamp,
+            : ancestor.sessionStamp,
         reloadAfterModeration: _reloadAfterModeration,
         votingEnabled: controlsEnabled,
       ),
@@ -884,7 +977,12 @@ class _FocusedThreadBodyState extends State<_FocusedThreadBody> {
   }
 
   /// Build the anchor comment (the focused comment) with prominent styling
-  Widget _buildAnchorComment(ThreadViewComment thread, Object? sessionStamp) {
+  /// [chain] is every comment above the anchor, root first.
+  Widget _buildAnchorComment(
+    ThreadViewComment thread,
+    Object? sessionStamp,
+    List<ThreadViewComment> chain,
+  ) {
     final palette = context.palette;
     // Note: CommentCard has its own Consumer<VoteProvider> for vote state
     return Container(
@@ -900,7 +998,7 @@ class _FocusedThreadBodyState extends State<_FocusedThreadBody> {
       ),
       child: CommentCard(
         comment: thread.comment,
-        onTap: () => _openReplyScreen(thread),
+        onTap: () => _openReplyScreen(thread, chain),
         onLongPress: () => _toggleCollapsed(thread.comment.uri),
         isCollapsed: _collapsedComments.contains(thread.comment.uri),
         collapsedCount: _collapsedComments.contains(thread.comment.uri)

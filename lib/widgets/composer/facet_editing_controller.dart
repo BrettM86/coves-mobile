@@ -1159,8 +1159,9 @@ class FacetEditingController extends TextEditingController {
   /// [_settled].
   List<BlockRange> _remappedBlocks(
     TextEditingValue oldValue,
-    TextEditingValue newValue,
-  ) {
+    TextEditingValue newValue, {
+    bool structuralBreak = false,
+  }) {
     if (_blockRanges.isEmpty) {
       return [];
     }
@@ -1180,6 +1181,7 @@ class FacetEditingController extends TextEditingController {
     final lastNewLine = newLines.indexOf(replaced.newEnd);
     final lineShift = lastNewLine - lastOldLine;
     final enter =
+        !structuralBreak &&
         replaced.oldEnd == replaced.start &&
         replaced.newEnd == replaced.start + 1 &&
         lastNewLine > upperLine;
@@ -1293,6 +1295,244 @@ class FacetEditingController extends TextEditingController {
     return toggled == null ||
         toggled.removing ||
         _fitsBudget(toggled.inlineRanges, _displayBlockRanges);
+  }
+
+  /// Inserts [text] as a quote, in one change with one notification.
+  ///
+  /// Line separators are normalized as [pasteUnformatted] normalizes them,
+  /// the ends are trimmed and blank lines dropped; text that is empty after
+  /// that changes nothing. The quote goes at the selection, or at the end of
+  /// the text when the editor never had a caret; a non-collapsed selection
+  /// is deleted first, as [pasteUnformatted] deletes it. Then the first of
+  /// these that matches the caret's line applies:
+  ///
+  /// * In a code block, the lines go in at the caret as code, without a
+  ///   quote, and the caret stays at their end.
+  /// * In a quote, the lines join that quote, at its level, after its last
+  ///   line (or on that line when it is empty, with no heading or code),
+  ///   and the caret goes on an empty plain line below it.
+  /// * Otherwise the text before the caret stays above (keeping a heading),
+  ///   the quote follows, then an empty plain line holding the caret, then
+  ///   the text after the caret, if any, as a plain line. The quote merges
+  ///   with a same-level quote directly above it; when the caret is at the
+  ///   end of a line directly above a same-level quote, the quote joins it
+  ///   and the empty line goes below it.
+  ///
+  /// The quoted text carries no inline format. Does nothing when
+  /// [canInsertQuote] is false. Returns whether the quote was inserted.
+  bool insertQuote(String text) {
+    final inserted = _quoteInserted(text);
+    if (inserted == null ||
+        _insertionCost(inserted) > formattingBudget.remaining) {
+      return false;
+    }
+    _forgetKeyboardReplacement();
+    _dropComposition();
+    _inlineRanges
+      ..clear()
+      ..addAll(inserted.ranges);
+    _blockRanges
+      ..clear()
+      ..addAll(inserted.blockRanges);
+    _featureRanges
+      ..clear()
+      ..addAll(inserted.featureRanges);
+    _resetArmedFormats(inserted.value.selection);
+    super.value = inserted.value;
+    return true;
+  }
+
+  /// The change in the serialized facet count that [insertQuote] with
+  /// [text] would cause, without changing anything; 0 when it would change
+  /// nothing.
+  int insertQuoteCost(String text) {
+    final inserted = _quoteInserted(text);
+    return inserted == null ? 0 : _insertionCost(inserted);
+  }
+
+  /// Whether [insertQuote] with [text] may run: when [text] is not empty
+  /// once normalized and its cost fits the remaining budget.
+  bool canInsertQuote(String text) {
+    final inserted = _quoteInserted(text);
+    return inserted != null &&
+        _insertionCost(inserted) <= formattingBudget.remaining;
+  }
+
+  /// The serialized facet count of [inserted], less the count the current
+  /// text and ranges serialize to.
+  int _insertionCost(_RangeSnapshot inserted) =>
+      FormattingBudget.of(
+        inserted.value.text,
+        inlineRanges: inserted.ranges,
+        blockRanges: inserted.blockRanges,
+        featureRanges: inserted.featureRanges,
+      ).used -
+      formattingBudget.used;
+
+  /// The value and ranges [insertQuote] with [quoted] would leave, computed
+  /// from the ranges as they apply to the current text without changing
+  /// them; null when [quoted] is empty once normalized.
+  _RangeSnapshot? _quoteInserted(String quoted) {
+    final quote = _normalizedLineBreaks(quoted)
+        .trim()
+        .split('\n')
+        .where((line) => line.trim().isNotEmpty)
+        .join('\n');
+    if (quote.isEmpty) {
+      return null;
+    }
+    final stored = (
+      ranges: [..._inlineRanges],
+      blockRanges: [..._blockRanges],
+      featureRanges: [..._featureRanges],
+      armed: {..._armedFormats},
+    );
+    final displayed = (
+      ranges: [..._displayRanges],
+      blockRanges: [..._displayBlockRanges],
+      featureRanges: [..._displayFeatureRanges],
+    );
+    try {
+      _inlineRanges
+        ..clear()
+        ..addAll(displayed.ranges);
+      _blockRanges
+        ..clear()
+        ..addAll(displayed.blockRanges);
+      _featureRanges
+        ..clear()
+        ..addAll(displayed.featureRanges);
+      final value = _insertingQuote(quote);
+      return (
+        value: value,
+        ranges: [..._inlineRanges],
+        blockRanges: [..._blockRanges],
+        featureRanges: [..._featureRanges],
+      );
+    } finally {
+      _inlineRanges
+        ..clear()
+        ..addAll(stored.ranges);
+      _blockRanges
+        ..clear()
+        ..addAll(stored.blockRanges);
+      _featureRanges
+        ..clear()
+        ..addAll(stored.featureRanges);
+      _armedFormats
+        ..clear()
+        ..addAll(stored.armed);
+    }
+  }
+
+  /// Inserts [quote] (normalized, not empty) as [insertQuote] describes,
+  /// remapping the stored ranges, without notifying listeners, and returns
+  /// the new value.
+  TextEditingValue _insertingQuote(String quote) {
+    var current = _selectionDeleted(
+      selection.isValid
+          ? selection
+          : TextSelection.collapsed(offset: text.length),
+    );
+    final caret = current.selection.baseOffset;
+    final lines = _Lines(current.text);
+    final caretLine = lines.indexOf(caret);
+    final blocks = _lineBlocks(_blockRanges, lines);
+    _LineBlock? blockOn(int line, BlockFormat format) {
+      for (final block in blocks) {
+        if (block.format == format &&
+            block.span.contains(_LineSpan(line, line))) {
+          return block;
+        }
+      }
+      return null;
+    }
+
+    if (blockOn(caretLine, BlockFormat.codeBlock) != null) {
+      final result = _insertPlain(current, quote);
+      // Without a separating newline, the following text can join the last
+      // inserted character. Keep the caret after the whole grapheme.
+      final end = snapToGraphemeBoundaries(result.text, result.selection).end;
+      return result.copyWith(selection: TextSelection.collapsed(offset: end));
+    }
+    final enclosingQuote = blockOn(caretLine, BlockFormat.blockquote);
+    final level = enclosingQuote?.level ?? 1;
+    final int at;
+    final String before;
+    final String inserted;
+    // The end of a same-level quote the inserted lines join from above.
+    int? joinedQuoteEnd;
+    if (enclosingQuote != null) {
+      final lastLine = enclosingQuote.span.last;
+      at = lines.endOf(lastLine);
+      // An empty plain-quoted last line (a quote just turned on, or Enter
+      // inside one) takes the first quoted line rather than staying blank.
+      final lastLineEmptyAndPlain =
+          lines.startOf(lastLine) == at &&
+          blockOn(lastLine, BlockFormat.heading) == null &&
+          blockOn(lastLine, BlockFormat.codeBlock) == null;
+      before = lastLineEmptyAndPlain ? '' : '\n';
+      inserted = '$before$quote\n';
+    } else {
+      at = caret;
+      final atLineEnd = caret == lines.endOf(caretLine);
+      final quoteBelow = atLineEnd
+          ? blockOn(caretLine + 1, BlockFormat.blockquote)
+          : null;
+      final String after;
+      if (quoteBelow != null && quoteBelow.level == level) {
+        joinedQuoteEnd = lines.endOf(quoteBelow.span.last);
+        after = '';
+      } else {
+        after = atLineEnd ? '\n' : '\n\n';
+      }
+      before = caret > lines.startOf(caretLine) ? '\n' : '';
+      inserted = '$before$quote$after';
+    }
+    if (joinedQuoteEnd != null) {
+      // Make space below the existing quote without applying the typed
+      // Enter rule that exits an empty formatted line.
+      current = _applyPlainEdit(
+        current,
+        current.text.replaceRange(joinedQuoteEnd, joinedQuoteEnd, '\n'),
+        joinedQuoteEnd + 1,
+        structuralBreak: true,
+      );
+    }
+    current = _insertPlain(
+      current.copyWith(selection: TextSelection.collapsed(offset: at)),
+      inserted,
+    );
+    // The caret goes on the empty line after the quote's last line.
+    final newCaret = joinedQuoteEnd == null
+        ? at + before.length + quote.length + 1
+        : joinedQuoteEnd + inserted.length + 1;
+
+    final newLines = _Lines(current.text);
+    final firstQuoteLine = newLines.indexOf(at + before.length);
+    final quoteLines = _LineSpan(
+      firstQuoteLine,
+      firstQuoteLine + '\n'.allMatches(quote).length,
+    );
+    final caretLines = _LineSpan(
+      newLines.indexOf(newCaret),
+      newLines.indexOf(newCaret),
+    );
+    final updated = [
+      ..._withLinesCut(
+        _withLinesCut(_lineBlocks(_blockRanges, newLines), quoteLines),
+        caretLines,
+      ),
+      _LineBlock(BlockFormat.blockquote, level, quoteLines),
+    ];
+    _blockRanges
+      ..clear()
+      ..addAll({
+        for (final block in _settled(updated)) block.toRange(newLines),
+      });
+    return current.copyWith(
+      selection: TextSelection.collapsed(offset: newCaret),
+    );
   }
 
   /// The serialized facet count of [inlineRanges] and [blockRanges] over the
@@ -1845,41 +2085,10 @@ class FacetEditingController extends TextEditingController {
     if (_preCompositionValue != null) {
       _rebaseComposition(value);
     }
-    _preCompositionValue = null;
-    _cancelBaseline = null;
-    _composedStart = null;
-    _composingToggles.clear();
-    _compositionChangedText = false;
-    _provisionalRanges = null;
-    _provisionalBlockRanges = null;
-    _provisionalFeatureRanges = null;
+    _dropComposition();
 
-    final currentText = this.text;
-    final selected = snapToGraphemeBoundaries(
-      currentText,
-      TextRange(start: selection.start, end: selection.end),
-    );
-    // A caret inside a grapheme cluster moves to the cluster's start.
-    final start = selected.start;
-    final end = selection.isCollapsed ? start : selected.end;
-
-    var current = TextEditingValue(
-      text: currentText,
-      selection: TextSelection(baseOffset: start, extentOffset: end),
-    );
-    if (start < end) {
-      current = _applyPlainEdit(
-        current,
-        currentText.replaceRange(start, end, ''),
-        start,
-      );
-    }
-    // Every line separator becomes '\n' so the block model sees each line
-    // break the text field renders.
-    final segments = text
-        .replaceAll('\r\n', '\n')
-        .replaceAll(RegExp(r'[\r\u2028\u2029]'), '\n')
-        .split('\n');
+    var current = _selectionDeleted(selection);
+    final segments = _normalizedLineBreaks(text).split('\n');
     for (var index = 0; index < segments.length; index++) {
       // Each newline is a separate edit so it follows the Enter rule.
       if (index > 0) {
@@ -1896,6 +2105,44 @@ class FacetEditingController extends TextEditingController {
     } else {
       super.value = current;
     }
+  }
+
+  /// Forgets the active composition, if any, keeping the ranges as stored.
+  void _dropComposition() {
+    _preCompositionValue = null;
+    _cancelBaseline = null;
+    _composedStart = null;
+    _composingToggles.clear();
+    _compositionChangedText = false;
+    _provisionalRanges = null;
+    _provisionalBlockRanges = null;
+    _provisionalFeatureRanges = null;
+  }
+
+  /// The current text with [selected] deleted as plain text, its ranges
+  /// remapped as the deletion leaves them, and a collapsed caret where it
+  /// was; [selected] snaps to grapheme boundaries first, and a caret inside
+  /// a grapheme cluster moves to the cluster's start.
+  TextEditingValue _selectionDeleted(TextSelection selected) {
+    final currentText = text;
+    final snapped = snapToGraphemeBoundaries(
+      currentText,
+      TextRange(start: selected.start, end: selected.end),
+    );
+    final start = snapped.start;
+    final end = selected.isCollapsed ? start : snapped.end;
+    final current = TextEditingValue(
+      text: currentText,
+      selection: TextSelection(baseOffset: start, extentOffset: end),
+    );
+    if (start == end) {
+      return current;
+    }
+    return _applyPlainEdit(
+      current,
+      currentText.replaceRange(start, end, ''),
+      start,
+    );
   }
 
   /// Inserts [inserted] as plain text at [current]'s collapsed caret,
@@ -1915,15 +2162,20 @@ class FacetEditingController extends TextEditingController {
   TextEditingValue _applyPlainEdit(
     TextEditingValue current,
     String newText,
-    int caret,
-  ) {
+    int caret, {
+    bool structuralBreak = false,
+  }) {
     final newValue = TextEditingValue(
       text: newText,
       selection: TextSelection.collapsed(offset: caret),
     );
     _armedFormats.clear();
     final remapped = _remapped(current, newValue);
-    final remappedBlocks = _remappedBlocks(current, newValue);
+    final remappedBlocks = _remappedBlocks(
+      current,
+      newValue,
+      structuralBreak: structuralBreak,
+    );
     final remappedFeatures = _remappedFeatures(current, newValue);
     _inlineRanges
       ..clear()
@@ -1957,6 +2209,11 @@ class FacetEditingController extends TextEditingController {
     return snapped.isCollapsed ? null : snapped;
   }
 }
+
+/// [text] with every line separator ("\r\n", "\r", U+2028 and U+2029) as
+/// '\n', so the block model sees each line break the text field renders.
+String _normalizedLineBreaks(String text) =>
+    text.replaceAll('\r\n', '\n').replaceAll(RegExp(r'[\r\u2028\u2029]'), '\n');
 
 /// [offset] when [oldText] and [newText] share their first [offset]
 /// characters, so it means the same position in both; null otherwise.
@@ -2488,6 +2745,20 @@ class _LineBlock {
     language: language,
   );
 }
+
+/// [blocks] without the lines of [cut], whatever their format; a block
+/// crossing it keeps its parts above and below.
+List<_LineBlock> _withLinesCut(List<_LineBlock> blocks, _LineSpan cut) => [
+  for (final block in blocks)
+    if (!block.span.overlaps(cut))
+      block
+    else ...[
+      if (block.span.first < cut.first)
+        block.over(_LineSpan(block.span.first, cut.first - 1)),
+      if (block.span.last > cut.last)
+        block.over(_LineSpan(cut.last + 1, block.span.last)),
+    ],
+];
 
 /// Whether every line of [touched] lies inside a [format] block.
 bool _allLinesCovered(

@@ -88,19 +88,22 @@ void main() {
       expectSeededField(tester);
     });
 
-    testWidgets('the header says Edit comment and the send button Save', (
-      tester,
-    ) async {
+    toolbarTest('the header holds Cancel, NSFW, the Edit comment title and a '
+        'Save pill labelled Save comment', (tester) async {
       await openEdit(tester);
+      final appBar = find.byType(AppBar);
+      for (final text in ['Cancel', 'NSFW', 'Edit comment', 'Save']) {
+        expect(
+          find.descendant(of: appBar, matching: find.text(text)),
+          findsOneWidget,
+          reason: text,
+        );
+      }
       expect(
-        find.descendant(
-          of: find.byType(AppBar),
-          matching: find.text('Edit comment'),
-        ),
+        find.descendant(of: appBar, matching: button('Save comment')),
         findsOneWidget,
       );
-      expect(find.text('Save'), findsOneWidget);
-      expect(find.text('Send'), findsNothing);
+      expect(find.text('Reply'), findsNothing);
     });
 
     toolbarTest('Save without changes sends the trimmed content with the '

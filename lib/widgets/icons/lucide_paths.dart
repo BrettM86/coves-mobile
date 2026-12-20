@@ -192,6 +192,9 @@ abstract final class LucidePaths {
   /// `chevron-down` — a control that opens a menu
   static const List<String> chevronDown = ['m6 9 6 6 6-6'];
 
+  /// `chevron-up` — shows the earlier comments above a reply's parent
+  static const List<String> chevronUp = ['m18 15-6-6-6 6'];
+
   /// `chevron-right` — a row that opens another screen
   static const List<String> chevronRight = ['m9 18 6-6-6-6'];
 

@@ -342,6 +342,24 @@ void main() {
     expect(copied, ['field']);
   }, variant: android);
 
+  testWidgets('guard: the post detail context menu offers no Quote in '
+      'reply', (tester) async {
+    await _pumpRich(tester);
+
+    await _longPressWord(tester, _richTitle, 'field');
+
+    final toolbar = find.byType(AdaptiveTextSelectionToolbar);
+    expect(toolbar, findsOneWidget, reason: 'the context menu');
+    final context = tester.element(toolbar);
+    final labels = [
+      for (final item
+          in tester.widget<AdaptiveTextSelectionToolbar>(toolbar).buttonItems!)
+        AdaptiveTextSelectionToolbar.getButtonLabel(context, item),
+    ];
+    expect(labels, contains('Copy'));
+    expect(labels, isNot(contains('Quote in reply')));
+  }, variant: android);
+
   testWidgets('Select all + Copy copies the title and every body block, '
       'without the removed image or the code language', (tester) async {
     final copied = _captureClipboard(tester);

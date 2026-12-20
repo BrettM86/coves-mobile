@@ -1,0 +1,100 @@
+# Section E — check 20: the reply composer's header NSFW switch.
+# Turn it on in Peek, then off in Read. Tapping the strip resumes writing.
+# Requires sign-in and a "QA c2 comment <timestamp>" in the !science NASA
+# thread (run a1 then c2 on a fresh fixture). Creates no content:
+# the flow empties the editor and ends with Cancel (and Discard if asked).
+# NOTE: never use hideKeyboard here — Maestro implements it as a BACK press
+# on Android.
+appId: social.coves.dev
+---
+- retry:
+    maxRetries: 2
+    commands:
+      - launchApp:
+          stopApp: true
+      - extendedWaitUntil:
+          visible: "Discover feed.*"
+          timeout: 30000
+- runFlow:
+    file: subflows/open_science_post.yaml
+    env:
+      QUERY: "NASA delays"
+      TITLE: "NASA delays .*Swift telescope.*"
+- extendedWaitUntil:
+    visible: "View [0-9]+ comments?[\\s\\S]*"
+    timeout: 20000
+- tapOn: "View [0-9]+ comments?[\\s\\S]*"
+# --- open a reply to a text comment ---
+- scrollUntilVisible:
+    element:
+      text: "[\\s\\S]*QA c2 comment [0-9]+[\\s\\S]*collapse thread[\\s\\S]*"
+    direction: DOWN
+    timeout: 20000
+    centerElement: true
+- tapOn:
+    text: "[\\s\\S]*QA c2 comment [0-9]+[\\s\\S]*collapse thread[\\s\\S]*"
+    index: 0
+- extendedWaitUntil:
+    visible: "Send comment[\\s\\S]*"
+    timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 5000
+- extendedWaitUntil:
+    visible: "Hide keyboard"
+    timeout: 5000
+# --- keyboard up: the switch is off, beside Send comment ---
+- inputText: "QA e20 nsfw draft"
+- assertVisible:
+    text: "NSFW"
+    checked: false
+- assertVisible:
+    text: "NSFW"
+    leftOf: "Send comment[\\s\\S]*"
+- tapOn: "NSFW"
+- assertVisible:
+    text: "NSFW"
+    checked: true
+- takeScreenshot: build/maestro/e20_peek_keyboard
+# --- Hide keyboard enters Read: the switch stays on in the header ---
+- tapOn: "Hide keyboard"
+- waitForAnimationToEnd:
+    timeout: 3000
+- extendedWaitUntil:
+    visible: "[\\s\\S]*Your reply[\\s\\S]*QA e20 nsfw draft[\\s\\S]*"
+    timeout: 5000
+- assertNotVisible: "Hide keyboard"
+- assertVisible:
+    text: "NSFW"
+    checked: true
+- assertVisible:
+    text: "NSFW"
+    leftOf: "Send comment[\\s\\S]*"
+- takeScreenshot: build/maestro/e20_read
+# --- turn it off from Read ---
+- tapOn: "NSFW"
+- assertVisible:
+    text: "NSFW"
+    checked: false
+- assertVisible: "[\\s\\S]*Your reply[\\s\\S]*QA e20 nsfw draft[\\s\\S]*"
+# --- tapping the strip resumes writing ---
+- tapOn: "[\\s\\S]*Your reply[\\s\\S]*QA e20 nsfw draft[\\s\\S]*"
+- waitForAnimationToEnd:
+    timeout: 3000
+- extendedWaitUntil:
+    visible: "Hide keyboard"
+    timeout: 5000
+- assertVisible: "QA e20 nsfw draft"
+- assertVisible:
+    text: "NSFW"
+    checked: false
+# Leave no draft behind: empty the editor (the caret sits at the end)
+- eraseText: 40
+- tapOn: "Cancel"
+- runFlow:
+    when:
+      visible: "Discard"
+    commands:
+      - tapOn: "Discard"
+- extendedWaitUntil:
+    notVisible: "Send comment[\\s\\S]*"
+    timeout: 15000

@@ -1,0 +1,77 @@
+# Section E — check 16: closing the keyboard in a reply enters Read. Tapping
+# "Hide keyboard" collapses the editor to the draft strip ("Your reply",
+# "Keep writing" and the draft's first lines); tapping the strip resumes
+# writing with the editor focused and the draft intact.
+# Requires sign-in and a "QA c2 comment <timestamp>" in the !science NASA
+# thread (run a1 then c2 on a fresh fixture). Creates no content:
+# the flow empties the editor and ends with Cancel.
+# NOTE: never use hideKeyboard here — Maestro implements it as a BACK press
+# on Android.
+appId: social.coves.dev
+---
+- retry:
+    maxRetries: 2
+    commands:
+      - launchApp:
+          stopApp: true
+      - extendedWaitUntil:
+          visible: "Discover feed.*"
+          timeout: 30000
+- runFlow:
+    file: subflows/open_science_post.yaml
+    env:
+      QUERY: "NASA delays"
+      TITLE: "NASA delays .*Swift telescope.*"
+- extendedWaitUntil:
+    visible: "View [0-9]+ comments?[\\s\\S]*"
+    timeout: 20000
+- tapOn: "View [0-9]+ comments?[\\s\\S]*"
+# --- open a reply to a text comment ---
+# Target a c2 comment by its text: e11_reply_image leaves an image comment
+# at the top of this thread, and tapping that opens the image viewer.
+- scrollUntilVisible:
+    element:
+      text: "[\\s\\S]*QA c2 comment [0-9]+[\\s\\S]*collapse thread[\\s\\S]*"
+    direction: DOWN
+    timeout: 20000
+    centerElement: true
+- tapOn:
+    text: "[\\s\\S]*QA c2 comment [0-9]+[\\s\\S]*collapse thread[\\s\\S]*"
+    index: 0
+- extendedWaitUntil:
+    visible: "Send comment[\\s\\S]*"
+    timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 5000
+- extendedWaitUntil:
+    visible: "Hide keyboard"
+    timeout: 5000
+# --- type a short draft ---
+- inputText: "QA e16 read draft"
+- assertVisible: "QA e16 read draft"
+# --- Hide keyboard enters Read: the draft strip replaces the editor ---
+- tapOn: "Hide keyboard"
+- waitForAnimationToEnd:
+    timeout: 3000
+- extendedWaitUntil:
+    visible: "[\\s\\S]*Your reply[\\s\\S]*QA e16 read draft[\\s\\S]*"
+    timeout: 5000
+- assertVisible: "[\\s\\S]*Keep writing[\\s\\S]*"
+- assertNotVisible: "Hide keyboard"
+- takeScreenshot: build/maestro/e16_read
+# --- tapping the strip resumes writing ---
+- tapOn: "[\\s\\S]*Your reply[\\s\\S]*QA e16 read draft[\\s\\S]*"
+- waitForAnimationToEnd:
+    timeout: 3000
+- extendedWaitUntil:
+    visible: "Hide keyboard"
+    timeout: 5000
+- assertNotVisible: "[\\s\\S]*Keep writing[\\s\\S]*"
+- assertVisible: "QA e16 read draft"
+- takeScreenshot: build/maestro/e16_resumed
+# Leave no draft behind: empty the editor (the caret sits at the end)
+- eraseText: 40
+- tapOn: "Cancel"
+- extendedWaitUntil:
+    notVisible: "Send comment[\\s\\S]*"
+    timeout: 15000

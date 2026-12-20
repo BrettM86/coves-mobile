@@ -136,6 +136,88 @@ void main() {
     });
   });
 
+  group('CreatePostScreen heading strip', () {
+    toolbarTest('the strip lies above Heading, Heading 2 applies with the '
+        'body focused, and the strip closes when the page scrolls or the '
+        'body loses focus', (tester) async {
+      await pumpScreen(tester);
+      final lines = [for (var i = 0; i < 40; i++) 'line $i'].join('\n');
+      await tester.enterText(bodyEditable, lines);
+      await focusField(
+        tester,
+        const TextSelection.collapsed(offset: 2),
+        field: bodyEditable,
+      );
+      final body = tester.widget<EditableText>(bodyEditable);
+      final controller = bodyController(tester);
+
+      await openPicker(tester);
+
+      final headingTop = tester.getRect(button('Heading')).top;
+      final rects = [for (final l in pickerLabels) tester.getRect(button(l))];
+      for (var i = 0; i < rects.length; i++) {
+        final label = pickerLabels[i];
+        expect(
+          rects[i].center.dy,
+          closeTo(rects[0].center.dy, 0.5),
+          reason: '$label on the strip line',
+        );
+        if (i > 0) {
+          expect(
+            rects[i].center.dx,
+            greaterThan(rects[i - 1].center.dx),
+            reason: '$label right of ${pickerLabels[i - 1]}',
+          );
+        }
+        expect(
+          rects[i].bottom,
+          lessThanOrEqualTo(headingTop),
+          reason: '$label above the Heading button',
+        );
+      }
+
+      await pickEntry(tester, 'Heading 2');
+
+      expect(controller.activeHeadingLevel(), 2);
+      expect(controller.blockRanges, [
+        const BlockRange(BlockFormat.heading, 0, 6, level: 2),
+      ]);
+      expect(body.focusNode.hasFocus, isTrue, reason: 'body focused');
+
+      await openPicker(tester);
+      expect(button('Heading 1'), findsOneWidget, reason: 'strip reopened');
+      final pageFinder = find.ancestor(
+        of: bodyEditable,
+        matching: find.byType(SingleChildScrollView),
+      );
+      final page = tester.widget<SingleChildScrollView>(pageFinder);
+      final before = page.controller!.offset;
+      expect(before, greaterThan(0), reason: 'page can scroll back up');
+      // Drag on the part of the body the page shows
+      final visibleBody = tester
+          .getRect(bodyEditable)
+          .intersect(tester.getRect(pageFinder));
+      await tester.dragFrom(visibleBody.center, const Offset(0, 200));
+      await tester.pumpAndSettle();
+
+      expect(page.controller!.offset, isNot(before), reason: 'page scrolled');
+      expect(body.focusNode.hasFocus, isTrue, reason: 'body still focused');
+      for (final label in pickerLabels) {
+        expect(button(label), findsNothing, reason: '$label after scrolling');
+      }
+
+      await openPicker(tester);
+      expect(button('Heading 1'), findsOneWidget, reason: 'strip reopened');
+      await tester.showKeyboard(titleEditable);
+      await tester.pumpAndSettle();
+
+      expect(body.focusNode.hasFocus, isFalse, reason: 'title took focus');
+      for (final label in pickerLabels) {
+        expect(button(label), findsNothing, reason: '$label after unfocus');
+      }
+    });
+  });
+
   group('CreatePostScreen formats from the toolbar', () {
     // Each format applied over all of 'hello': the facet it sends
     const rows = [

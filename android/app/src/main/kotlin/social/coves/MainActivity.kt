@@ -7,6 +7,8 @@ import android.content.pm.ResolveInfo
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.view.View
+import android.view.WindowInsets
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.android.FlutterActivityLaunchConfigs.BackgroundMode
 import io.flutter.embedding.engine.FlutterEngine
@@ -21,6 +23,25 @@ class MainActivity : FlutterActivity() {
         dropUnacceptedLink(intent)
         super.onCreate(savedInstanceState)
         live = WeakReference(this)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            // Android dispatches the target visibility before animating the
+            // inset. Observe the parent so FlutterView keeps its own listener.
+            val channel = MethodChannel(
+                flutterEngine!!.dartExecutor.binaryMessenger, "social.coves/ime"
+            )
+            // A hide before the first composer opens must never be replayed.
+            channel.resizeChannelBuffer(0)
+            channel.setWarnsOnChannelOverflow(false)
+            var visible = false
+            findViewById<View>(android.R.id.content).setOnApplyWindowInsetsListener { view, insets ->
+                val showing = insets.isVisible(WindowInsets.Type.ime())
+                if (visible && !showing && view.hasWindowFocus()) {
+                    channel.invokeMethod("hiding", null)
+                }
+                visible = showing
+                view.onApplyWindowInsets(insets)
+            }
+        }
     }
 
     override fun onResume() {

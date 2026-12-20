@@ -56,6 +56,7 @@ class RichTextRenderer extends StatefulWidget {
     this.linkStyle,
     this.images,
     this.galleryFirstInLightbox = false,
+    this.revealedSpoilers,
     super.key,
   });
 
@@ -95,6 +96,11 @@ class RichTextRenderer extends StatefulWidget {
   /// image's lightbox pages the gallery before the placements
   final bool galleryFirstInLightbox;
 
+  /// The revealed spoilers, owned by the caller so a reveal survives a switch
+  /// to another renderer of the same text and facets; the renderer keeps its
+  /// own when null. Its entries are the renderer's own range keys.
+  final Set<String>? revealedSpoilers;
+
   @override
   State<RichTextRenderer> createState() => _RichTextRendererState();
 }
@@ -133,8 +139,12 @@ class _RichTextRendererState extends State<RichTextRenderer> {
   /// Track all gesture recognizers for proper disposal
   final List<GestureRecognizer> _recognizers = [];
 
-  /// Spoiler ranges ("charStart:charEnd") the user has revealed
-  final Set<String> _revealedSpoilers = {};
+  /// Spoiler ranges ("charStart:charEnd") the user has revealed, when the
+  /// caller does not own them
+  final Set<String> _ownRevealedSpoilers = {};
+
+  Set<String> get _revealedSpoilers =>
+      widget.revealedSpoilers ?? _ownRevealedSpoilers;
 
   /// Resolved facets/blocks cached across rebuilds (provider-driven feed
   /// rebuilds must not redo the byte-to-char resolution work)
@@ -191,25 +201,27 @@ class _RichTextRendererState extends State<RichTextRenderer> {
 
     // Compact mode: a single Text.rich so maxLines/ellipsis work
     if (widget.maxLines != null) {
-      return Text.rich(
-        TextSpan(
-          children: [
-            for (final (start, end) in previewTextRanges(
-              widget.text,
-              widget.images,
-            ))
-              ..._inlineSpans(
-                context,
-                start,
-                end,
-                resolved,
-                approximateBlocks: true,
-              ),
-          ],
-          style: widget.style,
+      return QuotableParagraph.wrap(
+        Text.rich(
+          TextSpan(
+            children: [
+              for (final (start, end) in previewTextRanges(
+                widget.text,
+                widget.images,
+              ))
+                ..._inlineSpans(
+                  context,
+                  start,
+                  end,
+                  resolved,
+                  approximateBlocks: true,
+                ),
+            ],
+            style: widget.style,
+          ),
+          maxLines: widget.maxLines,
+          overflow: widget.overflow,
         ),
-        maxLines: widget.maxLines,
-        overflow: widget.overflow,
       );
     }
 
@@ -222,13 +234,15 @@ class _RichTextRendererState extends State<RichTextRenderer> {
 
     // No block structure: keep the single-Text.rich shape
     if (blocks.isEmpty) {
-      return Text.rich(
-        TextSpan(
-          children: _inlineSpans(context, 0, widget.text.length, resolved),
-          style: widget.style,
+      return QuotableParagraph.wrap(
+        Text.rich(
+          TextSpan(
+            children: _inlineSpans(context, 0, widget.text.length, resolved),
+            style: widget.style,
+          ),
+          maxLines: widget.maxLines,
+          overflow: widget.overflow,
         ),
-        maxLines: widget.maxLines,
-        overflow: widget.overflow,
       );
     }
 
@@ -537,10 +551,12 @@ class _RichTextRendererState extends State<RichTextRenderer> {
     }
 
     widgets.add(
-      Text.rich(
-        TextSpan(
-          children: _inlineSpans(context, s, e, inlineFacets),
-          style: baseStyle,
+      QuotableParagraph.wrap(
+        Text.rich(
+          TextSpan(
+            children: _inlineSpans(context, s, e, inlineFacets),
+            style: baseStyle,
+          ),
         ),
       ),
     );
@@ -702,10 +718,12 @@ class _RichTextRendererState extends State<RichTextRenderer> {
       height: 1.3,
     );
 
-    return Text.rich(
-      TextSpan(
-        children: _inlineSpans(context, block.start, block.end, inlineFacets),
-        style: headingStyle,
+    return QuotableParagraph.wrap(
+      Text.rich(
+        TextSpan(
+          children: _inlineSpans(context, block.start, block.end, inlineFacets),
+          style: headingStyle,
+        ),
       ),
     );
   }
@@ -722,6 +740,14 @@ class _RichTextRendererState extends State<RichTextRenderer> {
       (baseStyle ?? const TextStyle()).copyWith(color: palette.textPrimary),
     );
     final language = feature.language;
+    final code = Text.rich(
+      // Code is literal (no inline facet styling), except spoilers:
+      // concealment beats literalness, so spoiler ranges are
+      // redacted here too instead of leaking in plain sight
+      TextSpan(children: _codeBlockSpans(context, block, inlineFacets)),
+      style: codeStyle,
+      softWrap: false,
+    );
 
     return Container(
       width: double.infinity,
@@ -748,15 +774,13 @@ class _RichTextRendererState extends State<RichTextRenderer> {
                 ),
               ),
             ),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Text.rich(
-              // Code is literal (no inline facet styling), except spoilers:
-              // concealment beats literalness, so spoiler ranges are
-              // redacted here too instead of leaking in plain sight
-              TextSpan(children: _codeBlockSpans(context, block, inlineFacets)),
-              style: codeStyle,
-              softWrap: false,
+          // Outside the scroll view, whose own selection container would
+          // drop the quotable text.
+          QuotableParagraph.wrap(
+            code,
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: code,
             ),
           ),
         ],
@@ -831,7 +855,7 @@ class _RichTextRendererState extends State<RichTextRenderer> {
 
       if (revealed) {
         spans.add(
-          TextSpan(
+          UnquotableTextSpan(
             text: text.substring(segStart, segEnd),
             style: TextStyle(
               backgroundColor: palette.recessed.withValues(alpha: 0.5),
@@ -845,7 +869,7 @@ class _RichTextRendererState extends State<RichTextRenderer> {
             .first
             .reason;
         spans.add(
-          TextSpan(
+          UnquotableTextSpan(
             text: _concealed(text.substring(segStart, segEnd)),
             style: TextStyle(
               color: Colors.transparent,
@@ -1077,12 +1101,20 @@ class _RichTextRendererState extends State<RichTextRenderer> {
       recognizer = tapRecognizer;
     }
 
-    return TextSpan(
-      text: runText,
-      style: style,
-      recognizer: recognizer,
-      semanticsLabel: semanticsLabel,
-    );
+    // Quoting a selection leaves a spoiler out, concealed or revealed.
+    return spoiler != null
+        ? UnquotableTextSpan(
+            text: runText,
+            style: style,
+            recognizer: recognizer,
+            semanticsLabel: semanticsLabel,
+          )
+        : TextSpan(
+            text: runText,
+            style: style,
+            recognizer: recognizer,
+            semanticsLabel: semanticsLabel,
+          );
   }
 
   /// Structural DID shape (method + method-specific id); mentions with DIDs

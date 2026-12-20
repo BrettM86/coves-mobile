@@ -74,8 +74,13 @@ class CommentThread extends StatelessWidget {
   /// Set of comment URIs with an in-flight "load more replies" fetch
   final Set<String> loadingMoreReplies;
 
-  /// Callback when a comment is tapped (for reply functionality)
-  final void Function(ThreadViewComment)? onCommentTap;
+  /// Callback when a comment is tapped (for reply functionality), with the
+  /// comment's ancestors, root first, excluding the comment itself
+  final void Function(
+    ThreadViewComment comment,
+    List<ThreadViewComment> ancestors,
+  )?
+  onCommentTap;
 
   /// Set of collapsed comment URIs
   final Set<String> collapsedComments;
@@ -183,7 +188,9 @@ class CommentThread extends StatelessWidget {
             comment: thread.comment,
             depth: depth,
             currentTime: currentTime,
-            onTap: onCommentTap != null ? () => onCommentTap!(thread) : null,
+            onTap: onCommentTap != null
+                ? () => onCommentTap!(thread, ancestors)
+                : null,
             onLongPress: onCollapseToggle != null
                 ? () => onCollapseToggle!(thread.comment.uri)
                 : null,

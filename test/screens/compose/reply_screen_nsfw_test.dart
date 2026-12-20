@@ -34,7 +34,7 @@ CommentView _nsfwComment() => CommentView(
   stats: const CommentStats(),
 );
 
-final Finder _nsfwSwitch = find.bySemanticsLabel('NSFW');
+final _nsfwSwitch = find.semantics.byLabel('NSFW');
 
 void main() {
   late ReplyScreenHarness harness;
@@ -55,17 +55,17 @@ void main() {
       },
     );
 
-    expect(_nsfwSwitch, findsOneWidget, reason: 'the NSFW switch');
+    expect(_nsfwSwitch, findsOne, reason: 'the NSFW switch');
     expect(
-      tester.getSemantics(_nsfwSwitch),
+      _nsfwSwitch.evaluate().single,
       isSemantics(label: 'NSFW', hasToggledState: true, isToggled: false),
     );
 
-    await tester.tap(_nsfwSwitch);
+    tester.semantics.tap(_nsfwSwitch);
     await tester.pump();
     await tester.enterText(find.byType(EditableText), 'A sensitive reply');
     await tester.pump();
-    await tester.tap(find.text('Send'));
+    await tester.tap(find.text('Reply'));
     await tester.pumpAndSettle();
 
     expect(submissions, [('A sensitive reply', true)]);
@@ -89,7 +89,7 @@ void main() {
         submissions.add(isNsfw);
       },
     );
-    await tester.tap(_nsfwSwitch);
+    await tester.tap(find.text('NSFW'));
     await tester.pump();
     await tester.enterText(find.byType(EditableText), 'Hi @alice.test');
     await tester.pump();
@@ -97,18 +97,22 @@ void main() {
     await tapSendAndPumpUntilInFlight(tester);
 
     expect(
-      tester.getSemantics(_nsfwSwitch),
+      _nsfwSwitch.evaluate().single,
       isSemantics(
         label: 'NSFW',
         hasToggledState: true,
         isToggled: true,
         hasEnabledState: true,
         isEnabled: false,
+        hasTapAction: false,
       ),
       reason: 'the switch is disabled while sending',
     );
-    await tester.tap(_nsfwSwitch, warnIfMissed: false);
-    await tester.pump();
+    for (final target in [find.text('NSFW'), find.byType(Switch)]) {
+      await tester.tap(target, warnIfMissed: false);
+      await tester.pump();
+      expect(tester.widget<Switch>(find.byType(Switch)).value, isTrue);
+    }
 
     lookup.complete('did:plc:alice');
     await tester.pumpAndSettle();
@@ -136,13 +140,13 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(_nsfwSwitch, findsOneWidget, reason: 'the NSFW switch');
+    expect(_nsfwSwitch, findsOne, reason: 'the NSFW switch');
     expect(
-      tester.getSemantics(_nsfwSwitch),
+      _nsfwSwitch.evaluate().single,
       isSemantics(label: 'NSFW', hasToggledState: true, isToggled: true),
     );
 
-    await tester.tap(_nsfwSwitch);
+    tester.semantics.tap(_nsfwSwitch);
     await tester.pump();
     await tester.tap(find.text('Save'));
     await tester.pumpAndSettle();

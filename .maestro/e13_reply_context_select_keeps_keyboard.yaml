@@ -1,0 +1,77 @@
+# Section E — check 13: long-pressing a word in the reply screen's context
+# preview selects text without taking focus from the editor, so the focused
+# bar (and its Hide keyboard button) stays; Hide keyboard then unfocuses the
+# editor. "Hide keyboard" is only in the bar while the editor has focus, so
+# its visibility stands in for "keyboard still up".
+# Requires sign-in and a "QA c2 comment <timestamp>" in the !science NASA
+# thread (run a1 then c2 on a fresh fixture). Creates no content:
+# the flow ends with Cancel.
+# NOTE: never use hideKeyboard here — Maestro implements it as a BACK press
+# on Android.
+appId: social.coves.dev
+---
+- retry:
+    maxRetries: 2
+    commands:
+      - launchApp:
+          stopApp: true
+      - extendedWaitUntil:
+          visible: "Discover feed.*"
+          timeout: 30000
+- runFlow:
+    file: subflows/open_science_post.yaml
+    env:
+      QUERY: "NASA delays"
+      TITLE: "NASA delays .*Swift telescope.*"
+- extendedWaitUntil:
+    visible: "View [0-9]+ comments?[\\s\\S]*"
+    timeout: 20000
+- tapOn: "View [0-9]+ comments?[\\s\\S]*"
+# --- open a reply to a text comment ---
+# Target a c2 comment by its text, not the first comment: e11_reply_image
+# leaves an image comment at the top of this thread, and tapping that opens
+# the image viewer.
+- scrollUntilVisible:
+    element:
+      text: "[\\s\\S]*QA c2 comment [0-9]+[\\s\\S]*collapse thread[\\s\\S]*"
+    direction: DOWN
+    timeout: 20000
+    centerElement: true
+- tapOn:
+    text: "[\\s\\S]*QA c2 comment [0-9]+[\\s\\S]*collapse thread[\\s\\S]*"
+    index: 0
+- extendedWaitUntil:
+    visible: "Send comment[\\s\\S]*"
+    timeout: 15000
+- waitForAnimationToEnd:
+    timeout: 5000
+- extendedWaitUntil:
+    visible: "Hide keyboard"
+    timeout: 5000
+- takeScreenshot: build/maestro/e13_reply_focused
+# --- long-press a word in the context preview ---
+# The context pane opens in Peek: the parent's author row, then its first
+# text line at 14% of the screen height (y 305-357 of 2400 on the
+# emulator); 20% across lands on "c2"/"comment".
+- longPressOn:
+    point: "20%,14%"
+- waitForAnimationToEnd:
+    timeout: 3000
+# A selection was made: the text-selection toolbar is up
+- extendedWaitUntil:
+    visible: "Copy"
+    timeout: 5000
+- takeScreenshot: build/maestro/e13_context_selected
+# The editor kept focus: the focused bar is still showing
+- assertVisible: "Hide keyboard"
+- assertVisible: "Send comment[\\s\\S]*"
+# --- Hide keyboard unfocuses the editor ---
+- tapOn: "Hide keyboard"
+- extendedWaitUntil:
+    notVisible: "Hide keyboard"
+    timeout: 5000
+- takeScreenshot: build/maestro/e13_keyboard_hidden
+- tapOn: "Cancel"
+- extendedWaitUntil:
+    notVisible: "Send comment[\\s\\S]*"
+    timeout: 15000

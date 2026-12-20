@@ -17,6 +17,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:mockito/mockito.dart';
 import 'package:provider/provider.dart';
 
@@ -72,10 +73,14 @@ class ReplyScreenHarness {
   }
 
   /// Pumps a base route; ReplyScreen is pushed on top so pops are visible.
-  /// A [cacheManager] is scoped over the app with [ImageCacheScope]
+  /// A [cacheManager] is scoped over the app with [ImageCacheScope]. With
+  /// [mentionRoutes] the app is a GoRouter app whose `/profile/:actor` and
+  /// `/community/:identifier` routes show `profile:<actor>` and
+  /// `community:<identifier>`, so a mention tap's navigation is visible.
   Future<void> pumpBase(
     WidgetTester tester, {
     BaseCacheManager? cacheManager,
+    bool mentionRoutes = false,
   }) async {
     // Without a mock handler, HapticFeedback.lightImpact() never completes
     // in widget tests
@@ -90,11 +95,39 @@ class ReplyScreenHarness {
       ),
     );
 
-    final Widget app = MaterialApp(
-      theme: AppTheme.dark,
-      navigatorKey: navigatorKey,
-      home: const Scaffold(body: Text('base route')),
-    );
+    final Widget app;
+    if (mentionRoutes) {
+      final router = GoRouter(
+        navigatorKey: navigatorKey,
+        routes: [
+          GoRoute(
+            path: '/',
+            builder: (context, state) =>
+                const Scaffold(body: Text('base route')),
+          ),
+          GoRoute(
+            path: '/profile/:actor',
+            builder: (context, state) => Scaffold(
+              body: Text('profile:${state.pathParameters['actor']}'),
+            ),
+          ),
+          GoRoute(
+            path: '/community/:identifier',
+            builder: (context, state) => Scaffold(
+              body: Text('community:${state.pathParameters['identifier']}'),
+            ),
+          ),
+        ],
+      );
+      addTearDown(router.dispose);
+      app = MaterialApp.router(theme: AppTheme.dark, routerConfig: router);
+    } else {
+      app = MaterialApp(
+        theme: AppTheme.dark,
+        navigatorKey: navigatorKey,
+        home: const Scaffold(body: Text('base route')),
+      );
+    }
     await tester.pumpWidget(
       MultiProvider(
         providers: [
@@ -110,9 +143,11 @@ class ReplyScreenHarness {
     );
   }
 
+  /// Pushes ReplyScreen replying to [comment], or to [post] when given
   Future<void> pushReply(
     WidgetTester tester, {
-    required ThreadViewComment comment,
+    ThreadViewComment? comment,
+    FeedViewPost? post,
     Future<void> Function(
       String content,
       List<RichTextFacet> facets,
@@ -125,6 +160,7 @@ class ReplyScreenHarness {
       navigatorKey.currentState!.push(
         MaterialPageRoute<void>(
           builder: (_) => ReplyScreen(
+            post: post,
             comment: comment,
             commentsProvider: commentsProvider,
             onSubmit:
@@ -160,6 +196,17 @@ class ReplyScreenHarness {
       ),
     );
     await tester.pumpAndSettle();
+  }
+
+  /// Runs every listener added to the auth provider, as its
+  /// notifyListeners would. Call it at most once per test: it captures
+  /// through `verify`, which does not match the same calls again.
+  void notifyAuthListeners() {
+    final listeners = verify(mockAuthProvider.addListener(captureAny)).captured
+        .cast<VoidCallback>();
+    for (final listener in listeners) {
+      listener();
+    }
   }
 
   /// Pushes a reply to [parentUri], recording every submission as its
@@ -200,20 +247,25 @@ ThreadViewComment createComment(String uri) {
   );
 }
 
-/// The Send pill's tap target (nearest GestureDetector around 'Send')
+/// The header Reply pill's tap target (nearest GestureDetector around
+/// 'Reply')
 GestureDetector sendButton(WidgetTester tester) {
   return tester.widget<GestureDetector>(
     find
-        .ancestor(of: find.text('Send'), matching: find.byType(GestureDetector))
+        .ancestor(
+          of: find.text('Reply'),
+          matching: find.byType(GestureDetector),
+        )
         .first,
   );
 }
 
-/// Taps Send and pumps a bounded number of frames: the in-flight spinner
-/// animates indefinitely, so pumpAndSettle would time out. Two frames
-/// cover the mention lookup, the onSubmit call, and the rebuild.
+/// Taps the header Reply pill and pumps a bounded number of frames: the
+/// in-flight spinner animates indefinitely, so pumpAndSettle would time
+/// out. Two frames cover the mention lookup, the onSubmit call, and the
+/// rebuild.
 Future<void> tapSendAndPumpUntilInFlight(WidgetTester tester) async {
-  await tester.tap(find.text('Send'));
+  await tester.tap(find.text('Reply'));
   await tester.pump();
   await tester.pump();
 }

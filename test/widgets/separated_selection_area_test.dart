@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:coves_flutter/constants/app_theme.dart';
 import 'package:coves_flutter/widgets/separated_selection_area.dart';
 import 'package:flutter/gestures.dart';
@@ -83,6 +85,22 @@ Future<void> _tapToolbar(WidgetTester tester, String label) async {
   await tester.pump(kDoubleTapTimeout + const Duration(milliseconds: 1));
 }
 
+/// The labels of the open context menu's items, in logical order, read
+/// from the toolbar's items rather than from where they are drawn.
+List<String> _menuLabels(WidgetTester tester) {
+  final toolbar = find.byType(AdaptiveTextSelectionToolbar);
+  expect(toolbar, findsOneWidget, reason: 'the context menu');
+  final items = tester
+      .widget<AdaptiveTextSelectionToolbar>(toolbar)
+      .buttonItems;
+  expect(items, isNotNull, reason: 'the context menu lists its items');
+  final context = tester.element(toolbar);
+  return [
+    for (final item in items!)
+      AdaptiveTextSelectionToolbar.getButtonLabel(context, item),
+  ];
+}
+
 Future<void> _selectAllAndCopy(
   WidgetTester tester,
   String text,
@@ -94,7 +112,7 @@ Future<void> _selectAllAndCopy(
 }
 
 /// Global rects of the Material selection handles currently drawn in the
-/// overlay with a non-zero opacity.
+/// overlay: non-zero opacity, and following a connected leader.
 List<Rect> _visibleHandleRects(WidgetTester tester) {
   final handles = find.byWidgetPredicate(
     (widget) =>
@@ -107,6 +125,12 @@ List<Rect> _visibleHandleRects(WidgetTester tester) {
     element.visitAncestorElements((ancestor) {
       final widget = ancestor.widget;
       if (widget is FadeTransition && widget.opacity.value == 0) {
+        visible = false;
+        return false;
+      }
+      if (widget is CompositedTransformFollower &&
+          !widget.showWhenUnlinked &&
+          widget.link.leader == null) {
         visible = false;
         return false;
       }
@@ -476,5 +500,363 @@ void main() {
 
     expect(controller.offset, greaterThan(0));
     _expectNoSelectionUi(tester);
+  }, variant: android);
+
+  testWidgets('selecting in a default region clears a focusable: false '
+      'region\'s selection, and its stale handles no longer block the default '
+      'region', (tester) async {
+    addTearDown(tester.view.reset);
+    // No padding between the regions, so the first region's end handle
+    // hangs below its text line over the second region.
+    await _pumpApp(
+      tester,
+      const Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(height: 200),
+          SeparatedSelectionArea(
+            focusable: false,
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(32, 32, 32, 0),
+              child: Text('first region text'),
+            ),
+          ),
+          SeparatedSelectionArea(
+            key: _secondRegionKey,
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(32, 0, 32, 32),
+              child: Text('second region text and more words'),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    await _longPressWord(tester, 'first region text', 'first');
+    final firstHandles = await _pumpUntilHandlesVisible(tester);
+    final firstEndHandle = firstHandles.reduce(
+      (a, b) => a.left >= b.left ? a : b,
+    );
+    // Inside the first region's end-handle touch target, over the second
+    // region.
+    final underFirstHandle = firstEndHandle.bottomCenter + const Offset(0, 6);
+    expect(
+      tester.getRect(find.byKey(_secondRegionKey)).contains(underFirstHandle),
+      isTrue,
+      reason: 'point under the first region handle is over the second region',
+    );
+
+    await _longPressWord(tester, 'second region text and more words', 'words');
+
+    expect(_paragraph(tester, 'first region text').selections, isEmpty);
+    expect(
+      _paragraph(tester, 'second region text and more words').selections,
+      isNotEmpty,
+    );
+    final secondHandles = await _pumpUntilHandlesVisible(tester);
+    final secondBounds = tester.getRect(find.byKey(_secondRegionKey));
+    for (final handle in secondHandles) {
+      expect(
+        _containsRect(secondBounds, handle),
+        isTrue,
+        reason: 'handle $handle within second region $secondBounds',
+      );
+    }
+
+    final hit = HitTestResult();
+    tester.binding.hitTestInView(hit, underFirstHandle, tester.view.viewId);
+    final secondParagraph = _paragraph(
+      tester,
+      'second region text and more words',
+    );
+    expect(
+      hit.path.any((entry) => entry.target == secondParagraph),
+      isTrue,
+      reason:
+          'the cleared region no longer keeps the second region out of '
+          'hit testing',
+    );
+  }, variant: android);
+
+  testWidgets('dragging a focusable: false region\'s end handle from the edge '
+      'of its touch target over another region extends the selection', (
+    tester,
+  ) async {
+    addTearDown(tester.view.reset);
+    final copied = _captureClipboard(tester);
+    await _pumpApp(
+      tester,
+      const Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(height: 200),
+          SeparatedSelectionArea(
+            focusable: false,
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(32, 32, 32, 0),
+              child: Text('first region text'),
+            ),
+          ),
+          SeparatedSelectionArea(
+            key: _secondRegionKey,
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(32, 0, 32, 32),
+              child: Text('second region text second region text'),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    await _longPressWord(tester, 'first region text', 'first');
+    final handles = await _pumpUntilHandlesVisible(tester);
+    final endHandle = handles.reduce((a, b) => a.left >= b.left ? a : b);
+    final start = endHandle.bottomCenter + const Offset(0, 6);
+    expect(
+      tester.getRect(find.byKey(_secondRegionKey)).contains(start),
+      isTrue,
+      reason: 'start point over the second region',
+    );
+
+    final region = _wordRect(tester, 'first region text', 'region');
+    final target = Offset(region.right, region.bottom);
+    await tester.dragFrom(start, target - endHandle.topLeft);
+    await tester.pumpAndSettle();
+
+    expect(_paragraph(tester, 'first region text').selections, isNotEmpty);
+    await _tapToolbar(tester, 'Copy');
+    expect(copied, ['first region']);
+  }, variant: android);
+
+  testWidgets('pushing a route clears a focusable: false region\'s selection '
+      'and it stays cleared after the pop', (tester) async {
+    addTearDown(tester.view.reset);
+    await _pumpApp(
+      tester,
+      const SeparatedSelectionArea(focusable: false, child: Text('alpha one')),
+    );
+    RenderParagraph paragraph() => tester.renderObject<RenderParagraph>(
+      find.descendant(
+        of: find.text('alpha one', skipOffstage: false),
+        matching: find.byType(RichText, skipOffstage: false),
+      ),
+    );
+
+    await _longPressWord(tester, 'alpha one', 'alpha');
+    await _pumpUntilHandlesVisible(tester);
+    expect(paragraph().selections, isNotEmpty);
+
+    final navigator = tester.state<NavigatorState>(find.byType(Navigator));
+    unawaited(
+      navigator.push(
+        MaterialPageRoute<void>(
+          builder: (_) => const Scaffold(body: Text('pushed page')),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('pushed page'), findsOneWidget);
+    expect(paragraph().selections, isEmpty, reason: 'selection while covered');
+    _expectNoSelectionUi(tester);
+
+    navigator.pop();
+    await tester.pumpAndSettle();
+
+    expect(paragraph().selections, isEmpty, reason: 'selection after the pop');
+    _expectNoSelectionUi(tester);
+  }, variant: android);
+
+  // (label, region, canRequestFocus); the default row guards the
+  // unchanged default path, including focus on long-press.
+  for (final (label, region, canRequestFocus) in [
+    (
+      'focusable: false',
+      const SeparatedSelectionArea(focusable: false, child: Text('alpha one')),
+      false,
+    ),
+    ('default', const SeparatedSelectionArea(child: Text('alpha one')), true),
+  ]) {
+    testWidgets('$label gives the region\'s SelectableRegion a focus node '
+        'with canRequestFocus $canRequestFocus', (tester) async {
+      addTearDown(tester.view.reset);
+      await _pumpApp(tester, region);
+
+      final focusNode = tester
+          .widget<SelectableRegion>(find.byType(SelectableRegion))
+          .focusNode!;
+      expect(focusNode.canRequestFocus, canRequestFocus);
+
+      if (canRequestFocus) {
+        await _longPressWord(tester, 'alpha one', 'alpha');
+        expect(focusNode.hasFocus, isTrue);
+      }
+    }, variant: android);
+  }
+
+  testWidgets('with extraMenuItemsBuilder the menu appends the extra item '
+      'after Copy, Share and Select all', (tester) async {
+    addTearDown(tester.view.reset);
+    await _pumpApp(
+      tester,
+      SeparatedSelectionArea(
+        extraMenuItemsBuilder: (context, area) => [
+          ContextMenuButtonItem(label: 'Probe', onPressed: () {}),
+        ],
+        child: const Text('alpha one'),
+      ),
+    );
+
+    await _longPressWord(tester, 'alpha one', 'alpha');
+
+    expect(_menuLabels(tester), ['Copy', 'Share', 'Select all', 'Probe']);
+  }, variant: android);
+
+  testWidgets('scrolling inside the reply region dismisses the menu but '
+      'keeps the selection', (tester) async {
+    addTearDown(tester.view.reset);
+    await _pumpApp(
+      tester,
+      SingleChildScrollView(
+        child: SeparatedSelectionArea(
+          focusable: false,
+          extraMenuItemsBuilder: (context, area) => [
+            ContextMenuButtonItem(label: 'Quote in reply', onPressed: () {}),
+          ],
+          child: const Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SizedBox(height: 100),
+              Text('alpha one'),
+              SizedBox(height: 2000),
+            ],
+          ),
+        ),
+      ),
+    );
+    await _longPressWord(tester, 'alpha one', 'alpha');
+    expect(_menuLabels(tester), contains('Quote in reply'));
+
+    await tester.dragFrom(const Offset(200, 600), const Offset(0, -300));
+    await tester.pumpAndSettle();
+
+    expect(tester.getBottomLeft(find.text('alpha one')).dy, lessThan(0));
+    expect(_paragraph(tester, 'alpha one').selections, isNotEmpty);
+    expect(find.byType(AdaptiveTextSelectionToolbar), findsNothing);
+  }, variant: android);
+
+  testWidgets('after its Scrollable replaces its scroll position, scrolling '
+      'the selection out of view still hides its handles', (tester) async {
+    addTearDown(tester.view.reset);
+    final controller = ScrollController();
+    addTearDown(controller.dispose);
+    ScrollPhysics physics = const ClampingScrollPhysics();
+    late StateSetter setPhysics;
+    await _pumpApp(
+      tester,
+      StatefulBuilder(
+        builder: (context, setState) {
+          setPhysics = setState;
+          return SingleChildScrollView(
+            controller: controller,
+            physics: physics,
+            child: const Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SizedBox(height: 100),
+                SeparatedSelectionArea(child: Text('alpha one')),
+                SizedBox(height: 2000),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+    await _longPressWord(tester, 'alpha one', 'alpha');
+    await _pumpUntilHandlesVisible(tester);
+    final oldPosition = controller.position;
+
+    // New physics make the Scrollable replace its position.
+    setPhysics(() => physics = const BouncingScrollPhysics());
+    await tester.pump();
+    expect(
+      controller.position,
+      isNot(same(oldPosition)),
+      reason: 'setup: the Scrollable has a new position',
+    );
+    controller.jumpTo(600);
+    await tester.pump();
+    await tester.pump();
+
+    expect(
+      _visibleHandleRects(tester),
+      isEmpty,
+      reason: 'handles of a selection scrolled out of view',
+    );
+  }, variant: android);
+
+  testWidgets('in a scroll below a 200px header, a selection at the top or '
+      "near the bottom of the scroll opens its toolbar inside the scroll's "
+      'viewport', (tester) async {
+    addTearDown(tester.view.reset);
+    // The viewport spans 200 to 500. At its top the toolbar has no room
+    // above the selection; near its bottom it has no room below.
+    for (final (label, above) in [
+      ('a selection at the viewport top', 0.0),
+      ('a selection near the viewport bottom', 240.0),
+    ]) {
+      await _pumpApp(
+        tester,
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const SizedBox(height: 200),
+            SizedBox(
+              height: 300,
+              child: SingleChildScrollView(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    SizedBox(height: above),
+                    const SeparatedSelectionArea(child: Text('alpha one')),
+                    const SizedBox(height: 2000),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+
+      await _longPressWord(tester, 'alpha one', 'alpha');
+
+      final copy = tester.getRect(find.text('Copy'));
+      expect(
+        copy.top,
+        greaterThanOrEqualTo(200),
+        reason:
+            '$label: the toolbar item $copy is at or below the viewport '
+            'top',
+      );
+      expect(
+        copy.bottom,
+        lessThanOrEqualTo(500),
+        reason: '$label: the toolbar item $copy is above the viewport bottom',
+      );
+      await tester.pumpWidget(const SizedBox.shrink());
+    }
+  }, variant: android);
+
+  testWidgets('guard: without extraMenuItemsBuilder the menu is exactly '
+      'Copy, Share and Select all', (tester) async {
+    addTearDown(tester.view.reset);
+    await _pumpApp(
+      tester,
+      const SeparatedSelectionArea(child: Text('alpha one')),
+    );
+
+    await _longPressWord(tester, 'alpha one', 'alpha');
+
+    expect(_menuLabels(tester), ['Copy', 'Share', 'Select all']);
   }, variant: android);
 }

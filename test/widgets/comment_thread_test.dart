@@ -121,7 +121,8 @@ void main() {
     ThreadViewComment thread, {
     int depth = 0,
     int maxDepth = 5,
-    void Function(ThreadViewComment)? onCommentTap,
+    void Function(ThreadViewComment comment, List<ThreadViewComment> ancestors)?
+    onCommentTap,
     void Function(String uri)? onCollapseToggle,
     void Function(ThreadViewComment, List<ThreadViewComment>)? onContinueThread,
     void Function(ThreadViewComment)? onLoadMoreReplies,
@@ -369,6 +370,67 @@ void main() {
       expect(receivedAncestors, isNotNull);
       // ancestors should NOT include the thread itself
       expect(receivedAncestors, isEmpty);
+    });
+
+    testWidgets('a comment tap passes the comment and its ancestors, root '
+        'first and excluding the comment; a top-level tap passes none', (
+      tester,
+    ) async {
+      // The card awaits a haptic before calling onTap; answer the platform
+      // channel so that await completes under the test binding.
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (methodCall) async => null,
+      );
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          null,
+        ),
+      );
+      final thread = createThread(
+        uri: 'comment/1',
+        content: 'Root comment',
+        replies: [
+          createThread(
+            uri: 'comment/2',
+            content: 'Middle comment',
+            replies: [createThread(uri: 'comment/3', content: 'Deep comment')],
+          ),
+        ],
+      );
+      final cases = <(String, String, List<String>)>[
+        ('Deep comment', 'comment/3', ['comment/1', 'comment/2']),
+        ('Root comment', 'comment/1', []),
+      ];
+      for (final (text, uri, ancestorUris) in cases) {
+        ThreadViewComment? tapped;
+        List<ThreadViewComment>? received;
+        await tester.pumpWidget(
+          createTestWidget(
+            thread,
+            onCommentTap: (comment, ancestors) {
+              tapped = comment;
+              received = ancestors;
+            },
+          ),
+        );
+
+        // The card's own top-right padding, clear of the author link, the
+        // body text and the vote controls.
+        final card = find
+            .ancestor(of: find.text(text), matching: find.byType(CommentCard))
+            .first;
+        await tester.tapAt(tester.getTopRight(card) + const Offset(-4, 4));
+        await tester.pumpAndSettle();
+
+        expect(tapped?.comment.uri, uri, reason: '$text: the comment');
+        expect(
+          received?.map((ancestor) => ancestor.comment.uri).toList(),
+          ancestorUris,
+          reason: '$text: its ancestors, root first',
+        );
+      }
     });
 
     testWidgets('singular reply count reads "Read 1 more reply"', (

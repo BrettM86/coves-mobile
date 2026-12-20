@@ -309,7 +309,7 @@ void main() {
             'the attached image tile',
           );
 
-          await tester.tap(find.text('Send'));
+          await tester.tap(find.text('Reply'));
           await _pumpUntil(
             tester,
             () => commentService.created != null || submitFailure != null,

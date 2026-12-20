@@ -817,7 +817,10 @@ class _CreatePostScreenState extends State<CreatePostScreen>
                       color: palette.surface,
                       child: Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 8),
-                        child: FormattingToolbar(controller: _bodyController),
+                        child: FormattingToolbar(
+                          controller: _bodyController,
+                          editorScrollController: _scrollController,
+                        ),
                       ),
                     )
                   : const SizedBox.shrink(),

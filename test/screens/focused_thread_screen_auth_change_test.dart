@@ -752,7 +752,7 @@ Future<List<Object>> _replyToFocusedAnchor(
   final submissionErrors = <Object>[];
   await runZonedGuarded(
     () =>
-        tester.tap(find.descendant(of: composer, matching: find.text('Send'))),
+        tester.tap(find.descendant(of: composer, matching: find.text('Reply'))),
     (error, stack) => submissionErrors.add(error),
   );
   for (var frame = 0; frame < 10; frame++) {

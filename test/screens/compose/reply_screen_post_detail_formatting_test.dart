@@ -101,12 +101,46 @@ void main() {
     );
   });
 
-  testWidgets('a reply made bold from the post detail screen is sent with '
-      'its bold facet and shows bold once the thread refetches', (
-    tester,
-  ) async {
-    final semantics = tester.ensureSemantics();
-    // The card and the composer await haptics; answer the platform channel
+  /// Mounts PostDetailScreen over a post with one comment, its comments
+  /// served by `api.getComments`.
+  Future<void> pumpPostDetail(WidgetTester tester) => tester.pumpWidget(
+    MultiProvider(
+      providers: [
+        Provider<PostChangeBroadcast>.value(value: PostChangeBroadcast()),
+        ChangeNotifierProvider<AuthProvider>.value(value: auth),
+        ChangeNotifierProvider<VoteProvider>.value(value: votes),
+        ChangeNotifierProvider<BlockProvider>.value(value: blocks),
+        Provider<CommentsProviderCache>.value(value: cache),
+      ],
+      child: MaterialApp(
+        theme: AppTheme.dark,
+        home: PostDetailScreen(
+          sessionStamp: null,
+          post: FeedViewPost(
+            post: PostView(
+              uri: _postUri,
+              cid: _postCid,
+              rkey: 'post',
+              author: AuthorView(did: 'did:plc:author', handle: 'author.test'),
+              community: CommunityRef(did: 'did:plc:community', name: 'test'),
+              createdAt: DateTime(2025),
+              indexedAt: DateTime(2025),
+              record: const PostRecord(content: 'Formatting post'),
+              stats: PostStats(
+                upvotes: 0,
+                downvotes: 0,
+                score: 0,
+                commentCount: 1,
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+
+  /// Answers the platform channel: the card and the composer await haptics.
+  void answerPlatformChannel(WidgetTester tester) {
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
       SystemChannels.platform,
       (methodCall) async => null,
@@ -117,6 +151,14 @@ void main() {
         null,
       ),
     );
+  }
+
+  testWidgets('a reply made bold from the post detail screen is sent with '
+      'its bold facet and shows bold once the thread refetches', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    answerPlatformChannel(tester);
 
     const parentRecord = CommentRecord(content: 'Parent comment');
     var served = CommentsResponse(
@@ -175,44 +217,7 @@ void main() {
       return const CreateCommentResponse(uri: _replyUri, cid: 'reply-cid');
     });
 
-    await tester.pumpWidget(
-      MultiProvider(
-        providers: [
-          Provider<PostChangeBroadcast>.value(value: PostChangeBroadcast()),
-          ChangeNotifierProvider<AuthProvider>.value(value: auth),
-          ChangeNotifierProvider<VoteProvider>.value(value: votes),
-          ChangeNotifierProvider<BlockProvider>.value(value: blocks),
-          Provider<CommentsProviderCache>.value(value: cache),
-        ],
-        child: MaterialApp(
-          theme: AppTheme.dark,
-          home: PostDetailScreen(
-            sessionStamp: null,
-            post: FeedViewPost(
-              post: PostView(
-                uri: _postUri,
-                cid: _postCid,
-                rkey: 'post',
-                author: AuthorView(
-                  did: 'did:plc:author',
-                  handle: 'author.test',
-                ),
-                community: CommunityRef(did: 'did:plc:community', name: 'test'),
-                createdAt: DateTime(2025),
-                indexedAt: DateTime(2025),
-                record: const PostRecord(content: 'Formatting post'),
-                stats: PostStats(
-                  upvotes: 0,
-                  downvotes: 0,
-                  score: 0,
-                  commentCount: 1,
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
+    await pumpPostDetail(tester);
     await tester.pumpAndSettle();
 
     // Tap the parent card's own bottom-left padding, clear of the author
@@ -253,5 +258,104 @@ void main() {
     cache.dispose();
     blocks.dispose();
     semantics.dispose();
+  });
+
+  testWidgets('a reply to a comment 4 deep opens with its 3 ancestors, root '
+      'first, as "3 earlier"; a reply to a top-level comment has none', (
+    tester,
+  ) async {
+    answerPlatformChannel(tester);
+    tester.view.physicalSize = const Size(400, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    const rootUri = 'at://did:plc:author/social.coves.community.comment/root';
+    const c2Uri = 'at://did:plc:author/social.coves.community.comment/c2';
+    const c3Uri = 'at://did:plc:author/social.coves.community.comment/c3';
+    const c4Uri = 'at://did:plc:author/social.coves.community.comment/c4';
+    when(
+      api.getComments(
+        postUri: anyNamed('postUri'),
+        sort: anyNamed('sort'),
+        timeframe: anyNamed('timeframe'),
+        depth: anyNamed('depth'),
+        limit: anyNamed('limit'),
+        cursor: anyNamed('cursor'),
+        parentRkey: anyNamed('parentRkey'),
+      ),
+    ).thenAnswer(
+      (_) async => CommentsResponse(
+        post: null,
+        comments: [
+          _thread(
+            rootUri,
+            const CommentRecord(content: 'Root comment'),
+            replies: [
+              _thread(
+                c2Uri,
+                const CommentRecord(content: 'Second comment'),
+                replies: [
+                  _thread(
+                    c3Uri,
+                    const CommentRecord(content: 'Third comment'),
+                    replies: [
+                      _thread(
+                        c4Uri,
+                        const CommentRecord(content: 'Fourth comment'),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+
+    final cases = <(String, String, List<String>, String?)>[
+      ('Fourth comment', c4Uri, [rootUri, c2Uri, c3Uri], '3 earlier'),
+      ('Root comment', rootUri, [], null),
+    ];
+    for (final (text, uri, ancestorUris, earlier) in cases) {
+      await pumpPostDetail(tester);
+      await tester.pumpAndSettle();
+
+      // Tap the card's own bottom-left padding, clear of the author link,
+      // the body text, the menu and the vote controls
+      final card = find
+          .ancestor(of: find.text(text), matching: find.byType(CommentCard))
+          .first;
+      await tester.ensureVisible(card);
+      await tester.pumpAndSettle();
+      await tester.tapAt(tester.getBottomLeft(card) + const Offset(60, -4));
+      await tester.pumpAndSettle();
+
+      final reply = find.byType(ReplyScreen);
+      expect(reply, findsOneWidget, reason: '$text: the reply screen');
+      final screen = tester.widget<ReplyScreen>(reply);
+      expect(screen.comment?.comment.uri, uri, reason: '$text: the parent');
+      expect(
+        screen.ancestors.map((ancestor) => ancestor.comment.uri).toList(),
+        ancestorUris,
+        reason: '$text: the ancestors, root first',
+      );
+      expect(
+        find.descendant(of: reply, matching: find.textContaining('earlier')),
+        earlier == null ? findsNothing : findsOneWidget,
+        reason: '$text: the "N earlier" control',
+      );
+      if (earlier != null) {
+        expect(
+          find.descendant(of: reply, matching: find.text(earlier)),
+          findsOneWidget,
+          reason: '$text: "$earlier"',
+        );
+      }
+
+      await tester.pumpWidget(const SizedBox.shrink());
+    }
+
+    cache.dispose();
+    blocks.dispose();
   });
 }

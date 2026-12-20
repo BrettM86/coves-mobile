@@ -115,10 +115,10 @@ void main() {
     await setImageAlt(tester, 1, 'a dog');
 
     uploads.failOnceWith['b'] = failure;
-    await tester.tap(find.text('Send'));
+    await tester.tap(find.text('Reply'));
     await settleRealIo(
       tester,
-      until: () => find.text('Send').evaluate().isNotEmpty,
+      until: () => find.text('Reply').evaluate().isNotEmpty,
     );
 
     expect(uploads.calls, ['a', 'b']);
@@ -169,7 +169,7 @@ void main() {
         expect(uploads.calls, ['a', 'b']);
         expect(submitted, isEmpty);
 
-        await tester.tap(find.text('Send'));
+        await tester.tap(find.text('Reply'));
         await settleRealIo(tester, until: () => submitted.isNotEmpty);
 
         expect(uploads.calls, ['a', 'b', 'b']);
