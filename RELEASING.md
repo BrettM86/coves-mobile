@@ -1,8 +1,8 @@
 # Releasing Coves
 
-Mobile follows its own store schedule. The [Coves release policy](https://tangled.org/bretton.dev/coves/blob/main/docs/RELEASES.md)
-leaves the app version and build number in `pubspec.yaml`. You can ship a mobile
-update without cutting matching AppView, web or Tidepool releases.
+Mobile ships independently of [AppView, web and Tidepool milestones](https://tangled.org/bretton.dev/coves/blob/main/docs/RELEASES.md).
+`tool/release` checks both stores and the committed `pubspec.yaml` before
+choosing the next build number. You don't need a matching server tag.
 
 > **This is for maintainers publishing the official Coves builds.** You do not
 > need any of it to build or run Coves from source -- see [README.md](README.md)
