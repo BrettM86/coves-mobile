@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
@@ -183,9 +185,14 @@ class _FormattingToolbarState extends State<FormattingToolbar> {
           if (_stripOpen) {
             // Reserve a touch target each for the header and editor. When
             // two toolbar rows won't fit, replace the buttons temporarily.
-            final height =
-                MediaQuery.sizeOf(context).height -
-                MediaQuery.viewInsetsOf(context).bottom;
+            // A Scaffold strips the keyboard inset from its body's
+            // MediaQuery, so the view's own inset is read too.
+            final view = View.of(context);
+            final keyboard = math.max(
+              MediaQuery.viewInsetsOf(context).bottom,
+              view.viewInsets.bottom / view.devicePixelRatio,
+            );
+            final height = MediaQuery.sizeOf(context).height - keyboard;
             if (height < 4 * kMinInteractiveDimension) {
               return Row(
                 children: [

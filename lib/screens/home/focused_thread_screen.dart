@@ -514,14 +514,23 @@ class _FocusedThreadBodyState extends State<_FocusedThreadBody> {
       return;
     }
 
+    // A send outlives the composer and can outlive this screen, so its
+    // messenger is taken now.
+    final messenger = ScaffoldMessenger.of(context);
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (navigatorContext) => ReplyScreen(
           comment: comment,
           ancestors: chain,
           community: widget.parentPost?.community,
-          onSubmit: (content, facets, embed, {required isNsfw}) =>
-              _submitReply(content, facets, embed, comment, isNsfw: isNsfw),
+          onSubmit: (content, facets, embed, {required isNsfw}) => _submitReply(
+            messenger,
+            content,
+            facets,
+            embed,
+            comment,
+            isNsfw: isNsfw,
+          ),
           commentsProvider: context.read<CommentsProvider>(),
         ),
       ),
@@ -532,13 +541,13 @@ class _FocusedThreadBodyState extends State<_FocusedThreadBody> {
   /// the anchor's subtree again so the reply shows here. Rethrows a failure
   /// so the composer stays open.
   Future<void> _submitReply(
+    ScaffoldMessengerState messenger,
     String content,
     List<RichTextFacet> facets,
     ImagesEmbedInput? embed,
     ThreadViewComment parent, {
     required bool isNsfw,
   }) async {
-    final messenger = ScaffoldMessenger.of(context);
     try {
       await widget.commentsProvider.createComment(
         content: content,
@@ -566,12 +575,13 @@ class _FocusedThreadBodyState extends State<_FocusedThreadBody> {
 
   /// Open the edit screen for the viewer's own [comment]
   void _openEditComment(CommentView comment) {
+    final messenger = ScaffoldMessenger.of(context);
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (navigatorContext) => ReplyScreen(
           editing: comment,
           onSubmit: (content, facets, _, {required isNsfw}) =>
-              _submitEdit(content, facets, comment, isNsfw: isNsfw),
+              _submitEdit(messenger, content, facets, comment, isNsfw: isNsfw),
           commentsProvider: widget.commentsProvider,
         ),
       ),
@@ -583,12 +593,12 @@ class _FocusedThreadBodyState extends State<_FocusedThreadBody> {
   /// comment may be on [_thread] or an ancestor row without being in that
   /// tree. Rethrows a failure so the composer stays open.
   Future<void> _submitEdit(
+    ScaffoldMessengerState messenger,
     String content,
     List<RichTextFacet> facets,
     CommentView comment, {
     required bool isNsfw,
   }) async {
-    final messenger = ScaffoldMessenger.of(context);
     final CommentView updated;
     try {
       updated = await widget.commentsProvider.updateComment(

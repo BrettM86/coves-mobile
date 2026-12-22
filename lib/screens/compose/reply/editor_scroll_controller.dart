@@ -63,12 +63,14 @@ class _EditorPosition extends ScrollPositionWithSingleContext {
   ) {
     final target = controller._resumeOffset;
     // Clamp during layout rather than letting a bounce back into range
-    // look like a user scroll and cancel the saved position.
+    // look like a user scroll and cancel the saved position. Returns true
+    // because RenderEditable never lays out again on false, which would leave
+    // dragging disabled from the size at which the draft still fit.
     if (target != null &&
         viewportDimension > oldPosition.viewportDimension &&
         pixels > maxScrollExtent) {
       correctPixels(maxScrollExtent);
-      return false;
+      return true;
     }
     if (target != null &&
         viewportDimension < oldPosition.viewportDimension &&
@@ -79,7 +81,7 @@ class _EditorPosition extends ScrollPositionWithSingleContext {
       final restored = target.clamp(minScrollExtent, maxScrollExtent);
       if (pixels != restored) {
         correctPixels(restored);
-        return false;
+        return true;
       }
     }
     return super.correctForNewDimensions(oldPosition, newPosition);

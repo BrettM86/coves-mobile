@@ -1046,12 +1046,21 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
       return;
     }
 
-    // Navigate to reply screen with full post context
+    // Navigate to reply screen with full post context. A send outlives the
+    // composer and can outlive this screen, so its messenger is taken now.
+    final messenger = ScaffoldMessenger.of(context);
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (context) => ReplyScreen(
           post: _post,
-          onSubmit: _handleCommentSubmit,
+          onSubmit: (content, facets, embed, {required isNsfw}) =>
+              _handleCommentSubmit(
+                messenger,
+                content,
+                facets,
+                embed,
+                isNsfw: isNsfw,
+              ),
           commentsProvider: _commentsProvider,
         ),
       ),
@@ -1060,13 +1069,12 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
 
   /// Handle comment submission (reply to post)
   Future<void> _handleCommentSubmit(
+    ScaffoldMessengerState messenger,
     String content,
     List<RichTextFacet> facets,
     ImagesEmbedInput? embed, {
     required bool isNsfw,
   }) async {
-    final messenger = ScaffoldMessenger.of(context);
-
     try {
       await _commentsProvider.createComment(
         content: content,
@@ -1092,14 +1100,13 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
 
   /// Handle reply to a comment (nested reply)
   Future<void> _handleCommentReply(
+    ScaffoldMessengerState messenger,
     String content,
     List<RichTextFacet> facets,
     ImagesEmbedInput? embed,
     ThreadViewComment parentComment, {
     required bool isNsfw,
   }) async {
-    final messenger = ScaffoldMessenger.of(context);
-
     try {
       await _commentsProvider.createComment(
         content: content,
@@ -1168,6 +1175,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
     }
 
     // Navigate to reply screen with comment context
+    final messenger = ScaffoldMessenger.of(context);
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (context) => ReplyScreen(
@@ -1176,6 +1184,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
           ancestors: ancestors,
           onSubmit: (content, facets, embed, {required isNsfw}) =>
               _handleCommentReply(
+                messenger,
                 content,
                 facets,
                 embed,
@@ -1190,12 +1199,19 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
 
   /// Open the edit screen for the viewer's own [comment]
   void _openEditComment(CommentView comment) {
+    final messenger = ScaffoldMessenger.of(context);
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (context) => ReplyScreen(
           editing: comment,
           onSubmit: (content, facets, _, {required isNsfw}) =>
-              _handleCommentEdit(content, facets, comment, isNsfw: isNsfw),
+              _handleCommentEdit(
+                messenger,
+                content,
+                facets,
+                comment,
+                isNsfw: isNsfw,
+              ),
           commentsProvider: _commentsProvider,
         ),
       ),
@@ -1204,13 +1220,12 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
 
   /// Save an edit; the provider patches the comment in the loaded tree
   Future<void> _handleCommentEdit(
+    ScaffoldMessengerState messenger,
     String content,
     List<RichTextFacet> facets,
     CommentView comment, {
     required bool isNsfw,
   }) async {
-    final messenger = ScaffoldMessenger.of(context);
-
     try {
       await _commentsProvider.updateComment(
         comment: comment,

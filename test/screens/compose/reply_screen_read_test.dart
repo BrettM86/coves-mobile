@@ -463,6 +463,34 @@ void main() {
     });
   }
 
+  testWidgets('a medium draft resumed from Read at its end still scrolls by '
+      'drag', (tester) async {
+    await pumpReplyPanes(tester, comment: previewLongComment(), inset: 300);
+    final text = _fortyLines.split('\n').take(21).join('\n');
+    _editorController(tester).value = TextEditingValue(
+      text: text,
+      selection: TextSelection.collapsed(offset: text.length),
+    );
+    await tester.pumpAndSettle();
+    final scroll = _editorScroll(tester);
+    scroll.jumpTo(scroll.maxScrollExtent);
+    await tester.pumpAndSettle();
+    expect(scroll.pixels, greaterThan(0));
+
+    await hideReplyKeyboard(tester);
+    await tester.tap(replyDraftStrip);
+    await tester.pumpAndSettle();
+    expect(scroll.maxScrollExtent, 0, reason: 'fits before the IME returns');
+    await stepKeyboardInset(tester, 300);
+    await tester.pumpAndSettle();
+    final resumed = scroll.pixels;
+    expect(resumed, greaterThan(0));
+
+    await tester.drag(replyEditorViewport, const Offset(0, 60));
+    await tester.pumpAndSettle();
+    expect(scroll.pixels, lessThan(resumed));
+  });
+
   testWidgets('no Read before the delayed autofocus: an inset drop then '
       'leaves the strip out, and once focused a keyboard close enters Read', (
     tester,

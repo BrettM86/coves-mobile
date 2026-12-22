@@ -84,6 +84,28 @@ void main() {
       expect(field.enableSuggestions, isTrue);
     });
 
+    toolbarTest('short landscape: the heading strip replaces the button row '
+        'above the keyboard', (tester) async {
+      tester.view.physicalSize = const Size(640, 360);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await pumpScreen(tester);
+      await tester.showKeyboard(bodyEditable);
+      tester.view.viewInsets = const FakeViewPadding(bottom: 200);
+      await tester.pumpAndSettle();
+
+      await tester.tap(button('Heading'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(button('Heading 1'), findsOneWidget);
+      expect(button('Bold'), findsNothing);
+
+      await tester.tap(button('Close headings'));
+      await tester.pumpAndSettle();
+      expect(button('Heading 1'), findsNothing);
+      expect(button('Bold'), findsOneWidget);
+    });
+
     toolbarTest('the toolbar shows only while the body is focused; the title '
         'stays a plain TextField', (tester) async {
       await pumpScreen(tester);

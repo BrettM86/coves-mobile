@@ -3,6 +3,8 @@
 // card shows the saved text while reads still serve the old text. The edit
 // screen's NSFW switch reaches the saved record's self-labels.
 
+import 'dart:async';
+
 import 'package:coves_flutter/constants/app_theme.dart';
 import 'package:coves_flutter/models/comment.dart';
 import 'package:coves_flutter/models/viewer_authority.dart';
@@ -20,6 +22,7 @@ import 'package:coves_flutter/services/coves_api_service.dart';
 import 'package:coves_flutter/services/post_change_broadcast.dart';
 import 'package:coves_flutter/services/streamable_service.dart';
 import 'package:coves_flutter/widgets/comment_card.dart';
+import 'package:coves_flutter/widgets/post_action_bar.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -367,4 +370,105 @@ void main() {
       ],
     });
   });
+
+  // Closing the composer does not stop its send, so the send can reach the
+  // thread's submit handler after the thread itself has been left.
+  for (final focused in [false, true]) {
+    for (final action in ['reply', 'edit', if (!focused) 'comment']) {
+      final from = focused ? 'a focused thread' : 'post detail';
+      editTest('a pending $action still goes out after leaving $from', (
+        tester,
+      ) async {
+        when(
+          commentService.createComment(
+            rootUri: anyNamed('rootUri'),
+            rootCid: anyNamed('rootCid'),
+            parentUri: anyNamed('parentUri'),
+            parentCid: anyNamed('parentCid'),
+            content: anyNamed('content'),
+            contentFacets: anyNamed('contentFacets'),
+            embed: anyNamed('embed'),
+            selfLabels: anyNamed('selfLabels'),
+          ),
+        ).thenAnswer(
+          (_) async => const CreateCommentResponse(
+            uri: 'at://did:plc:viewer/social.coves.community.comment/new',
+            cid: 'cid-new',
+          ),
+        );
+        final provider = cache.acquireProvider(
+          postUri: removalPostUri,
+          postCid: removalPostCid,
+        );
+        await provider.loadComments(refresh: true);
+        await pumpPostDetail(tester, home: const Scaffold());
+        final navigator = tester.state<NavigatorState>(find.byType(Navigator));
+        unawaited(
+          navigator.push(
+            MaterialPageRoute<void>(
+              builder: (_) => focused
+                  ? FocusedThreadScreen(
+                      thread: provider.comments.first,
+                      ancestors: const [],
+                      commentsProvider: provider,
+                      parentPost: removalPost().post,
+                    )
+                  : PostDetailScreen(sessionStamp: null, post: removalPost()),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        switch (action) {
+          case 'reply':
+            await tester.tap(
+              find.descendant(
+                of: _cardOf(_ownUri),
+                matching: find.text(_oldText),
+              ),
+            );
+          case 'comment':
+            await tester.tap(find.byType(CommentPill));
+          case 'edit':
+            await tester.tap(
+              find.descendant(
+                of: _cardOf(_ownUri),
+                matching: find.byTooltip('Comment options'),
+              ),
+            );
+            await tester.pumpAndSettle();
+            await tester.tap(find.text('Edit comment'));
+        }
+        await tester.pumpAndSettle();
+        final submit = tester
+            .widget<ReplyScreen>(find.byType(ReplyScreen))
+            .onSubmit;
+
+        navigator.popUntil((route) => route.isFirst);
+        await tester.pumpAndSettle();
+        // Not awaited: posting a comment waits on timers that only a pump
+        // advances.
+        unawaited(submit(_newText, const [], null, isNsfw: false));
+        await tester.pump(const Duration(seconds: 10));
+        await tester.pumpAndSettle();
+
+        if (action == 'edit') {
+          expect(updates, [(_ownUri, _newText)]);
+        } else {
+          verify(
+            commentService.createComment(
+              rootUri: anyNamed('rootUri'),
+              rootCid: anyNamed('rootCid'),
+              parentUri: anyNamed('parentUri'),
+              parentCid: anyNamed('parentCid'),
+              content: _newText,
+              contentFacets: anyNamed('contentFacets'),
+              embed: anyNamed('embed'),
+              selfLabels: anyNamed('selfLabels'),
+            ),
+          ).called(1);
+        }
+      });
+    }
+  }
 }
