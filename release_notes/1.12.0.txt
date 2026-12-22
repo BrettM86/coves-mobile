@@ -1,0 +1,6 @@
+What's new in 1.12.0
+
+• A redesigned reply screen
+• Expand earlier comments in the thread without leaving your reply
+• Select text and quote it straight into your reply
+• Hide the keyboard to read the full context, then pick up your draft where you left off
