@@ -1,4 +1,6 @@
-What's new in 1.11.1
+What's new in 1.12.0
 
-• Tap anywhere on a post in your feed to open it
-• Fixed comment counts that could show zero or "no comments yet" above existing comments
+• A redesigned reply screen
+• Expand earlier comments in the thread without leaving your reply
+• Select text and quote it straight into your reply
+• Hide the keyboard to read the full context, then pick up your draft where you left off
