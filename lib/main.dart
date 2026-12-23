@@ -484,6 +484,17 @@ class _SystemUiForThemeState extends State<_SystemUiForTheme> {
   Widget build(BuildContext context) => widget.child;
 }
 
+Widget _postLinkBuilder(BuildContext context, GoRouterState state) {
+  final params = state.pathParameters;
+  final commentRkey = params['commentRkey'];
+  return PostDetailLoader.byOwner(
+    postLink: (owner: params['owner']!, rkey: params['rkey']!),
+    commentLink: commentRkey == null
+        ? null
+        : (commenter: params['commenter'], commentRkey: commentRkey),
+  );
+}
+
 // GoRouter configuration factory
 @visibleForTesting
 GoRouter createRouter(
@@ -679,27 +690,14 @@ GoRouter createRouter(
       ),
       // Post and comment links (WebLinkParser): the loader resolves the
       // owner and commenter and finds the post by owner and record key.
+      GoRoute(path: '/post/:owner/:rkey', builder: _postLinkBuilder),
       GoRoute(
-        path: '/post/:owner/:rkey',
-        builder: (context, state) => PostDetailLoader.byOwner(
-          postLink: (
-            owner: state.pathParameters['owner']!,
-            rkey: state.pathParameters['rkey']!,
-          ),
-        ),
+        path: '/post/:owner/:rkey/comment/:commentRkey',
+        builder: _postLinkBuilder,
       ),
       GoRoute(
         path: '/post/:owner/:rkey/comment/:commenter/:commentRkey',
-        builder: (context, state) => PostDetailLoader.byOwner(
-          postLink: (
-            owner: state.pathParameters['owner']!,
-            rkey: state.pathParameters['rkey']!,
-          ),
-          commentLink: (
-            commenter: state.pathParameters['commenter']!,
-            commentRkey: state.pathParameters['commentRkey']!,
-          ),
-        ),
+        builder: _postLinkBuilder,
       ),
       GoRoute(
         path: '/post/:postUri',

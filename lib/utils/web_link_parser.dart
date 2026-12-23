@@ -49,7 +49,7 @@ class WebLinkParser {
       if (isSinglePage) {
         return CommunityLinkDestination(value);
       }
-      return _parsePostPath(segments.sublist(2)) ?? unsupported;
+      return _parsePostPath(segments.sublist(2), uri.fragment) ?? unsupported;
     }
     if (_profilePages.contains(value)) {
       return unsupported;
@@ -76,7 +76,10 @@ class WebLinkParser {
   /// `post/<owner>/<rkey>/comment/<commenter>/<comment rkey>`, the part of a
   /// community path after the community, or null for any other page.
   /// The community itself is not needed to find the post.
-  static WebLinkParseResult? _parsePostPath(List<String> segments) {
+  static WebLinkParseResult? _parsePostPath(
+    List<String> segments,
+    String fragment,
+  ) {
     final isPost = segments.length == 3 && segments[0] == 'post';
     final isComment =
         segments.length == 6 &&
@@ -91,6 +94,18 @@ class WebLinkParser {
       return const MalformedWebLink();
     }
     if (isPost) {
+      const prefix = 'comment-';
+      if (fragment.startsWith(prefix)) {
+        final key = fragment.substring(prefix.length);
+        if (_isRecordKey(key)) {
+          return CommentLinkDestination(
+            owner: owner,
+            rkey: rkey,
+            commenter: null,
+            commentRkey: key,
+          );
+        }
+      }
       return PostLinkDestination(owner: owner, rkey: rkey);
     }
     final commenter = segments[4];
@@ -110,7 +125,8 @@ class WebLinkParser {
   /// or `..` (dot segments are already rejected while decoding).
   static final RegExp _recordKeyPattern = RegExp(r'^[A-Za-z0-9._~:-]{1,512}$');
 
-  static bool _isRecordKey(String value) => _recordKeyPattern.hasMatch(value);
+  static bool _isRecordKey(String value) =>
+      value != '.' && value != '..' && _recordKeyPattern.hasMatch(value);
 
   /// [uri]'s path with every segment replaced by `*` except a first segment
   /// that is a route prefix (`c`, `profile`, `u`), so it can be reported
@@ -246,13 +262,13 @@ final class CommentLinkDestination extends WebLinkDestination {
   final String owner;
   final String rkey;
 
-  /// The comment author's handle or DID.
-  final String commenter;
+  /// Web fragments carry only a key; canonical links also name the author.
+  final String? commenter;
   final String commentRkey;
 
   @override
   String get location => Uri(
-    pathSegments: ['', 'post', owner, rkey, 'comment', commenter, commentRkey],
+    pathSegments: ['', 'post', owner, rkey, 'comment', ?commenter, commentRkey],
   ).toString();
 }
 

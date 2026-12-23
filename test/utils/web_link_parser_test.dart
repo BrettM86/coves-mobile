@@ -11,6 +11,37 @@ const _origins = <({String name, String prefix})>[
 void main() {
   const parser = WebLinkParser(webUrl: 'https://coves.social');
 
+  for (final origin in _origins) {
+    final post = '${origin.prefix}/c/gaming/post/alice.example/abc';
+    test('only valid comment anchors focus a post (${origin.name})', () {
+      final link = parser.parse(
+        Uri.parse('$post?ref=share#comment-xyz'),
+      ) as CommentLinkDestination;
+      expect(link.commenter, isNull);
+      expect(link.commentRkey, 'xyz');
+      for (final fragment in [
+        'other',
+        'comment-',
+        'comment-..',
+        'comment-a%2Fb',
+        'comment-%FF',
+      ]) {
+        expect(
+          parser.parse(Uri.parse('$post#$fragment')),
+          isA<PostLinkDestination>(),
+        );
+      }
+    });
+
+    test('canonical comment wins over a fragment (${origin.name})', () {
+      final link = parser.parse(
+        Uri.parse('$post/comment/bob.example/xyz#comment-other'),
+      ) as CommentLinkDestination;
+      expect(link.commenter, 'bob.example');
+      expect(link.commentRkey, 'xyz');
+    });
+  }
+
   group('B1 community links parse to a community destination', () {
     const rows = <({String description, String path, String identifier})>[
       (description: 'bare local name', path: '/c/gaming', identifier: 'gaming'),

@@ -188,6 +188,48 @@ void main() {
     });
   });
 
+  group('RichTextRenderer - Web Link Navigation', () {
+    const links = {
+      'https://coves.social/c/gaming': 'community:gaming',
+      'https://coves.social/profile/alice.coves.social':
+          'profile:alice.coves.social',
+    };
+    for (final link in links.entries) {
+      testWidgets('tapping ${link.key} pushes in-app and Back returns', (
+        tester,
+      ) async {
+        const label = 'Read more';
+        await tester.pumpWidget(
+          _wrapInRouterApp(
+            RichTextRenderer(
+              text: label,
+              facets: [
+                _createLinkFacetFromText(
+                  fullText: label,
+                  linkText: label,
+                  uri: link.key,
+                ),
+              ],
+            ),
+          ),
+        );
+
+        final source = find.text(label, findRichText: true);
+        await tester.tap(source);
+        await tester.pumpAndSettle();
+
+        expect(mockPlatform.launchedUrls, isEmpty);
+        expect(find.text(link.value), findsOneWidget);
+        expect(source, findsNothing);
+
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(source.hitTestable(), findsOneWidget);
+        expect(find.text(link.value), findsNothing);
+      });
+    }
+  });
+
   group('RichTextRenderer - Link Facet Rendering', () {
     testWidgets(
       'renders link with correct styling (underlined, primary color)',

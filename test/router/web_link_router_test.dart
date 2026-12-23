@@ -8,6 +8,7 @@ import 'package:coves_flutter/screens/auth/login_screen.dart';
 import 'package:coves_flutter/screens/community/community_feed_screen.dart';
 import 'package:coves_flutter/screens/eula_screen.dart';
 import 'package:coves_flutter/screens/home/create_post_screen.dart';
+import 'package:coves_flutter/screens/home/focused_thread_screen.dart';
 import 'package:coves_flutter/screens/home/main_shell_screen.dart';
 import 'package:coves_flutter/screens/home/post_detail_screen.dart';
 import 'package:coves_flutter/screens/home/profile_screen.dart';
@@ -15,6 +16,7 @@ import 'package:coves_flutter/screens/landing_screen.dart';
 import 'package:coves_flutter/screens/moderation/modlog_screen.dart';
 import 'package:coves_flutter/screens/settings/settings_screen.dart';
 import 'package:coves_flutter/services/api_exceptions.dart';
+import 'package:coves_flutter/widgets/comment_card.dart';
 import 'package:coves_flutter/widgets/loading_error_states.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -160,7 +162,11 @@ PostView _linkedPost(String uri, {int commentCount = 0}) => PostView(
   ),
 );
 
-ThreadViewComment _bobComment(String rkey) => ThreadViewComment(
+ThreadViewComment _bobComment(
+  String rkey, {
+  CommentRef? parent,
+  int replyCount = 0,
+}) => ThreadViewComment(
   comment: CommentView(
     uri: 'at://did:plc:bobcoves/social.coves.community.comment/$rkey',
     cid: 'cid-$rkey',
@@ -168,11 +174,12 @@ ThreadViewComment _bobComment(String rkey) => ThreadViewComment(
     createdAt: DateTime.parse('2025-01-02T12:00:00Z'),
     indexedAt: DateTime.parse('2025-01-02T12:00:00Z'),
     author: AuthorView(did: 'did:plc:bobcoves', handle: 'bob.coves.social'),
+    parent: parent,
     post: CommentRef(
       uri: 'at://did:plc:alicecoves/social.coves.community.postv2/3kpost',
       cid: 'cid-3kpost',
     ),
-    stats: const CommentStats(),
+    stats: CommentStats(replyCount: replyCount),
   ),
 );
 
@@ -211,11 +218,11 @@ void _stubPosts(
 }
 
 /// The thread's top-level page is [thread]; a subtree lookup by rkey
-/// answers [subtree].
+/// answers the matching entry in [subtrees].
 void _stubComments(
   NotificationsRouterHarness harness, {
   required List<ThreadViewComment> thread,
-  List<ThreadViewComment> subtree = const [],
+  Map<String, ThreadViewComment> subtrees = const {},
 }) {
   when(
     harness.shell.api.getComments(
@@ -231,7 +238,7 @@ void _stubComments(
     final parent = call.namedArguments[#parentRkey] as String?;
     final cursor = call.namedArguments[#cursor] as String?;
     if (parent != null) {
-      return CommentsResponse(post: null, comments: subtree);
+      return CommentsResponse(post: null, comments: [?subtrees[parent]]);
     }
     return CommentsResponse(
       post: null,
@@ -855,6 +862,48 @@ void main() {
       });
     }
   });
+
+  for (final delivery in LinkDelivery.values) {
+    testWidgets('post #comment- fragment highlights another author’s hidden '
+        'reply inline (${delivery.name})', (tester) async {
+      const postUri =
+          'at://did:plc:alicecoves/social.coves.community.postv2/3kpost';
+      final parent = _bobComment('parent', replyCount: 1);
+      final reply = _bobComment(
+        '3kcomment',
+        parent: CommentRef(uri: parent.comment.uri, cid: parent.comment.cid),
+      );
+      final harness = await _deliver(
+        tester,
+        'https://coves.social/c/gaming/post/alice.coves.social/3kpost'
+        '#comment-3kcomment',
+        delivery: delivery,
+        configure: (harness) {
+          _stubAlice(harness);
+          _stubPosts(harness, existing: postUri, commentCount: 2);
+          _stubComments(
+            harness,
+            thread: [parent.copyWith(hasMore: true)],
+            subtrees: {
+              '3kcomment': reply,
+              'parent': parent.copyWith(replies: [reply]),
+            },
+          );
+        },
+      );
+      addTearDown(() => harness.dispose(tester));
+      await holdRouterFrames(tester);
+
+      _expectPostShown(tester, postUri);
+      expect(find.byType(FocusedThreadScreen), findsNothing);
+      expect(find.text('Comment parent').hitTestable(), findsOneWidget);
+      expect(find.text('Comment 3kcomment').hitTestable(), findsOneWidget);
+      final highlighted = tester
+          .widgetList<CommentCard>(find.byType(CommentCard))
+          .where((card) => card.isHighlighted);
+      expect(highlighted.single.comment.uri, reply.comment.uri);
+    });
+  }
 
   group('comment links open the post focused on the comment', () {
     const commentUri =

@@ -14,6 +14,7 @@ import '../utils/image_layout.dart';
 import '../utils/url_launcher.dart';
 import '../utils/url_policy.dart';
 import '../utils/utf8_offsets.dart';
+import '../utils/web_link_parser.dart';
 import 'image_viewer.dart';
 import 'media/gif_player.dart';
 import 'media/image_error.dart';
@@ -1007,7 +1008,12 @@ class _RichTextRendererState extends State<RichTextRenderer> {
                 decorations.add(TextDecoration.underline);
               }
               onTap ??= () {
-                UrlLauncher.launchExternalUrl(uri, context: context);
+                final link = WebLinkParser.current().parse(Uri.parse(uri));
+                if (link is WebLinkDestination) {
+                  context.push(link.location);
+                } else {
+                  UrlLauncher.launchExternalUrl(uri, context: context);
+                }
               };
             }
           case MentionFacetFeature(did: final did):
