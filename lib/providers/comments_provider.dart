@@ -548,7 +548,10 @@ class CommentsProvider with ChangeNotifier {
 
   /// First-page load in flight. A quiet refresh never shows as loading.
   bool get isLoading =>
-      _controller.isLoading && _latestRefresh.kind != _RefreshKind.quiet;
+      isRefreshing && _latestRefresh.kind != _RefreshKind.quiet;
+
+  /// Includes quiet refreshes that can still replace the entire tree.
+  bool get isRefreshing => _controller.isLoading;
   bool get isLoadingMore => _controller.isLoadingMore;
   String? get error => _controller.error;
 
@@ -575,6 +578,7 @@ class CommentsProvider with ChangeNotifier {
   /// error.
   String? get loadMoreError => _controller.loadMoreError;
   bool get hasMore => !_postGone && _controller.hasMore;
+  String? get nextPageCursor => hasMore ? _controller.cursor : null;
   String get sort => _sort;
   String? get timeframe => _timeframe;
   ValueNotifier<DateTime?> get currentTimeNotifier => _currentTimeNotifier;
@@ -905,25 +909,33 @@ class CommentsProvider with ChangeNotifier {
     await loadComments(refresh: true);
   }
 
-  /// Load more comments (pagination)
+  Future<void>? _nextPageLoad;
+
+  /// Join a page already requested by scrolling so a simultaneous comment
+  /// lookup waits for its results. A refresh supersedes that page and clears
+  /// the controller's loading-more flag even before the old request returns.
   ///
-  /// A no-op while a load is in flight, at the end of the thread, while
+  /// A no-op while refreshing, at the end of the thread, while
   /// [loadMoreError] is set, once the post is gone (see [errorCode]), or
   /// once disposed; the footer's Retry goes through [retryLoadMore].
-  Future<void> loadMoreComments() async {
-    if (_isDisposed || _postGone) {
-      return;
-    }
-    await _controller.loadMore();
-  }
+  Future<void> loadMoreComments() => _loadPage(retry: false);
 
   /// The footer's Retry: clears [loadMoreError] and fetches the same page
   /// again. A no-op once the post is gone or once disposed.
-  Future<void> retryLoadMore() async {
+  Future<void> retryLoadMore() => _loadPage(retry: true);
+
+  Future<void> _loadPage({required bool retry}) async {
     if (_isDisposed || _postGone) {
       return;
     }
-    await _controller.retryLoadMore();
+    if (isLoadingMore) {
+      await _nextPageLoad;
+      return;
+    }
+    _nextPageLoad = retry
+        ? _controller.retryLoadMore()
+        : _controller.loadMore();
+    await _nextPageLoad;
   }
 
   /// Fetches the server's current copy of the comment at [commentUri] with

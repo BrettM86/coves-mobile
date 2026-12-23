@@ -9,6 +9,7 @@ import 'package:coves_flutter/providers/comments_provider.dart';
 import 'package:coves_flutter/providers/vote_provider.dart';
 import 'package:coves_flutter/screens/home/focused_thread_screen.dart';
 import 'package:coves_flutter/screens/home/post_detail_screen.dart';
+import 'package:coves_flutter/services/api_exceptions.dart';
 import 'package:coves_flutter/services/comments_provider_cache.dart';
 import 'package:coves_flutter/services/post_change_broadcast.dart';
 import 'package:coves_flutter/widgets/comment_card.dart';
@@ -41,6 +42,8 @@ void main() {
   // First-page responses consumed in order before falling back to [refresh].
   late List<Completer<CommentsResponse>> firstPages;
   Completer<CommentsResponse>? nextPage;
+  late Completer<CommentsResponse> overlap;
+  Completer<CommentsResponse>? heldTarget;
   var failSubtree = false;
 
   final subtrees = <String, CommentsResponse>{};
@@ -108,6 +111,7 @@ void main() {
     refresh = null;
     firstPages = [];
     nextPage = null;
+    heldTarget = null;
     failSubtree = false;
     target = thread('target');
     threads = [
@@ -129,12 +133,18 @@ void main() {
       final cursor = invocation.namedArguments[#cursor] as String?;
       requests.add(parent);
       if (parent != null) {
+        if (parent == 'target' && heldTarget != null) {
+          return heldTarget!.future;
+        }
         if (failSubtree) {
           throw Exception('Subtree fetch failed');
         }
         return subtrees[cursor ?? parent] ?? response([target]);
       }
       if (cursor != null) {
+        if (cursor == 'overlap') {
+          return overlap.future;
+        }
         return nextPage == null ? response([]) : await nextPage!.future;
       }
       if (firstPages.isNotEmpty) {
@@ -211,21 +221,11 @@ void main() {
     });
   }
 
-  Future<void> cacheScrolledVisit(
-    WidgetTester tester, {
-    bool collapsed = false,
-  }) async {
-    if (collapsed) {
-      threads[0] = thread('ancestor', replies: [target]);
-    }
+  Future<void> cacheScrolledVisit(WidgetTester tester) async {
     await tester.pumpWidget(app());
     await tester.pumpAndSettle();
     comments = cache.peekProvider(postUri)!;
     expect(requests, [null]);
-    if (collapsed) {
-      comments.toggleCollapsed(threads.first.comment.uri);
-      await tester.pumpAndSettle();
-    }
     position(tester).jumpTo(savedOffset);
     await tester.pumpAndSettle();
     expect(position(tester).pixels, closeTo(savedOffset, 1));
@@ -294,15 +294,19 @@ void main() {
     tester,
   ) async {
     target = thread('target', parent: 'parent');
-    final parent = thread('parent', parent: 'branch', replies: [target]);
+    final parent = thread('parent', parent: 'middle', replies: [target]);
+    final middle = thread('middle', parent: 'branch');
     final siblings = List.generate(5, (i) => thread('sibling-$i'));
     threads = [
       ...List.generate(12, (i) => thread('earlier-$i')),
       thread('branch', replies: siblings).copyWith(hasMore: true),
     ];
     subtrees['parent'] = response([parent]);
+    subtrees['middle'] = response([
+      middle.copyWith(replies: [thread('parent', parent: 'middle')]),
+    ]);
     subtrees['branch'] = response([
-      thread('branch', replies: [...siblings, parent]),
+      thread('branch', replies: [...siblings, middle]),
     ]);
     await tester.pumpWidget(app(focusCommentUri: target.comment.uri));
     await tester.pumpAndSettle();
@@ -337,16 +341,158 @@ void main() {
   testCachedVisit('focus expands only the target and its collapsed ancestors', (
     tester,
   ) async {
-    await cacheScrolledVisit(tester, collapsed: true);
-    comments
+    threads = [
+      thread('other'),
+      thread(
+        'ancestor',
+        replies: [...List.generate(15, (i) => thread('sibling-$i')), target],
+      ),
+    ];
+    await tester.pumpWidget(app());
+    await tester.pumpAndSettle();
+    comments = cache.peekProvider(postUri)!
       ..toggleCollapsed(target.comment.uri)
+      ..toggleCollapsed(threads.first.comment.uri)
       ..toggleCollapsed(threads.last.comment.uri);
+    await tester.pumpWidget(const SizedBox.shrink());
+    requests.clear();
     await reopenFocused(tester);
 
-    expect(comments.collapsedComments, {threads.last.comment.uri});
+    expect(comments.collapsedComments, {threads.first.comment.uri});
     expect(find.byType(FocusedThreadScreen), findsNothing);
     expect(requests, [null]);
     expect(find.text(targetContent).hitTestable(), findsOneWidget);
+  });
+
+  testCachedVisit(
+    'focus joins an in-flight page and follows an advancing duplicate page',
+    (tester) async {
+      threads.removeAt(0);
+      firstPages.add(
+        Completer<CommentsResponse>()
+          ..complete(response(threads, cursor: 'overlap')),
+      );
+      heldTarget = Completer<CommentsResponse>();
+      overlap = Completer<CommentsResponse>();
+      nextPage = Completer<CommentsResponse>();
+      await tester.pumpWidget(app(focusCommentUri: target.comment.uri));
+      await tester.pumpAndSettle();
+      comments = cache.peekProvider(postUri)!;
+      final pending = comments.loadMoreComments();
+      heldTarget!.complete(response([target]));
+      await tester.pump();
+      expect(comments.isLoadingMore, isTrue);
+      overlap.complete(response([threads.last], cursor: 'next'));
+      await pending;
+      nextPage!.complete(response([target]));
+      await tester.pumpAndSettle();
+      expect(find.byType(FocusedThreadScreen), findsNothing);
+      expect(find.text(targetContent).hitTestable(), findsOneWidget);
+    },
+  );
+
+  testCachedVisit('a refreshed target above the ongoing scan stays inline', (
+    tester,
+  ) async {
+    threads = [...threads.skip(1), target];
+    await tester.pumpWidget(app(focusCommentUri: target.comment.uri));
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect(position(tester).pixels, greaterThan(1000));
+    threads = [target, ...threads.take(80)];
+    await cache.peekProvider(postUri)!.refreshComments();
+    await tester.pumpAndSettle();
+    expect(find.byType(FocusedThreadScreen), findsNothing);
+    expect(find.text(targetContent).hitTestable(), findsOneWidget);
+    expect(requests, [null, null]);
+  });
+
+  Future<void> holdMissingTarget(WidgetTester tester) async {
+    threads.removeAt(0);
+    heldTarget = Completer<CommentsResponse>();
+    await tester.pumpWidget(app(focusCommentUri: target.comment.uri));
+    await tester.pumpAndSettle();
+    expect(requests, [null, 'target']);
+    comments = cache.peekProvider(postUri)!;
+  }
+
+  testCachedVisit('refreshes cannot restart the automatic lookup budget', (
+    tester,
+  ) async {
+    await holdMissingTarget(tester);
+    for (var attempt = 0; attempt < 20; attempt++) {
+      await comments.refreshComments();
+      final stale = heldTarget!;
+      heldTarget = Completer<CommentsResponse>();
+      stale.complete(response([target]));
+      await tester.pump();
+      await tester.pump();
+    }
+    expect(requests.whereType<String>(), hasLength(20));
+    expect(find.text(failureMessage), findsOneWidget);
+    expect(find.byType(FocusedThreadScreen), findsNothing);
+  });
+
+  testCachedVisit('a quiet refresh settles before standalone navigation', (
+    tester,
+  ) async {
+    await holdMissingTarget(tester);
+    refresh = Completer<CommentsResponse>();
+    final pending = comments.loadComments(refresh: true, quiet: true);
+    heldTarget!.complete(response([target]));
+    await tester.pumpAndSettle();
+    expect(find.byType(FocusedThreadScreen), findsNothing);
+    refresh!.complete(response([...threads, target]));
+    await pending;
+    await tester.pumpAndSettle();
+    expect(find.text(targetContent).hitTestable(), findsOneWidget);
+    expect(requests, [null, 'target', null]);
+  });
+
+  testCachedVisit('a stale error cannot hide a refreshed comment', (
+    tester,
+  ) async {
+    await holdMissingTarget(tester);
+    threads.add(target);
+    await comments.refreshComments();
+    heldTarget!.completeError(ApiException('Stale request'));
+    await tester.pumpAndSettle();
+    expect(find.text(failureMessage), findsNothing);
+    expect(find.text(targetContent).hitTestable(), findsOneWidget);
+  });
+
+  testCachedVisit('post removal cancels a pending comment lookup', (
+    tester,
+  ) async {
+    await holdMissingTarget(tester);
+    tester
+        .element(find.byType(PostDetailScreen))
+        .read<PostChangeBroadcast>()
+        .removePost(postUri);
+    heldTarget!.complete(response([target]));
+    await tester.pumpAndSettle();
+    expect(find.byType(FocusedThreadScreen), findsNothing);
+    expect(find.text(failureMessage), findsNothing);
+  });
+
+  testCachedVisit('post disappearing during context lookup stops navigation', (
+    tester,
+  ) async {
+    threads.removeAt(0);
+    firstPages.add(
+      Completer<CommentsResponse>()
+        ..complete(response(threads, cursor: 'next')),
+    );
+    nextPage = Completer<CommentsResponse>();
+    await tester.pumpWidget(app(focusCommentUri: target.comment.uri));
+    await tester.pumpAndSettle();
+    nextPage!.completeError(
+      ApiException('Post not found', errorCode: 'RootNotFound'),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(FocusedThreadScreen), findsNothing);
+    expect(find.text(targetContent), findsNothing);
   });
 
   testCachedVisit('a later top-level comment beyond 60 screens opens inline', (

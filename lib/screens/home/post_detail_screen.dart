@@ -6,7 +6,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
+import 'package:sentry_flutter/sentry_flutter.dart';
 
+import '../../constants/app_motion.dart';
 import '../../models/comment.dart';
 import '../../models/post.dart';
 import '../../models/post_embed_input.dart';
@@ -14,6 +16,7 @@ import '../../models/post_get_result.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/comments_provider.dart';
 import '../../providers/vote_provider.dart';
+import '../../services/api_exceptions.dart';
 import '../../services/comments_provider_cache.dart';
 import '../../services/coves_api_service.dart';
 import '../../services/post_change_broadcast.dart';
@@ -43,6 +46,12 @@ import '../compose/reply_screen.dart';
 import 'focused_thread_screen.dart';
 
 const _commentThreadMaxDepth = 6;
+
+// Limit automatic requests driven by a single link. If a conversation is
+// larger, the fetched comment can still open on its own.
+const _maxFocusRequests = 20;
+
+enum _CommentFocus { inactive, pending, inProgress }
 
 /// Whether [VoteProvider] holds the post's vote state for the signed-in
 /// account, which decides whether the action bar's vote can act.
@@ -177,8 +186,8 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
   // Deep-link comment focus: attached to the target CommentCard by
   // CommentThread so it can be scrolled into view once built.
   final GlobalKey _focusedCommentKey = GlobalKey();
-  bool _focusPending = false;
-  bool _focusInProgress = false;
+  var _focus = _CommentFocus.inactive;
+  var _remainingFocusRequests = _maxFocusRequests;
 
   /// The shown post: [PostDetailScreen.post] until a replacement of the same
   /// post is published, such as one carrying a new server NSFW label.
@@ -469,7 +478,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
     }
 
     if (widget.focusCommentUri != null) {
-      _focusPending = true;
+      _focus = _CommentFocus.pending;
       // Cached data renders on the first frame with no provider change
       // event, so kick the focus attempt from here as well.
       if (_commentsProvider.comments.isNotEmpty) {
@@ -500,11 +509,13 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
           _deleteOwnedImageFiles();
         }
       case PostRemoved(:final uri) when uri == _post.post.uri:
+        _focus = _CommentFocus.inactive;
         if (!_leavingAfterDelete) {
           widget.onPostRemoved?.call();
         }
       case PostWithheld(:final uri, :final tombstone)
           when uri == _post.post.uri:
+        _focus = _CommentFocus.inactive;
         setState(() => _post = _post.withTombstone(tombstone));
       case PostReplaced() || PostRemoved() || PostWithheld():
         break;
@@ -583,7 +594,9 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
   /// No setState: the Consumer in [_buildContent] already rebuilds the
   /// comment list, and a screen-level rebuild would double the work.
   void _onProviderChanged() {
-    if (mounted && _focusPending && !_commentsProvider.isLoading) {
+    if (mounted &&
+        _focus == _CommentFocus.pending &&
+        !_commentsProvider.isRefreshing) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _tryFocusComment());
     }
   }
@@ -598,74 +611,93 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
   Future<void> _tryFocusComment() async {
     final targetUri = widget.focusCommentUri;
     if (targetUri == null ||
-        !_focusPending ||
-        _focusInProgress ||
+        _focus != _CommentFocus.pending ||
         !mounted ||
         _providerInvalidated) {
       return;
     }
     final provider = _commentsProvider;
-    if (provider.isLoading) {
+    if (provider.isRefreshing || _isPostUnavailable(provider)) {
       return;
     }
     if (provider.comments.isEmpty && provider.error != null) {
       // Thread failed to load; nothing to focus. Retry re-triggers via
-      // _onProviderChanged, so leave _focusPending set.
+      // _onProviderChanged, so leave focus pending.
       return;
     }
-    _focusInProgress = true;
-    _focusPending = false;
+    _focus = _CommentFocus.inProgress;
     // Captured before the awaits below so the failure toast never touches
     // BuildContext across an async gap.
     final messenger = ScaffoldMessenger.of(context);
     // A sign-out or account switch during an await disposes [provider], so
     // the attempt stops rather than call into it or act on its results.
-    bool isAbandoned() =>
-        !mounted ||
-        _providerInvalidated ||
-        !identical(provider, _commentsProvider);
+    final generation = provider.treeGeneration;
+    void retryAfterLayout() {
+      _focus = _CommentFocus.pending;
+      WidgetsBinding.instance
+        ..addPostFrameCallback((_) => _tryFocusComment())
+        ..ensureVisualUpdate();
+    }
+
+    bool stop() {
+      if (!mounted ||
+          _focus != _CommentFocus.inProgress ||
+          _providerInvalidated ||
+          !identical(provider, _commentsProvider) ||
+          _isPostUnavailable(provider)) {
+        return true;
+      }
+      if (provider.isRefreshing || generation != provider.treeGeneration) {
+        retryAfterLayout();
+        return true;
+      }
+      return false;
+    }
 
     try {
       final wasLoaded = provider.loadedComment(targetUri) != null;
       if (wasLoaded) {
         if (provider.expandToComment(targetUri)) {
+          // ensureVisible clamps to the current scroll extent. A collapsed
+          // final branch has no room to scroll until its size transition ends.
+          final duration = AppMotion.duration(context, AppMotion.expand);
           await WidgetsBinding.instance.endOfFrame;
-          if (isAbandoned()) {
+          if (duration != Duration.zero && !stop()) {
+            await Future<void>.delayed(duration);
+            await WidgetsBinding.instance.endOfFrame;
+          }
+          if (stop()) {
             return;
           }
         }
-        final displayed = await _scrollToFocusedComment();
-        if (isAbandoned() || displayed) {
+        final displayed = await _scrollToFocusedComment(stop);
+        if (stop() || displayed) {
           return;
         }
         if (_scrollController.hasClients) {
           _scrollController.jumpTo(0);
         }
-        if (isAbandoned()) {
+        if (stop()) {
           return;
         }
       }
 
-      final generationBeforeFetch = provider.treeGeneration;
+      if (_remainingFocusRequests-- <= 0) {
+        _showFocusFailed(messenger);
+        return;
+      }
       final subtree = await provider.loadMoreReplies(targetUri);
-      if (isAbandoned()) {
+      if (stop()) {
         return;
       }
       if (subtree != null && provider.loadedComment(targetUri) == null) {
-        await _expandFocusBranch(subtree, provider);
-        if (isAbandoned()) {
+        await _expandFocusBranch(subtree, provider, stop);
+        if (stop()) {
           return;
         }
       }
-      if (provider.treeGeneration != generationBeforeFetch ||
-          (!wasLoaded && provider.loadedComment(targetUri) != null)) {
-        // A refresh or branch expansion changed the tree. Wait for layout
-        // so the lazy scroll scan sees the new rows and scroll extent.
-        _focusPending = true;
-        WidgetsBinding.instance
-          ..addPostFrameCallback((_) => _tryFocusComment())
-          // A post-frame callback does not schedule a frame by itself.
-          ..ensureVisualUpdate();
+      if (!wasLoaded && provider.loadedComment(targetUri) != null) {
+        retryAfterLayout();
         return;
       }
       if (subtree == null) {
@@ -679,13 +711,15 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
       _onContinueThread(subtree, const []);
     } on Exception catch (e) {
       if (kDebugMode) {
-        debugPrint('⚠️ Could not focus comment: $e');
+        debugPrint('⚠️ Could not focus comment: ${e.runtimeType}');
       }
-      if (!isAbandoned()) {
+      if (!stop()) {
         _showFocusFailed(messenger);
       }
     } finally {
-      _focusInProgress = false;
+      if (_focus == _CommentFocus.inProgress) {
+        _focus = _CommentFocus.inactive;
+      }
     }
   }
 
@@ -695,24 +729,19 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
   Future<void> _expandFocusBranch(
     ThreadViewComment target,
     CommentsProvider provider,
+    bool Function() stop,
   ) async {
-    final generation = provider.treeGeneration;
-    bool current() =>
-        mounted &&
-        !_providerInvalidated &&
-        identical(provider, _commentsProvider) &&
-        provider.treeGeneration == generation;
     final path = <String>{target.comment.uri};
     var parent = target.comment.parent?.uri;
     try {
       while (parent != null &&
           parent != provider.postUri &&
           provider.loadedComment(parent) == null) {
-        if (!path.add(parent)) {
+        if (!path.add(parent) || _remainingFocusRequests-- <= 0) {
           return;
         }
         final snapshot = await provider.fetchCommentSnapshot(parent);
-        if (!current() || snapshot == null) {
+        if (stop() || snapshot == null) {
           return;
         }
         parent = snapshot.comment.parent?.uri;
@@ -722,44 +751,61 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
       // Stop on a failed or non-advancing page rather than retrying forever.
       var branch = parent;
       for (final child in path.toList().reversed) {
+        final cursors = <String>{};
         if (branch == null || branch == provider.postUri) {
-          while (provider.loadedComment(child) == null && provider.hasMore) {
-            final count = provider.comments.length;
+          while (provider.loadedComment(child) == null) {
+            final cursor = provider.nextPageCursor;
+            if (cursor == null ||
+                !cursors.add(cursor) ||
+                _remainingFocusRequests-- <= 0) {
+              return;
+            }
             await provider.loadMoreComments();
-            if (!current() || provider.comments.length == count) {
+            if (stop() || provider.loadMoreError != null) {
               return;
             }
           }
         } else {
-          final cursors = <String>{};
           while (provider.loadedComment(child) == null) {
+            if (_remainingFocusRequests-- <= 0) {
+              return;
+            }
             final page = await provider.loadMoreReplies(branch);
             final cursor = page?.repliesCursor;
-            if (!current() || cursor == null || !cursors.add(cursor)) {
+            if (stop() ||
+                cursor == null ||
+                cursor.isEmpty ||
+                !cursors.add(cursor)) {
               break;
             }
           }
         }
-        if (!current() || provider.loadedComment(child) == null) {
+        if (stop() || provider.loadedComment(child) == null) {
           return;
         }
         branch = child;
       }
-    } on Exception catch (error) {
+    } on ApiException catch (error) {
       // The target itself loaded, so it can still open independently.
       if (kDebugMode) {
-        debugPrint('Could not expand comment context: $error');
+        debugPrint('Could not expand comment context: ${error.runtimeType}');
       }
+    } on Exception catch (error, stackTrace) {
+      unawaited(Sentry.captureException(error, stackTrace: stackTrace));
     }
   }
 
-  Future<bool> _scrollToFocusedComment() async {
+  Future<bool> _scrollToFocusedComment(bool Function() stop) async {
+    // The viewer may have scrolled past the branch during the lookup.
+    if (_focusedCommentKey.currentContext == null &&
+        _scrollController.hasClients &&
+        _scrollController.offset > 0) {
+      _scrollController.jumpTo(0);
+      await WidgetsBinding.instance.endOfFrame;
+    }
     // Lazy sliver: page down until the keyed card is built, then align it.
     var previousOffset = -1.0;
-    while (true) {
-      if (!mounted || _providerInvalidated) {
-        return false;
-      }
+    while (!stop()) {
       final targetContext = _focusedCommentKey.currentContext;
       if (targetContext != null && targetContext.mounted) {
         // The context is re-read from the key on every iteration after the
@@ -790,6 +836,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
       );
       await WidgetsBinding.instance.endOfFrame;
     }
+    return false;
   }
 
   void _showFocusFailed(ScaffoldMessengerState messenger) {
