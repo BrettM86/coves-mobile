@@ -127,8 +127,14 @@ class CommentThread extends StatelessWidget {
     // Check if there are replies to render
     final hasReplies = thread.replies != null && thread.replies!.isNotEmpty;
 
-    // Check if we've hit max depth - stop threading here
-    final atMaxDepth = depth >= maxDepth;
+    // Keep the path to a linked reply open without indenting past the
+    // normal cutoff. Other branches still offer “Read more replies”.
+    final focus = focusedCommentUri;
+    final atMaxDepth =
+        depth >= maxDepth &&
+        (focus == null ||
+            thread.comment.uri == focus ||
+            thread.findByUri(focus) == null);
 
     // Use API's replyCount for accurate count at max depth (includes
     // unloaded replies)
@@ -155,7 +161,7 @@ class CommentThread extends StatelessWidget {
                 // by index.
                 key: ValueKey(reply.comment.uri),
                 thread: reply,
-                depth: depth + 1,
+                depth: depth < maxDepth ? depth + 1 : maxDepth,
                 maxDepth: maxDepth,
                 currentTime: currentTime,
                 onLoadMoreReplies: onLoadMoreReplies,

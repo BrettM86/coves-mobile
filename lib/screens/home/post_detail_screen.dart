@@ -44,25 +44,6 @@ import 'focused_thread_screen.dart';
 
 const _commentThreadMaxDepth = 6;
 
-bool _isCommentDisplayable(
-  Iterable<ThreadViewComment> comments,
-  String targetUri,
-  Set<String> collapsedComments,
-) {
-  bool visit(ThreadViewComment thread, int depth) {
-    if (thread.comment.uri == targetUri) {
-      return true;
-    }
-    if (depth >= _commentThreadMaxDepth ||
-        collapsedComments.contains(thread.comment.uri)) {
-      return false;
-    }
-    return thread.replies?.any((reply) => visit(reply, depth + 1)) ?? false;
-  }
-
-  return comments.any((thread) => visit(thread, 0));
-}
-
 /// Whether [VoteProvider] holds the post's vote state for the signed-in
 /// account, which decides whether the action bar's vote can act.
 enum _PostVoteHydration {
@@ -645,13 +626,14 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
         !identical(provider, _commentsProvider);
 
     try {
-      final isDisplayable = _isCommentDisplayable(
-        provider.comments,
-        targetUri,
-        provider.collapsedComments,
-      );
-
-      if (isDisplayable) {
+      final wasLoaded = provider.loadedComment(targetUri) != null;
+      if (wasLoaded) {
+        if (provider.expandToComment(targetUri)) {
+          await WidgetsBinding.instance.endOfFrame;
+          if (isAbandoned()) {
+            return;
+          }
+        }
         final displayed = await _scrollToFocusedComment();
         if (isAbandoned() || displayed) {
           return;
@@ -676,12 +658,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
         }
       }
       if (provider.treeGeneration != generationBeforeFetch ||
-          (!isDisplayable &&
-              _isCommentDisplayable(
-                provider.comments,
-                targetUri,
-                provider.collapsedComments,
-              ))) {
+          (!wasLoaded && provider.loadedComment(targetUri) != null)) {
         // A refresh or branch expansion changed the tree. Wait for layout
         // so the lazy scroll scan sees the new rows and scroll extent.
         _focusPending = true;
@@ -725,32 +702,48 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
         !_providerInvalidated &&
         identical(provider, _commentsProvider) &&
         provider.treeGeneration == generation;
-    final path = [target.comment.uri];
+    final path = <String>{target.comment.uri};
     var parent = target.comment.parent?.uri;
     try {
       while (parent != null &&
           parent != provider.postUri &&
-          path.length <= _commentThreadMaxDepth &&
-          !path.contains(parent)) {
-        if (provider.loadedComment(parent) != null) {
-          var branch = parent;
-          for (final child in path.reversed) {
-            if (provider.loadedComment(child) == null) {
-              await provider.loadMoreReplies(branch);
-              if (!current() || provider.loadedComment(child) == null) {
-                return;
-              }
-            }
-            branch = child;
-          }
+          provider.loadedComment(parent) == null) {
+        if (!path.add(parent)) {
           return;
         }
-        path.add(parent);
         final snapshot = await provider.fetchCommentSnapshot(parent);
-        if (!current()) {
+        if (!current() || snapshot == null) {
           return;
         }
-        parent = snapshot?.comment.parent?.uri;
+        parent = snapshot.comment.parent?.uri;
+      }
+
+      // If no ancestor is loaded, find the root on a later post page.
+      // Stop on a failed or non-advancing page rather than retrying forever.
+      var branch = parent;
+      for (final child in path.toList().reversed) {
+        if (branch == null || branch == provider.postUri) {
+          while (provider.loadedComment(child) == null && provider.hasMore) {
+            final count = provider.comments.length;
+            await provider.loadMoreComments();
+            if (!current() || provider.comments.length == count) {
+              return;
+            }
+          }
+        } else {
+          final cursors = <String>{};
+          while (provider.loadedComment(child) == null) {
+            final page = await provider.loadMoreReplies(branch);
+            final cursor = page?.repliesCursor;
+            if (!current() || cursor == null || !cursors.add(cursor)) {
+              break;
+            }
+          }
+        }
+        if (!current() || provider.loadedComment(child) == null) {
+          return;
+        }
+        branch = child;
       }
     } on Exception catch (error) {
       // The target itself loaded, so it can still open independently.
@@ -762,7 +755,8 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
 
   Future<bool> _scrollToFocusedComment() async {
     // Lazy sliver: page down until the keyed card is built, then align it.
-    for (var attempt = 0; attempt < 60; attempt++) {
+    var previousOffset = -1.0;
+    while (true) {
       if (!mounted || _providerInvalidated) {
         return false;
       }
@@ -782,10 +776,12 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
         return false;
       }
       final position = _scrollController.position;
-      if (position.pixels >= position.maxScrollExtent) {
-        // Reached the end without finding it (it was collapsed or removed).
+      if (position.pixels <= previousOffset ||
+          position.pixels >= position.maxScrollExtent) {
+        // The list stopped advancing or the target disappeared mid-scan.
         return false;
       }
+      previousOffset = position.pixels;
       _scrollController.jumpTo(
         (position.pixels + position.viewportDimension).clamp(
           0.0,
@@ -794,7 +790,6 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
       );
       await WidgetsBinding.instance.endOfFrame;
     }
-    return false;
   }
 
   void _showFocusFailed(ScaffoldMessengerState messenger) {

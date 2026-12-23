@@ -38,13 +38,12 @@ void main() {
   late List<ThreadViewComment> threads;
   late List<String?> requests;
   Completer<CommentsResponse>? refresh;
-  Completer<CommentsResponse>? subtreeFetch;
   // First-page responses consumed in order before falling back to [refresh].
   late List<Completer<CommentsResponse>> firstPages;
   Completer<CommentsResponse>? nextPage;
   var failSubtree = false;
 
-  final subtrees = <String, ThreadViewComment>{};
+  final subtrees = <String, CommentsResponse>{};
 
   ThreadViewComment thread(
     String rkey, {
@@ -107,7 +106,6 @@ void main() {
     requests = [];
     subtrees.clear();
     refresh = null;
-    subtreeFetch = null;
     firstPages = [];
     nextPage = null;
     failSubtree = false;
@@ -134,9 +132,7 @@ void main() {
         if (failSubtree) {
           throw Exception('Subtree fetch failed');
         }
-        return subtreeFetch == null
-            ? response([subtrees[parent] ?? target])
-            : await subtreeFetch!.future;
+        return subtrees[cursor ?? parent] ?? response([target]);
       }
       if (cursor != null) {
         return nextPage == null ? response([]) : await nextPage!.future;
@@ -209,10 +205,6 @@ void main() {
           refresh!.complete(response(threads));
           await tester.pump();
         }
-        if (subtreeFetch != null && !subtreeFetch!.isCompleted) {
-          subtreeFetch!.complete(response([target]));
-          await tester.pump();
-        }
         cache.dispose();
         blocks.dispose();
       }
@@ -253,7 +245,7 @@ void main() {
     expect(requests, [null], reason: 'A fresh cache must still force refresh');
     expect(comments.isLoading, isTrue);
     refresh!.complete(response(threads));
-    // Allow the bounded lazy-sliver scan and route/scroll animations to finish.
+    // Allow the lazy-sliver scan and route/scroll animations to finish.
     // Keep elapsed time below the failure snackbar dismissal duration.
     for (var frame = 0; frame < 100; frame++) {
       await tester.pump(const Duration(milliseconds: 16));
@@ -308,8 +300,10 @@ void main() {
       ...List.generate(12, (i) => thread('earlier-$i')),
       thread('branch', replies: siblings).copyWith(hasMore: true),
     ];
-    subtrees['parent'] = parent;
-    subtrees['branch'] = thread('branch', replies: [...siblings, parent]);
+    subtrees['parent'] = response([parent]);
+    subtrees['branch'] = response([
+      thread('branch', replies: [...siblings, parent]),
+    ]);
     await tester.pumpWidget(app(focusCommentUri: target.comment.uri));
     await tester.pumpAndSettle();
 
@@ -322,74 +316,116 @@ void main() {
     expect(highlighted.single.comment.uri, target.comment.uri);
   });
 
-  testCachedVisit(
-    'collapsed in-tree target opens the fetched focused subtree',
-    (tester) async {
-      await cacheScrolledVisit(tester, collapsed: true);
-      await reopenFocused(tester);
+  testCachedVisit('focus follows a second page of direct replies', (
+    tester,
+  ) async {
+    target = thread('target', parent: 'branch');
+    final branch = thread('branch', replies: [thread('sibling')]);
+    threads = [branch.copyWith(hasMore: true)];
+    subtrees['branch'] = response([branch], cursor: 'more');
+    subtrees['more'] = response([
+      thread('branch', replies: [target]),
+    ]);
+    await tester.pumpWidget(app(focusCommentUri: target.comment.uri));
+    await tester.pumpAndSettle();
 
-      expect(comments.isCollapsed(threads.first.comment.uri), isTrue);
-      expect(find.byType(FocusedThreadScreen), findsOneWidget);
-      expect(requests.whereType<String>(), contains('target'));
-      expect(find.text(targetContent).hitTestable(), findsOneWidget);
-    },
-  );
+    expect(find.byType(FocusedThreadScreen), findsNothing);
+    expect(find.text('Comment sibling'), findsOneWidget);
+    expect(find.text(targetContent).hitTestable(), findsOneWidget);
+  });
 
-  testCachedVisit('collapsed target bypasses the underlying scroll scan', (
+  testCachedVisit('focus expands only the target and its collapsed ancestors', (
     tester,
   ) async {
     await cacheScrolledVisit(tester, collapsed: true);
-    subtreeFetch = Completer<CommentsResponse>();
+    comments
+      ..toggleCollapsed(target.comment.uri)
+      ..toggleCollapsed(threads.last.comment.uri);
     await reopenFocused(tester);
 
-    expect(requests.whereType<String>(), contains('target'));
-    expect(position(tester).pixels, 0);
-
-    subtreeFetch!.complete(response([target]));
-    await tester.pumpAndSettle();
-    expect(find.byType(FocusedThreadScreen), findsOneWidget);
-
-    Navigator.of(tester.element(find.byType(FocusedThreadScreen))).pop();
-    await tester.pumpAndSettle();
-    expect(position(tester).pixels, 0);
+    expect(comments.collapsedComments, {threads.last.comment.uri});
+    expect(find.byType(FocusedThreadScreen), findsNothing);
+    expect(requests, [null]);
+    expect(find.text(targetContent).hitTestable(), findsOneWidget);
   });
 
-  testCachedVisit('target beyond max depth opens the fetched focused subtree', (
+  testCachedVisit('a later top-level comment beyond 60 screens opens inline', (
+    tester,
+  ) async {
+    firstPages.add(
+      Completer<CommentsResponse>()..complete(
+        response(
+          List.generate(310, (i) => thread('earlier-$i')),
+          cursor: 'next',
+        ),
+      ),
+    );
+    nextPage = Completer<CommentsResponse>()..complete(response([target]));
+    await tester.pumpWidget(app(focusCommentUri: target.comment.uri));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(FocusedThreadScreen), findsNothing);
+    expect(
+      position(tester).pixels,
+      greaterThan(60 * position(tester).viewportDimension),
+    );
+    expect(find.text(targetContent).hitTestable(), findsOneWidget);
+  });
+
+  testCachedVisit('focus finds a reply whose parent is on a later page', (
+    tester,
+  ) async {
+    target = thread('target', parent: 'late');
+    final lateParent = thread('late', replies: [target]);
+    subtrees['late'] = response([lateParent]);
+    firstPages.add(
+      Completer<CommentsResponse>()
+        ..complete(response(threads.skip(1).toList(), cursor: 'next')),
+    );
+    nextPage = Completer<CommentsResponse>()..complete(response([lateParent]));
+    await tester.pumpWidget(app(focusCommentUri: target.comment.uri));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(FocusedThreadScreen), findsNothing);
+    expect(find.text('Comment late').hitTestable(), findsOneWidget);
+    expect(find.text(targetContent).hitTestable(), findsOneWidget);
+  });
+
+  testCachedVisit('target beyond max depth is highlighted inline', (
     tester,
   ) async {
     threads = [
-      targetAtDepth(7),
+      targetAtDepth(9),
       ...List.generate(80, (index) => thread('filler-$index')),
     ];
     await cacheScrolledVisit(tester);
-    subtreeFetch = Completer<CommentsResponse>();
     await reopenFocused(tester);
 
-    expect(requests.whereType<String>(), contains('target'));
-    expect(position(tester).pixels, 0);
-
-    subtreeFetch!.complete(response([target]));
-    await tester.pumpAndSettle();
-    expect(find.byType(FocusedThreadScreen), findsOneWidget);
+    expect(requests, [null]);
+    expect(find.byType(FocusedThreadScreen), findsNothing);
     expect(find.text(targetContent).hitTestable(), findsOneWidget);
-
-    Navigator.of(tester.element(find.byType(FocusedThreadScreen))).pop();
-    await tester.pumpAndSettle();
-    expect(position(tester).pixels, 0);
+    final card = tester.widget<CommentCard>(
+      find.ancestor(
+        of: find.text(targetContent),
+        matching: find.byType(CommentCard),
+      ),
+    );
+    expect(card.isHighlighted, isTrue);
+    expect(card.depth, 6);
   });
 
-  testCachedVisit(
-    'collapsed target fetch failure shows the existing snackbar',
-    (tester) async {
-      await cacheScrolledVisit(tester, collapsed: true);
-      failSubtree = true;
-      await reopenFocused(tester);
+  testCachedVisit('missing target fetch failure shows the existing snackbar', (
+    tester,
+  ) async {
+    await cacheScrolledVisit(tester);
+    threads.removeAt(0);
+    failSubtree = true;
+    await reopenFocused(tester);
 
-      expect(find.byType(FocusedThreadScreen), findsNothing);
-      expect(find.text(failureMessage), findsOneWidget);
-      expect(requests.whereType<String>(), contains('target'));
-    },
-  );
+    expect(find.byType(FocusedThreadScreen), findsNothing);
+    expect(find.text(failureMessage), findsOneWidget);
+    expect(requests.whereType<String>(), contains('target'));
+  });
 
   group('focused revisit while the cached thread is still loading', () {
     // The target was posted after the thread was cached, so only the

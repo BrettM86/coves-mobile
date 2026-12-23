@@ -22,7 +22,7 @@ import 'package:provider/provider.dart';
 import '../test_helpers/fake_providers.dart' show viewerAuthorityRegistration;
 import '../test_helpers/test_mocks.dart';
 
-/// A deep-linked focus comment past the depth cutoff needs a subtree fetch
+/// A deep-linked comment absent from the post pages needs a subtree fetch
 /// and then pushes a [FocusedThreadScreen]. A route the user pushed over the
 /// post while that fetch was pending must stay on top.
 void main() {
@@ -59,16 +59,6 @@ void main() {
   CommentsResponse response(List<ThreadViewComment> items) =>
       CommentsResponse(post: null, comments: items);
 
-  /// [target] nested past the thread's depth cutoff, so focusing it needs a
-  /// subtree fetch and a [FocusedThreadScreen].
-  ThreadViewComment targetAtDepth(int depth) {
-    var nested = target;
-    for (var currentDepth = depth - 1; currentDepth >= 0; currentDepth--) {
-      nested = thread('depth-$currentDepth', replies: [nested]);
-    }
-    return nested;
-  }
-
   final post = PostView(
     uri: postUri,
     cid: postCid,
@@ -104,10 +94,7 @@ void main() {
     );
     navigatorKey = GlobalKey<NavigatorState>();
     target = thread('target');
-    threads = [
-      targetAtDepth(7),
-      ...List.generate(40, (index) => thread('f$index')),
-    ];
+    threads = List.generate(40, (index) => thread('f$index'));
     when(
       api.getComments(
         postUri: anyNamed('postUri'),

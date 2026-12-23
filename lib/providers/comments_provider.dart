@@ -707,6 +707,19 @@ class CommentsProvider with ChangeNotifier {
   /// Check if a specific comment is collapsed
   bool isCollapsed(String uri) => _collapsedComments.contains(uri);
 
+  /// Reveal a linked comment without opening unrelated collapsed threads.
+  bool expandToComment(String uri) {
+    final before = _collapsedComments.length;
+    _collapsedComments.removeWhere(
+      (ancestor) => _tree.findByUri(ancestor)?.findByUri(uri) != null,
+    );
+    if (_collapsedComments.length == before) {
+      return false;
+    }
+    _safeNotifyListeners();
+    return true;
+  }
+
   /// Start periodic time updates for "time ago" strings
   ///
   /// Updates currentTime every minute to trigger UI rebuilds for

@@ -1087,22 +1087,12 @@ void main() {
 
   chainTest('B6c a reply to the anchor of a deep-link focused screen carries '
       'no chain', (tester) async {
-    // t sits below the post screen's depth cutoff, so focusing it opens a
-    // focused screen on its fetched subtree with no ancestors.
+    // Neither t nor its parent is available in the post tree, so only the
+    // standalone subtree can be shown.
     final target = _straightChain(['t', 'u'], parentUri: _uri('q6'));
     await pumpPostDetail(
       tester,
-      root: _straightChain([
-        'q0',
-        'q1',
-        'q2',
-        'q3',
-        'q4',
-        'q5',
-        'q6',
-        't',
-        'u',
-      ]),
+      root: _straightChain(['q0', 'q1']),
       subtree: target,
       focusCommentUri: _uri('t'),
     );
