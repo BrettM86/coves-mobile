@@ -11,6 +11,7 @@ import 'package:coves_flutter/screens/home/focused_thread_screen.dart';
 import 'package:coves_flutter/screens/home/post_detail_screen.dart';
 import 'package:coves_flutter/services/comments_provider_cache.dart';
 import 'package:coves_flutter/services/post_change_broadcast.dart';
+import 'package:coves_flutter/widgets/comment_card.dart';
 import 'package:coves_flutter/widgets/post_action_bar.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -43,7 +44,13 @@ void main() {
   Completer<CommentsResponse>? nextPage;
   var failSubtree = false;
 
-  ThreadViewComment thread(String rkey, {List<ThreadViewComment>? replies}) {
+  final subtrees = <String, ThreadViewComment>{};
+
+  ThreadViewComment thread(
+    String rkey, {
+    List<ThreadViewComment>? replies,
+    String? parent,
+  }) {
     return ThreadViewComment(
       comment: CommentView(
         uri: 'at://did:plc:author/social.coves.community.comment/$rkey',
@@ -54,6 +61,13 @@ void main() {
         createdAt: DateTime(2025),
         indexedAt: DateTime(2025),
         author: AuthorView(did: 'did:plc:author', handle: 'author.test'),
+        parent: parent == null
+            ? null
+            : CommentRef(
+                uri:
+                    'at://did:plc:author/social.coves.community.comment/$parent',
+                cid: 'cid-$parent',
+              ),
         post: CommentRef(uri: postUri, cid: postCid),
         stats: CommentStats(replyCount: replies?.length ?? 0),
       ),
@@ -91,6 +105,7 @@ void main() {
       apiService: api,
     );
     requests = [];
+    subtrees.clear();
     refresh = null;
     subtreeFetch = null;
     firstPages = [];
@@ -120,7 +135,7 @@ void main() {
           throw Exception('Subtree fetch failed');
         }
         return subtreeFetch == null
-            ? response([target])
+            ? response([subtrees[parent] ?? target])
             : await subtreeFetch!.future;
       }
       if (cursor != null) {
@@ -282,6 +297,30 @@ void main() {
       expect(targetFinder.hitTestable(), findsOneWidget);
     },
   );
+
+  testCachedVisit('a liked reply under a hidden parent opens inline', (
+    tester,
+  ) async {
+    target = thread('target', parent: 'parent');
+    final parent = thread('parent', parent: 'branch', replies: [target]);
+    final siblings = List.generate(5, (i) => thread('sibling-$i'));
+    threads = [
+      ...List.generate(12, (i) => thread('earlier-$i')),
+      thread('branch', replies: siblings).copyWith(hasMore: true),
+    ];
+    subtrees['parent'] = parent;
+    subtrees['branch'] = thread('branch', replies: [...siblings, parent]);
+    await tester.pumpWidget(app(focusCommentUri: target.comment.uri));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(FocusedThreadScreen), findsNothing);
+    expect(find.text('Comment parent').hitTestable(), findsOneWidget);
+    expect(find.text(targetContent).hitTestable(), findsOneWidget);
+    final highlighted = tester
+        .widgetList<CommentCard>(find.byType(CommentCard))
+        .where((card) => card.isHighlighted);
+    expect(highlighted.single.comment.uri, target.comment.uri);
+  });
 
   testCachedVisit(
     'collapsed in-tree target opens the fetched focused subtree',

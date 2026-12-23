@@ -115,9 +115,8 @@ class PostDetailScreen extends StatefulWidget {
   /// Optional AT-URI of a comment to scroll to and highlight after the
   /// thread loads (e.g. tapping one of your comments on your profile).
   ///
-  /// If the comment isn't in the loaded top-level tree (later page, or
-  /// beyond the nesting cutoff), its subtree is fetched and opened in a
-  /// [FocusedThreadScreen] on top of this one instead.
+  /// Expand hidden replies inline when possible. Comments still outside
+  /// the visible tree open in a [FocusedThreadScreen] instead.
   final String? focusCommentUri;
 
   /// The gallery page to open on, carried from the feed card.
@@ -613,8 +612,8 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
   /// Runs once after the first successful thread load. The comment list is
   /// a lazy sliver, so the target's key has no context until its top-level
   /// ancestor has been laid out: we page the viewport down until it appears,
-  /// then `ensureVisible` it. If the comment cannot be displayed in the loaded
-  /// tree, its subtree is fetched by rkey and opened as a focused thread.
+  /// then `ensureVisible` it. Try expanding a missing branch before falling
+  /// back to a focused thread.
   Future<void> _tryFocusComment() async {
     final targetUri = widget.focusCommentUri;
     if (targetUri == null ||
@@ -665,18 +664,26 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
         }
       }
 
-      // Missing or not displayable (e.g. collapsed / past the depth cutoff):
-      // fetch its subtree and present it focused, with this thread underneath.
       final generationBeforeFetch = provider.treeGeneration;
       final subtree = await provider.loadMoreReplies(targetUri);
       if (isAbandoned()) {
         return;
       }
-      if (subtree == null && provider.treeGeneration != generationBeforeFetch) {
-        // A whole-tree refresh landed mid-flight and the subtree was
-        // discarded as stale, not missing. The refresh's notification fired
-        // while this attempt held _focusInProgress, so re-arm and retry
-        // against the refreshed tree once the finally below releases it.
+      if (subtree != null && provider.loadedComment(targetUri) == null) {
+        await _expandFocusBranch(subtree, provider);
+        if (isAbandoned()) {
+          return;
+        }
+      }
+      if (provider.treeGeneration != generationBeforeFetch ||
+          (!isDisplayable &&
+              _isCommentDisplayable(
+                provider.comments,
+                targetUri,
+                provider.collapsedComments,
+              ))) {
+        // A refresh or branch expansion changed the tree. Wait for layout
+        // so the lazy scroll scan sees the new rows and scroll extent.
         _focusPending = true;
         WidgetsBinding.instance
           ..addPostFrameCallback((_) => _tryFocusComment())
@@ -702,6 +709,54 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
       }
     } finally {
       _focusInProgress = false;
+    }
+  }
+
+  /// The initial tree caps siblings, so even the target's parent can be
+  /// missing. Follow parent references back to a loaded row, then use the
+  /// same expansion as “Load more replies” down that path only.
+  Future<void> _expandFocusBranch(
+    ThreadViewComment target,
+    CommentsProvider provider,
+  ) async {
+    final generation = provider.treeGeneration;
+    bool current() =>
+        mounted &&
+        !_providerInvalidated &&
+        identical(provider, _commentsProvider) &&
+        provider.treeGeneration == generation;
+    final path = [target.comment.uri];
+    var parent = target.comment.parent?.uri;
+    try {
+      while (parent != null &&
+          parent != provider.postUri &&
+          path.length <= _commentThreadMaxDepth &&
+          !path.contains(parent)) {
+        if (provider.loadedComment(parent) != null) {
+          var branch = parent;
+          for (final child in path.reversed) {
+            if (provider.loadedComment(child) == null) {
+              await provider.loadMoreReplies(branch);
+              if (!current() || provider.loadedComment(child) == null) {
+                return;
+              }
+            }
+            branch = child;
+          }
+          return;
+        }
+        path.add(parent);
+        final snapshot = await provider.fetchCommentSnapshot(parent);
+        if (!current()) {
+          return;
+        }
+        parent = snapshot?.comment.parent?.uri;
+      }
+    } on Exception catch (error) {
+      // The target itself loaded, so it can still open independently.
+      if (kDebugMode) {
+        debugPrint('Could not expand comment context: $error');
+      }
     }
   }
 
