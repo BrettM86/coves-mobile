@@ -35,9 +35,8 @@ typedef PostFetcher = Future<PostGetResult> Function(String uri);
 /// link carries it.
 typedef PostLink = ({String owner, String rkey});
 
-/// A comment named by its author (handle or DID) and record key, as a
-/// comment link carries it.
-typedef CommentLink = ({String commenter, String commentRkey});
+/// A comment key, with an author only on canonical permalinks.
+typedef CommentLink = ({String? commenter, String commentRkey});
 
 /// Post Detail Loader
 ///
@@ -432,10 +431,28 @@ class _PostDetailLoaderState extends State<PostDetailLoader> {
       String? commentUri;
       if (commentLink != null && result is PostGetSuccess) {
         try {
-          final commenterDid = await _didFor(api, commentLink.commenter);
-          commentUri =
-              'at://$commenterDid/social.coves.community.comment/'
-              '${commentLink.commentRkey}';
+          final (:commenter, :commentRkey) = commentLink;
+          if (commenter == null) {
+            // Fragment links omit the author. Resolve the anchor within
+            // this post before handing its full URI to inline focus.
+            final page = await api.getComments(
+              postUri: postUri,
+              parentRkey: commentRkey,
+              depth: 0,
+            );
+            final anchor = page.comments.singleOrNull?.comment;
+            if (anchor != null &&
+                anchor.post.uri == postUri &&
+                anchor.uri.endsWith(
+                  '/social.coves.community.comment/$commentRkey',
+                )) {
+              commentUri = anchor.uri;
+            }
+          } else {
+            final commenterDid = await _didFor(api, commenter);
+            commentUri =
+                'at://$commenterDid/social.coves.community.comment/$commentRkey';
+          }
         } on ApiException {
           // Any failure to resolve the commenter opens the post unfocused.
         }
