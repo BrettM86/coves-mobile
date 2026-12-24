@@ -11,8 +11,10 @@ import 'package:coves_flutter/providers/block_provider.dart';
 import 'package:coves_flutter/providers/community_subscription_provider.dart';
 import 'package:coves_flutter/providers/vote_provider.dart';
 import 'package:coves_flutter/screens/community/community_feed_screen.dart';
+import 'package:coves_flutter/services/comments_provider_cache.dart';
 import 'package:coves_flutter/services/coves_api_service.dart';
 import 'package:coves_flutter/services/post_change_broadcast.dart';
+import 'package:coves_flutter/services/profile_cache.dart';
 import 'package:coves_flutter/services/seen_reporter.dart';
 import 'package:coves_flutter/services/streamable_service.dart';
 import 'package:flutter/material.dart';
@@ -115,6 +117,19 @@ Future<GoRouter?> pumpCommunityFeedScreen(
       ),
       ChangeNotifierProvider<BlockProvider>.value(value: blocks),
       Provider<StreamableService>(create: (_) => StreamableService()),
+      Provider<ProfileCache>(
+        create: (_) => ProfileCache(authProvider),
+        dispose: (_, cache) => cache.dispose(),
+      ),
+      Provider<CommentsProviderCache>(
+        create: (_) => CommentsProviderCache(
+          authProvider: authProvider,
+          voteProvider: votes,
+          commentService: MockCommentService(),
+          apiService: apiService,
+        ),
+        dispose: (_, cache) => cache.dispose(),
+      ),
       if (postChangeBroadcast != null)
         Provider<PostChangeBroadcast>.value(value: postChangeBroadcast)
       else

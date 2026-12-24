@@ -11,9 +11,8 @@ import 'package:url_launcher_platform_interface/url_launcher_platform_interface.
 import '../test_helpers/mock_url_launcher_platform.dart';
 import '../test_helpers/theme_pump.dart';
 
-/// The community header's origin software: the logo after the handle and
-/// the "View on `host`" button, both following the Show software logos
-/// setting (the button keeps its text when logos are off).
+/// The community header's software logo follows Show software logos, while
+/// the separate "View on `host`" link always keeps its external-link icon.
 void main() {
   late MockUrlLauncherPlatform launcher;
 
@@ -165,20 +164,40 @@ void main() {
   });
 
   group('View on button', () {
-    testWidgets('names the originUrl host and carries the logo', (
-      tester,
-    ) async {
-      await pump(tester, bridged());
+    testWidgets(
+      'sits below the handle with an external-link icon, not a logo',
+      (tester) async {
+        await pump(tester, bridged());
 
-      expect(find.text('View on lemmy.world'), findsOneWidget);
-      expect(
-        find.descendant(
-          of: viewOnButton('lemmy.world'),
-          matching: find.bySemanticsLabel('Lemmy'),
-        ),
-        findsOneWidget,
-      );
-    });
+        expect(find.text('View on lemmy.world'), findsOneWidget);
+        expect(viewOnButton('lemmy.world').hitTestable(), findsOneWidget);
+        expect(
+          tester.getRect(viewOnButton('lemmy.world')).top,
+          greaterThanOrEqualTo(
+            tester.getRect(find.text('!selfhosted@lemmy.world')).bottom,
+          ),
+        );
+        expect(
+          find.descendant(
+            of: viewOnButton('lemmy.world'),
+            matching: find.byIcon(Icons.open_in_new),
+          ),
+          findsOneWidget,
+        );
+        expect(find.bySemanticsLabel('Lemmy'), findsOneWidget);
+        expect(
+          find.descendant(
+            of: viewOnButton('lemmy.world'),
+            matching: find.bySemanticsLabel('Lemmy'),
+          ),
+          findsNothing,
+        );
+        final handle = tester.getRect(find.text('!selfhosted@lemmy.world'));
+        final logo = tester.getRect(find.bySemanticsLabel('Lemmy'));
+        expect(logo.left, greaterThanOrEqualTo(handle.right));
+        expect(logo.center.dy, closeTo(handle.center.dy, 1));
+      },
+    );
 
     testWidgets('the host comes from originUrl, not origin', (tester) async {
       await pump(
@@ -201,7 +220,7 @@ void main() {
       expect(launcher.lastLaunchMode, PreferredLaunchMode.externalApplication);
     });
 
-    testWidgets('a long host fits a phone-width header beside the counts', (
+    testWidgets('a long host fits a phone-width header below the handle', (
       tester,
     ) async {
       tester.view.physicalSize = const Size(360, 800);
@@ -217,14 +236,20 @@ void main() {
         findsOneWidget,
       );
       final button = tester.getRect(viewOnButton(host));
+      expect(button.left, greaterThanOrEqualTo(0));
       expect(button.right, lessThanOrEqualTo(360));
+      expect(viewOnButton(host).hitTestable(), findsOneWidget);
       expect(
-        tester.getRect(find.bySemanticsLabel('Lemmy').last).right,
+        tester.getRect(find.bySemanticsLabel('Lemmy')).right,
+        lessThanOrEqualTo(360),
+      );
+      expect(
+        tester.getRect(find.byIcon(Icons.open_in_new)).right,
         lessThanOrEqualTo(360),
       );
     });
 
-    testWidgets('keeps both counts on one line ahead of the button', (
+    testWidgets('keeps both counts on one line below the origin link', (
       tester,
     ) async {
       // The test font draws every glyph a full em wide, so 600 here is a
@@ -257,6 +282,12 @@ void main() {
       );
       expect(members.top, subscribers.top);
       expect(
+        subscribers.top,
+        greaterThanOrEqualTo(
+          tester.getRect(viewOnButton('lemmy.world')).bottom,
+        ),
+      );
+      expect(
         tester.getRect(viewOnButton('lemmy.world')).right,
         lessThanOrEqualTo(600),
       );
@@ -286,22 +317,32 @@ void main() {
       expect(find.textContaining('View on'), findsNothing);
     });
 
-    testWidgets('stays as plain text when logos are off', (tester) async {
+    testWidgets('keeps its text and external-link icon when logos are off', (
+      tester,
+    ) async {
       await pump(tester, bridged(), showSoftwareLogos: false);
 
       expect(find.text('View on lemmy.world'), findsOneWidget);
       expect(find.bySemanticsLabel('Lemmy'), findsNothing);
+      expect(find.byIcon(Icons.open_in_new), findsOneWidget);
+
+      await tester.tap(viewOnButton('lemmy.world'));
+      await tester.pumpAndSettle();
+      expect(launcher.launchedUrls, ['https://lemmy.world/c/selfhosted']);
+      expect(launcher.lastLaunchMode, PreferredLaunchMode.externalApplication);
     });
 
     testWidgets('follows a setting change while shown', (tester) async {
       final display = await pump(tester, bridged());
-      expect(find.bySemanticsLabel('Lemmy'), findsNWidgets(2));
+      expect(find.bySemanticsLabel('Lemmy'), findsOneWidget);
+      expect(find.byIcon(Icons.open_in_new), findsOneWidget);
 
       await display.setShowSoftwareLogos(false);
       await tester.pump();
 
       expect(find.bySemanticsLabel('Lemmy'), findsNothing);
       expect(find.text('View on lemmy.world'), findsOneWidget);
+      expect(find.byIcon(Icons.open_in_new), findsOneWidget);
     });
   });
 }

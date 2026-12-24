@@ -247,8 +247,8 @@ void main() {
     ).called(1);
   });
 
-  testWidgets('the sort header carries a search button to the right of the '
-      'Top chip, with the chips still shown and no field open', (tester) async {
+  testWidgets('the toolbar carries search directly left of Join, with the '
+      'sort chips still shown and no field open', (tester) async {
     stubCommunityAndFeed();
 
     await pumpFeedScreen(tester);
@@ -259,11 +259,14 @@ void main() {
     expect(find.text('Top'), findsOneWidget);
     expect(find.byKey(searchFieldKey), findsNothing);
 
-    // To the right of the last chip, not somewhere else in the header.
-    expect(
-      tester.getTopLeft(find.byKey(searchButtonKey)).dx,
-      greaterThan(tester.getTopRight(find.text('Top')).dx),
+    // Search belongs to the toolbar, not the scrolling sort-chip row.
+    final search = tester.getRect(find.byKey(searchButtonKey));
+    final join = tester.getRect(
+      find.ancestor(of: find.text('Join'), matching: find.byType(InkWell)),
     );
+    expect(search.center.dy, closeTo(join.center.dy, 1));
+    expect(search.bottom, lessThanOrEqualTo(kToolbarHeight));
+    expect(join.left - search.right, inInclusiveRange(0, 8));
 
     // The Lucide glyph, not a Material icon.
     expect(
@@ -275,6 +278,24 @@ void main() {
       ),
       findsOneWidget,
     );
+  });
+
+  testWidgets('toolbar search is only offered on the Feed tab', (tester) async {
+    stubCommunityAndFeed();
+    await pumpFeedScreen(tester);
+    expect(find.byKey(searchButtonKey).hitTestable(), findsOneWidget);
+
+    await tester.tap(find.text('About'));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(searchButtonKey), findsNothing);
+    expect(find.byKey(searchFieldKey), findsNothing);
+    expect(find.text('Join').hitTestable(), findsOneWidget);
+
+    await tester.tap(find.text('Feed'));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(searchButtonKey).hitTestable(), findsOneWidget);
   });
 
   testWidgets('tapping the search button swaps the chips for a focused '
@@ -818,10 +839,13 @@ void main() {
 
     await tester.tap(find.text('About'));
     await tester.pumpAndSettle();
+    expect(find.byKey(searchButtonKey), findsNothing);
+    expect(find.byKey(searchFieldKey), findsNothing);
     await tester.tap(find.text('Feed'));
     await tester.pumpAndSettle();
 
     expect(find.byKey(searchFieldKey), findsOneWidget);
+    expect(find.byKey(searchButtonKey), findsNothing);
     expect(searchField(tester).controller.text, 'linux');
     expect(find.text('Linux kernel flaw'), findsOneWidget);
 
@@ -848,12 +872,9 @@ void main() {
 
     await pumpFeedScreen(tester);
 
-    // Closed: the chips row plus the search button.
+    // Closed: only the chips row; search now lives in the toolbar.
     expect(
-      sortHeaderAround(
-        tester,
-        find.byKey(searchButtonKey),
-      ).geometry!.maxPaintExtent,
+      sortHeaderAround(tester, find.text('Hot')).geometry!.maxPaintExtent,
       56.0,
     );
     expect(tester.takeException(), isNull);

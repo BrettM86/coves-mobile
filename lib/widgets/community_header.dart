@@ -20,8 +20,8 @@ import 'community_software_logo.dart';
 ///   gradient banner with geometric pattern overlay
 /// - Circular avatar with shadow
 /// - Community name, handle, and description
-/// - Stats row showing subscriber/member counts, and a "View on `host`"
-///   button for bridged communities
+/// - Origin link below the handle for bridged communities
+/// - Stats row showing subscriber/member counts
 class CommunityHeader extends StatelessWidget {
   const CommunityHeader({required this.community, this.viewerRole, super.key});
 
@@ -92,9 +92,15 @@ class CommunityHeader extends StatelessWidget {
           ),
         ] else
           _buildDefaultBanner(palette),
-        // Gradient overlay for text readability
-        Positioned.fill(
+        // Finish the fallback fade at the banner edge so it doesn't cut
+        // across the origin link below the handle.
+        Positioned(
           key: const Key('communityHeaderReadabilityOverlay'),
+          top: 0,
+          left: 0,
+          right: 0,
+          height: hasBannerImage ? null : bannerHeight,
+          bottom: hasBannerImage ? 0 : null,
           child: hasBannerImage
               ? _buildImageReadabilityOverlay(toolbarBottom)
               : Container(
@@ -268,6 +274,7 @@ class CommunityHeader extends StatelessWidget {
 
   Widget _buildAvatarAndNameRow(CovesPalette palette) {
     const avatarSize = 80.0;
+    final originUrl = community?.originUrl;
 
     return Padding(
       padding: AppSpacing.contentPadding,
@@ -307,18 +314,22 @@ class CommunityHeader extends StatelessWidget {
                 Row(
                   children: [
                     Flexible(
-                      child: Text(
-                        community?.displayName ??
-                            community?.name ??
-                            'Loading...',
-                        style: TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.bold,
-                          color: palette.textPrimary,
-                          letterSpacing: -0.3,
+                      child: Semantics(
+                        container: true,
+                        header: true,
+                        child: Text(
+                          community?.displayName ??
+                              community?.name ??
+                              'Loading...',
+                          style: TextStyle(
+                            fontSize: 20,
+                            fontWeight: FontWeight.bold,
+                            color: palette.textPrimary,
+                            letterSpacing: -0.3,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
                       ),
                     ),
                     if (CommunityRoleBadge.labelFor(viewerRole) != null) ...[
@@ -351,6 +362,7 @@ class CommunityHeader extends StatelessWidget {
                     ],
                   ),
                 ],
+                if (isAllowedWebUrl(originUrl)) _OriginLink(url: originUrl!),
               ],
             ),
           ),
@@ -360,11 +372,7 @@ class CommunityHeader extends StatelessWidget {
   }
 
   Widget _buildStatsRow() {
-    final originUrl = community?.originUrl;
-    final originHost = isAllowedWebUrl(originUrl)
-        ? Uri.parse(originUrl!).host
-        : null;
-    final stats = Wrap(
+    return Wrap(
       spacing: 16,
       runSpacing: 8,
       children: [
@@ -374,95 +382,42 @@ class CommunityHeader extends StatelessWidget {
           _StatItem(label: 'Members', value: community!.memberCount!),
       ],
     );
-    if (originHost == null) {
-      return stats;
-    }
-    // The counts take the width they need, leaving the button at least
-    // room for a shortened label and its logo; the button gets the rest,
-    // where a long host ellipsizes.
-    return LayoutBuilder(
-      builder: (context, constraints) => Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          ConstrainedBox(
-            constraints: BoxConstraints(
-              maxWidth: constraints.maxWidth - _minimumViewOnButtonWidth,
-            ),
-            child: stats,
-          ),
-          Flexible(
-            child: Padding(
-              padding: const EdgeInsets.only(left: 12),
-              child: _ViewOnOriginButton(
-                originUrl: originUrl!,
-                host: originHost,
-                software: community?.originSoftware,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
   }
 }
 
-/// The narrowest the View on button gets beside the counts: a shortened
-/// label, the logo, its padding and the gap before it.
-const double _minimumViewOnButtonWidth = 96;
+class _OriginLink extends StatelessWidget {
+  const _OriginLink({required this.url});
 
-/// Opens a bridged community's page on its origin instance in the external
-/// browser, labelled with the instance host and its software logo.
-class _ViewOnOriginButton extends StatelessWidget {
-  const _ViewOnOriginButton({
-    required this.originUrl,
-    required this.host,
-    required this.software,
-  });
-
-  /// An http(s) URL with a host, as checked by `isAllowedWebUrl`.
-  final String originUrl;
-  final String host;
-  final String? software;
+  final String url;
 
   @override
   Widget build(BuildContext context) {
-    final palette = context.palette;
-
+    final color = context.palette.textSecondary;
     return Semantics(
-      button: true,
       link: true,
       child: Material(
         color: Colors.transparent,
-        borderRadius: BorderRadius.circular(14),
         child: InkWell(
-          onTap: () =>
-              UrlLauncher.launchExternalUrl(originUrl, context: context),
-          borderRadius: BorderRadius.circular(14),
-          child: Container(
-            constraints: const BoxConstraints(minHeight: 26),
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(
-                color: palette.textSecondary.withValues(alpha: 0.5),
-              ),
-            ),
+          onTap: () => UrlLauncher.launchExternalUrl(url, context: context),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
                 Flexible(
                   child: Text(
-                    'View on $host',
+                    'View on ${Uri.parse(url).host}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w600,
-                      color: palette.textSecondary,
+                      color: color,
                     ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
                   ),
                 ),
-                CommunitySoftwareLogo(software: software, size: 16),
+                const SizedBox(width: 4),
+                Icon(Icons.open_in_new, size: 14, color: color),
               ],
             ),
           ),
@@ -526,6 +481,7 @@ class _StatItem extends StatelessWidget {
 
     return RichText(
       text: TextSpan(
+        style: DefaultTextStyle.of(context).style,
         children: [
           TextSpan(
             text: valueText,

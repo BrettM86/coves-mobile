@@ -29,6 +29,7 @@ import '../../utils/image_picker_utils.dart';
 import '../../utils/image_preparation.dart';
 import '../../utils/rich_text_composer.dart';
 import '../../utils/url_policy.dart';
+import '../../widgets/app_confirm_dialog.dart';
 import '../../widgets/app_menu_item.dart';
 import '../../widgets/app_snack_bar.dart';
 import '../../widgets/composer/facet_editing_controller.dart';
@@ -63,6 +64,12 @@ const Map<String, String> languages = {
 const int kTitleMaxLength = 300;
 const int kContentMaxLength = 10000;
 
+/// Replacement completes the composer route before the reader leaves detail.
+typedef CommunityPostResult = ({
+  String communityDid,
+  Future<void> detailClosed,
+});
+
 /// Create Post Screen
 ///
 /// Full-screen interface for creating a new post in a community.
@@ -75,14 +82,26 @@ const int kContentMaxLength = 10000;
 /// - Loading states and error handling
 /// - Keyboard handling with scroll support
 class CreatePostScreen extends StatefulWidget {
-  const CreatePostScreen({
-    this.onNavigateToFeed,
-    this.imagePreparer,
-    super.key,
-  });
+  const CreatePostScreen({this.onNavigateToFeed, this.imagePreparer, super.key})
+    : initialCommunity = null;
+
+  const CreatePostScreen._forCommunity(CommunityView community)
+    : initialCommunity = community,
+      onNavigateToFeed = null,
+      imagePreparer = null;
+
+  /// A separate draft that returns the published community and detail lifetime.
+  static Route<CommunityPostResult> routeForCommunity(
+    CommunityView community,
+  ) => MaterialPageRoute<CommunityPostResult>(
+    builder: (_) => CreatePostScreen._forCommunity(community),
+  );
 
   /// Callback to navigate to feed tab (used when in tab navigation)
   final VoidCallback? onNavigateToFeed;
+
+  /// Preselects the community when composing from its feed.
+  final CommunityView? initialCommunity;
 
   /// Prepares picked images; defaults to [ImagePreparer.platform].
   final ImagePreparer? imagePreparer;
@@ -110,6 +129,7 @@ class _CreatePostScreenState extends State<CreatePostScreen>
   String _language = 'en';
   bool _isNsfw = false;
   bool _isSubmitting = false;
+  bool get _isCommunityRoute => widget.initialCommunity != null;
 
   /// Picked images still being prepared; Add and Post wait for them.
   int _preparingImageCount = 0;
@@ -162,6 +182,7 @@ class _CreatePostScreenState extends State<CreatePostScreen>
   @override
   void initState() {
     super.initState();
+    _selectedCommunity = widget.initialCommunity;
     WidgetsBinding.instance.addObserver(this);
     _images = ImageAttachmentsController(
       upload: (bytes, contentType, {onSendProgress}) => _apiService.uploadImage(
@@ -240,6 +261,9 @@ class _CreatePostScreenState extends State<CreatePostScreen>
   }
 
   Future<void> _selectCommunity() async {
+    if (_isCommunityRoute && _isSubmitting) {
+      return;
+    }
     final result = await Navigator.push<CommunityView>(
       context,
       MaterialPageRoute(builder: (context) => const CommunityPickerScreen()),
@@ -354,6 +378,9 @@ class _CreatePostScreenState extends State<CreatePostScreen>
       excludedRanges: serializedBody.codeRanges,
     );
 
+    if (_isCommunityRoute) {
+      FocusScope.of(context).unfocus();
+    }
     setState(() {
       _isSubmitting = true;
     });
@@ -475,6 +502,20 @@ class _CreatePostScreenState extends State<CreatePostScreen>
           : profileCache.get(submittingDid);
 
       if (mounted) {
+        // A deep link or dialog can cover the composer during the request.
+        // Retire only our own route and leave its attachments for dispose.
+        if (_isCommunityRoute) {
+          final route = ModalRoute.of(context)!;
+          if (!route.isCurrent) {
+            if (route.isActive) {
+              Navigator.of(context).removeRoute(route, (
+                communityDid: community.did,
+                detailClosed: Future<void>.value(),
+              ));
+            }
+            return;
+          }
+        }
         // Build optimistic post for immediate display
         final optimisticPost = _buildOptimisticPost(
           response: response,
@@ -494,17 +535,23 @@ class _CreatePostScreenState extends State<CreatePostScreen>
         final ownedImageFiles = _resetForm();
 
         // Navigate to post detail with optimistic data
-        await Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (context) => PostDetailScreen(
-              post: optimisticPost,
-              isOptimistic: true,
-              ownedImageFiles: ownedImageFiles,
-              sessionStamp: null,
-            ),
+        final detail = MaterialPageRoute<void>(
+          builder: (context) => PostDetailScreen(
+            post: optimisticPost,
+            isOptimistic: true,
+            ownedImageFiles: ownedImageFiles,
+            sessionStamp: null,
           ),
         );
+        if (_isCommunityRoute) {
+          await Navigator.pushReplacement<void, CommunityPostResult>(
+            context,
+            detail,
+            result: (communityDid: community.did, detailClosed: detail.popped),
+          );
+        } else {
+          await Navigator.push(context, detail);
+        }
       }
     } on Exception catch (e) {
       if (mounted) {
@@ -660,11 +707,7 @@ class _CreatePostScreenState extends State<CreatePostScreen>
     final userHandle = authProvider.handle ?? 'Unknown';
     final palette = context.palette;
 
-    // NOTE: no PopScope here. When embedded in MainShellScreen's IndexedStack
-    // this widget stays alive on every tab, so a local PopScope would hijack
-    // system back shell-wide. The shell owns back handling: back on this tab
-    // switches to Home and the draft stays alive in the IndexedStack.
-    return Scaffold(
+    final scaffold = Scaffold(
       backgroundColor: palette.canvas,
       appBar: AppBar(
         backgroundColor: palette.canvas,
@@ -676,14 +719,9 @@ class _CreatePostScreenState extends State<CreatePostScreen>
         leading: IconButton(
           icon: const Icon(Icons.close),
           tooltip: 'Close',
-          onPressed: () {
-            // Use callback if available (tab navigation), otherwise pop
-            if (widget.onNavigateToFeed != null) {
-              widget.onNavigateToFeed!();
-            } else {
-              Navigator.pop(context);
-            }
-          },
+          onPressed: _isCommunityRoute && _isSubmitting
+              ? null
+              : widget.onNavigateToFeed ?? () => Navigator.maybePop(context),
         ),
         actions: [
           Padding(
@@ -827,6 +865,35 @@ class _CreatePostScreenState extends State<CreatePostScreen>
             ),
           ],
         ),
+      ),
+    );
+    // The shell keeps its draft alive in an IndexedStack and owns back on
+    // every tab. Only a separate route loses work when it closes.
+    if (!_isCommunityRoute) {
+      return scaffold;
+    }
+    return PopScope<CommunityPostResult>(
+      canPop: !_isSubmitting && !_hasUnsavedInput,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop || _isSubmitting || !mounted) {
+          return;
+        }
+        final discard = await AppConfirmDialog.show(
+          context: context,
+          title: 'Discard post?',
+          message: 'You’ll lose your unsaved changes.',
+          confirmLabel: 'Discard',
+          destructive: true,
+        );
+        if (discard == true &&
+            context.mounted &&
+            ModalRoute.isCurrentOf(context) == true) {
+          Navigator.pop(context);
+        }
+      },
+      child: ExcludeFocus(
+        excluding: _isSubmitting,
+        child: AbsorbPointer(absorbing: _isSubmitting, child: scaffold),
       ),
     );
   }

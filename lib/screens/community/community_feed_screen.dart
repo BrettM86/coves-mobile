@@ -53,6 +53,7 @@ import '../../widgets/share_button.dart';
 import '../../widgets/sign_in_dialog.dart';
 import '../../widgets/squish_on_press.dart';
 import '../../widgets/status_bar_overlay.dart';
+import '../home/create_post_screen.dart';
 
 /// Screen displaying a community's feed with header info
 ///
@@ -844,17 +845,23 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen> {
     // Null for the one frame that precedes the load: the header renders
     // without a community, and there is nothing to share yet.
     final community = _community;
-    final viewer =
-        communityViewerStateAllowed(
-          loadedUnderSessionKey: _communitySessionStamp,
-          authority: _authority,
-        )
-        ? community?.viewer
-        : null;
+    final viewer = _hasCurrentViewer ? community?.viewer : null;
+    final signedIn = context.select<AuthProvider, bool>(
+      (auth) => auth.isAuthenticated,
+    );
 
     const expandedHeight = 220.0;
     final page = Scaffold(
       backgroundColor: palette.canvas,
+      floatingActionButton: community != null && (!signedIn || _canCreatePost)
+          ? FloatingActionButton(
+              tooltip: 'Create post',
+              backgroundColor: palette.primary,
+              shape: const CircleBorder(),
+              onPressed: () => _createPost(community),
+              child: AppIcon.create(color: palette.onPrimary),
+            )
+          : null,
       // An opaque strip over the system bottom inset (the Android navigation
       // bar, the iOS home indicator), as the main shell's bottom bar gives
       // the home feed, so posts never scroll behind it.
@@ -885,7 +892,86 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen> {
                 tooltip: 'Back',
                 onPressed: _goBack,
               ),
+              centerTitle: false,
+              titleSpacing: 0,
+              title: Builder(
+                builder: (context) {
+                  // The toolbar accounts for the width of Join and Search.
+                  final progress = _collapseProgress(context);
+                  if (progress <= 0.5) {
+                    return const SizedBox.shrink();
+                  }
+                  return Opacity(
+                    opacity: (progress * 2 - 1).clamp(0.0, 1.0),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        CommunityAvatar(
+                          name: community?.name ?? '',
+                          avatarUrl: community?.avatar,
+                          size: 28,
+                        ),
+                        const SizedBox(width: 10),
+                        Flexible(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              // The name ellipsizes before
+                              // the logo is squeezed out.
+                              Row(
+                                children: [
+                                  Flexible(
+                                    child: Text(
+                                      '!${community?.name ?? ''}',
+                                      style: TextStyle(
+                                        fontSize: 17,
+                                        fontWeight: FontWeight.w700,
+                                        color: palette.community,
+                                      ),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                  CommunitySoftwareLogo(
+                                    software: community?.originSoftware,
+                                  ),
+                                ],
+                              ),
+                              if (_resolveInstance() case final instance?)
+                                Text(
+                                  instance,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w400,
+                                    color: palette.textSecondary.withValues(
+                                      alpha: 0.8,
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                },
+              ),
               actions: [
+                if (_selectedTabIndex == 0 && !_isSearching)
+                  IconButton(
+                    key: const ValueKey('community_feed_search_button'),
+                    onPressed: _onSearchOpened,
+                    icon: Semantics(
+                      label: 'Search posts',
+                      child: AppIcon.search(
+                        color: palette.textPrimary,
+                        size: 20,
+                      ),
+                    ),
+                  ),
                 _buildSubscribeButton(),
                 if (community != null)
                   ShareButton(
@@ -899,16 +985,11 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen> {
                     tooltip: 'Share Community',
                   ),
               ],
-              flexibleSpace: LayoutBuilder(
-                builder: (context, constraints) {
+              flexibleSpace: Builder(
+                builder: (context) {
                   final collapsedHeight =
-                      kToolbarHeight + MediaQuery.of(context).padding.top;
-                  final currentHeight = constraints.maxHeight;
-                  final collapseProgress =
-                      1 -
-                      ((currentHeight - collapsedHeight) /
-                              (expandedHeight - collapsedHeight))
-                          .clamp(0.0, 1.0);
+                      kToolbarHeight + MediaQuery.paddingOf(context).top;
+                  final collapseProgress = _collapseProgress(context);
 
                   return Stack(
                     fit: StackFit.expand,
@@ -940,90 +1021,6 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen> {
                               child: Container(
                                 color: palette.canvas.withValues(
                                   alpha: 0.7 * collapseProgress,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      // Community name in collapsed app bar
-                      if (collapseProgress > 0.5)
-                        Positioned(
-                          top: 0,
-                          left: 0,
-                          right: 0,
-                          height: collapsedHeight,
-                          child: SafeArea(
-                            bottom: false,
-                            child: Opacity(
-                              opacity: ((collapseProgress - 0.5) * 2).clamp(
-                                0.0,
-                                1.0,
-                              ),
-                              child: Padding(
-                                // Left padding: back button (48) + small
-                                // gap (8)
-                                // Right padding: action buttons space
-                                padding: const EdgeInsets.only(
-                                  left: 56,
-                                  right: 100,
-                                ),
-                                child: Align(
-                                  alignment: Alignment.centerLeft,
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      CommunityAvatar(
-                                        name: _community?.name ?? '',
-                                        avatarUrl: _community?.avatar,
-                                        size: 28,
-                                      ),
-                                      const SizedBox(width: 10),
-                                      Flexible(
-                                        child: Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            // The name ellipsizes before
-                                            // the logo is squeezed out.
-                                            Row(
-                                              children: [
-                                                Flexible(
-                                                  child: Text(
-                                                    '!${community?.name ?? ''}',
-                                                    style: TextStyle(
-                                                      fontSize: 17,
-                                                      fontWeight:
-                                                          FontWeight.w700,
-                                                      color: palette.community,
-                                                    ),
-                                                    maxLines: 1,
-                                                    overflow:
-                                                        TextOverflow.ellipsis,
-                                                  ),
-                                                ),
-                                                CommunitySoftwareLogo(
-                                                  software:
-                                                      community?.originSoftware,
-                                                ),
-                                              ],
-                                            ),
-                                            if (_resolveInstance()
-                                                case final instance?)
-                                              Text(
-                                                instance,
-                                                style: TextStyle(
-                                                  fontSize: 12,
-                                                  fontWeight: FontWeight.w400,
-                                                  color: palette.textSecondary
-                                                      .withValues(alpha: 0.8),
-                                                ),
-                                              ),
-                                          ],
-                                        ),
-                                      ),
-                                    ],
-                                  ),
                                 ),
                               ),
                             ),
@@ -1100,13 +1097,7 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen> {
     );
   }
 
-  /// The 56px feed header: sort chips plus a search button, which scroll away
-  /// with the community header, or the search field while a search is open,
-  /// which stays pinned. With 4px of padding above and 3px plus the 1px
-  /// bottom border below, exactly 48px of content is left: the tap targets
-  /// fill it and the smaller visuals sit centered in it. The right padding
-  /// is 12 so the 48px trailing buttons keep their icons where the old 40px
-  /// buttons with 16px padding had them.
+  /// Sort chips scroll away; the open search field stays pinned.
   Widget _buildFeedSortHeader() {
     final palette = context.palette;
 
@@ -1121,67 +1112,40 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen> {
   }
 
   Widget _buildFeedSortRow() {
-    final palette = context.palette;
-
-    return Row(
-      children: [
-        // The chips scroll rather than shrink: at 320dp the three of them
-        // plus the search button do not fit, and truncating a sort label
-        // is worse than letting the row slide.
-        Expanded(
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                _FeedSortChip(
-                  label: 'Hot',
-                  icon: Icons.local_fire_department,
-                  isSelected: _feedSort == 'hot',
-                  onTap: () => _onFeedSortChanged('hot'),
-                ),
-                const SizedBox(width: 8),
-                _FeedSortChip(
-                  label: 'New',
-                  icon: Icons.schedule,
-                  isSelected: _feedSort == 'new',
-                  onTap: () => _onFeedSortChanged('new'),
-                ),
-                const SizedBox(width: 8),
-                _FeedSortChip(
-                  label: 'Top',
-                  icon: Icons.trending_up,
-                  isSelected: _feedSort == 'top',
-                  onTap: () => _onFeedSortChanged('top'),
-                ),
-                if (_feedSort == 'top') ...[
-                  const SizedBox(width: 8),
-                  _FeedTimeframeChip(
-                    key: const ValueKey('community_feed_timeframe_chip'),
-                    timeframe: _feedTimeframe,
-                    onSelected: _onFeedTimeframeChanged,
-                  ),
-                ],
-              ],
-            ),
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        children: [
+          _FeedSortChip(
+            label: 'Hot',
+            icon: Icons.local_fire_department,
+            isSelected: _feedSort == 'hot',
+            onTap: () => _onFeedSortChanged('hot'),
           ),
-        ),
-        Semantics(
-          button: true,
-          label: 'Search posts',
-          child: GestureDetector(
-            key: const ValueKey('community_feed_search_button'),
-            behavior: HitTestBehavior.opaque,
-            onTap: _onSearchOpened,
-            child: SizedBox(
-              width: 48,
-              height: 48,
-              child: Center(
-                child: AppIcon.search(color: palette.textSecondary, size: 20),
-              ),
-            ),
+          const SizedBox(width: 8),
+          _FeedSortChip(
+            label: 'New',
+            icon: Icons.schedule,
+            isSelected: _feedSort == 'new',
+            onTap: () => _onFeedSortChanged('new'),
           ),
-        ),
-      ],
+          const SizedBox(width: 8),
+          _FeedSortChip(
+            label: 'Top',
+            icon: Icons.trending_up,
+            isSelected: _feedSort == 'top',
+            onTap: () => _onFeedSortChanged('top'),
+          ),
+          if (_feedSort == 'top') ...[
+            const SizedBox(width: 8),
+            _FeedTimeframeChip(
+              key: const ValueKey('community_feed_timeframe_chip'),
+              timeframe: _feedTimeframe,
+              onSelected: _onFeedTimeframeChanged,
+            ),
+          ],
+        ],
+      ),
     );
   }
 
@@ -1330,6 +1294,14 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen> {
     );
   }
 
+  static double _collapseProgress(BuildContext context) {
+    final settings = context
+        .dependOnInheritedWidgetOfExactType<FlexibleSpaceBarSettings>()!;
+    return ((settings.maxExtent - settings.currentExtent) /
+            (settings.maxExtent - settings.minExtent))
+        .clamp(0.0, 1.0);
+  }
+
   String? _resolveInstance() {
     final community = _community;
     if (community == null) {
@@ -1340,6 +1312,37 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen> {
       origin: community.origin,
       handle: community.handle,
     )?.instance;
+  }
+
+  bool get _hasCurrentViewer => communityViewerStateAllowed(
+    loadedUnderSessionKey: _communitySessionStamp,
+    authority: _authority,
+  );
+
+  bool get _canCreatePost =>
+      _hasCurrentViewer && _community?.viewer?.banned != true;
+
+  Future<void> _createPost(CommunityView community) async {
+    if (!context.read<AuthProvider>().isAuthenticated) {
+      await promptSignIn(
+        context,
+        message: 'You need to sign in to create posts.',
+      );
+      return;
+    }
+    // The outgoing button can still receive taps during its exit animation.
+    if (!_canCreatePost) {
+      return;
+    }
+    final result = await Navigator.of(context)
+        .push(CreatePostScreen.routeForCommunity(community));
+    if (result == null || result.communityDid != community.did) {
+      return;
+    }
+    await result.detailClosed;
+    if (mounted) {
+      await _onRefresh();
+    }
   }
 
   Widget _buildSubscribeButton() {

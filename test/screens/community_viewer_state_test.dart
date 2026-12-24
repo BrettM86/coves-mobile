@@ -120,6 +120,7 @@ void main() {
       );
 
       expect(find.text(_banNotice), findsOneWidget);
+      expect(find.byTooltip('Create post'), findsNothing);
       expect(find.text('Reason: Spamming links'), findsOneWidget);
       expect(find.text('Your ban ends on March 15, 2027.'), findsOneWidget);
     });
@@ -164,12 +165,14 @@ void main() {
 
       expect(find.text('Owner'), findsOneWidget);
       expect(find.text(_banNotice), findsOneWidget);
+      expect(find.byTooltip('Create post'), findsNothing);
 
       auth.setSignedInDid(_viewerB);
       await tester.pump();
 
       expect(find.text('Owner'), findsNothing);
       expect(find.text(_banNotice), findsNothing);
+      expect(find.byTooltip('Create post'), findsNothing);
       expect(
         reads.length,
         greaterThanOrEqualTo(2),
@@ -185,6 +188,7 @@ void main() {
 
       expect(find.text('Moderator'), findsOneWidget);
       expect(find.text(_banNotice), findsNothing);
+      expect(find.byTooltip('Create post').hitTestable(), findsOneWidget);
     });
 
     testWidgets('a read sent under A that lands after the switch to B shows '
@@ -284,12 +288,14 @@ void main() {
 
       ownRead.complete(
         _communityWithViewer(
-          CommunityViewerState(role: CommunityRole.moderator),
+          CommunityViewerState(role: CommunityRole.moderator, banned: true),
         ),
       );
       await pumpFrames(tester);
 
       expect(find.text('Moderator'), findsOneWidget);
+      expect(find.text(_banNotice), findsOneWidget);
+      expect(find.byTooltip('Create post'), findsNothing);
     });
   });
 }

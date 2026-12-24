@@ -651,17 +651,39 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    testWidgets('the sort chips scroll away with the community header', (
-      tester,
-    ) async {
-      await pumpLongFeed(tester);
-      expect(find.text('Hot').hitTestable(), findsOneWidget);
+    testWidgets(
+      'the sort chips scroll away but toolbar search stays tappable',
+      (tester) async {
+        await pumpLongFeed(tester);
+        expect(find.text('Hot').hitTestable(), findsOneWidget);
+        expect(find.byKey(searchButtonKey).hitTestable(), findsOneWidget);
 
-      await scrollFeedDown(tester);
+        await scrollFeedDown(tester);
 
-      expect(find.text('Hot').hitTestable(), findsNothing);
-      expect(find.byKey(searchButtonKey).hitTestable(), findsNothing);
-    });
+        expect(find.text('Hot').hitTestable(), findsNothing);
+        expect(find.byKey(searchButtonKey).hitTestable(), findsOneWidget);
+        final search = tester.getRect(find.byKey(searchButtonKey));
+        final join = tester.getRect(
+          find.ancestor(of: find.text('Join'), matching: find.byType(InkWell)),
+        );
+        expect(search.center.dy, closeTo(join.center.dy, 1));
+        expect(search.right, lessThanOrEqualTo(join.left));
+
+        await tester.tap(find.byKey(searchButtonKey));
+        await tester.pumpAndSettle();
+
+        expect(find.byKey(searchButtonKey), findsNothing);
+        expect(find.byKey(searchFieldKey).hitTestable(), findsOneWidget);
+        final field = tester.getRect(find.byKey(searchFieldKey));
+        expect(field.top, greaterThanOrEqualTo(kToolbarHeight));
+        expect(field.bottom, lessThanOrEqualTo(kToolbarHeight + 64));
+
+        await scrollFeedDown(tester);
+
+        expect(find.byKey(searchFieldKey).hitTestable(), findsOneWidget);
+        expect(tester.getRect(find.byKey(searchFieldKey)), field);
+      },
+    );
 
     testWidgets('an open search field stays on screen while the feed scrolls', (
       tester,
