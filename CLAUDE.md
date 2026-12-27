@@ -9,9 +9,10 @@ Backend: `~/Code/coves`. Web client: `~/Code/coves-frontend`.
 Flutter + Dart. Navigation `go_router`, state `provider`, HTTP `dio` with interceptors, auth via atProto OAuth. Tokens go in `flutter_secure_storage`, settings in `shared_preferences`. Models use `freezed` + `json_serializable`.
 
 ```bash
-flutter analyze   # must pass with no warnings before a commit
-flutter test
-dart fix --apply
+mise exec -- flutter analyze                              # must pass with no warnings before a commit
+mise exec -- dart format <changed .dart files>            # format changed Dart files before a commit (check changed files only; main has legacy unformatted files)
+mise exec -- flutter test
+mise exec -- dart fix --apply
 ```
 
 ## Layout
