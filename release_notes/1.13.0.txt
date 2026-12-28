@@ -1,0 +1,6 @@
+What's new in 1.13.0
+
+• Start a post from any community page with the new create button
+• Search a community's posts from the top of its page
+• Comment links and notifications take you straight to the right comment, even deep in a long thread
+• Coves links in posts and comments now open inside the app
