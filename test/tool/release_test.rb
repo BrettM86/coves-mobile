@@ -26,6 +26,9 @@ class ReleaseTest < Minitest::Test
     File.write(File.join(@directory, "tool/release"), source)
     File.write(File.join(@directory, "release_notes/1.2.3.txt"), "Release test fixture\n")
     File.write(File.join(@directory, "pubspec.yaml"), "version: 1.2.2+1\n")
+    @screenshots = File.join(@directory, "ios/fastlane/screenshots/en-US")
+    FileUtils.mkdir_p(@screenshots)
+    %w[iphone69_1.png ipad13_1.png].each { |name| FileUtils.touch(File.join(@screenshots, name)) }
 
     executable("git", 'exit 0')
     executable("flutter", <<~'RUBY')
@@ -101,6 +104,15 @@ class ReleaseTest < Minitest::Test
     assert_match(/bundle install/i, output)
     assert_no_store_access
     refute commands.any? { |entry| File.basename(entry.fetch("path")) == "flutter" }
+  end
+
+  def test_missing_screenshots_prevent_store_access
+    FileUtils.rm(File.join(@screenshots, "ipad13_1.png"))
+    output, status = release
+
+    refute status.success?
+    assert_match(/no ipad13_\*\.png/, output)
+    assert_no_store_access
   end
 
   def test_analyzer_findings_prevent_store_access

@@ -12,7 +12,7 @@ mise exec -- flutter pub get --enforce-lockfile
 ```
 
 `mise.toml` pins Flutter 3.47.2 (Dart 3.13.2), Ruby 4.0.1, Maestro 2.10.0,
-and Lefthook 2.1.12. `Gemfile.lock` pins Fastlane 2.238.0, CocoaPods 1.17.0,
+and Lefthook 2.1.12. `Gemfile.lock` pins Fastlane 2.243.0, CocoaPods 1.17.0,
 and their dependencies; Minitest 5.27.0 runs the Ruby regression tests.
 Maestro uses its official `cli-2.10.0` release tag.
 Android Gradle Plugin 8.11.1, Kotlin 2.2.20, Gradle 8.14.3, and NDK versions
