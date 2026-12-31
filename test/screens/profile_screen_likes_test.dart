@@ -10,15 +10,20 @@
 // profile's own 'Posts' and 'Comments' tabs share those texts).
 
 import 'dart:async';
+import 'dart:ui' as ui;
 
 import 'package:coves_flutter/constants/app_theme.dart';
 import 'package:coves_flutter/models/comment.dart';
 import 'package:coves_flutter/models/liked_item.dart';
 import 'package:coves_flutter/models/post.dart';
+import 'package:coves_flutter/models/saved.dart';
 import 'package:coves_flutter/models/user_profile.dart';
 import 'package:coves_flutter/models/viewer_authority.dart';
+import 'package:coves_flutter/providers/saves_provider.dart';
 import 'package:coves_flutter/screens/home/profile_screen.dart';
 import 'package:coves_flutter/widgets/comment_card.dart';
+import 'package:coves_flutter/widgets/icons/lucide_icon_painter.dart';
+import 'package:coves_flutter/widgets/icons/lucide_paths.dart';
 import 'package:coves_flutter/widgets/post_card.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -88,6 +93,42 @@ LikedComment _commentLike(String rkey, String content) {
 
 LikedComment _likedComment() => _commentLike('liked-comment', likedCommentText);
 
+class _ProfileApi extends MockCovesApiService {
+  Future<SavedPage>? savedPage;
+
+  @override
+  ({Object? session, String origin}) get savesContext =>
+      (session: myDid, origin: 'profile.test');
+
+  @override
+  Future<SavedPage> getSaved({
+    String filter = 'all',
+    String? cursor,
+    int limit = 50,
+  }) async {
+    final response = savedPage;
+    if (response != null) {
+      return response;
+    }
+    final post = _post('saved', 'A post I saved').post;
+    final reply = _commentLike('saved-comment', 'A comment I saved');
+    return SavedPage(
+      syncState: 'ready',
+      items: [
+        if (filter == 'all' || filter == 'posts')
+          SavedItem(subject: post.uri, saveVersion: 'v1', post: post),
+        if (filter == 'all' || filter == 'comments')
+          SavedItem(
+            subject: reply.uri,
+            saveVersion: 'v1',
+            comment: reply.comment,
+            root: reply.post,
+          ),
+      ],
+    );
+  }
+}
+
 void main() {
   late FakeAuthProvider authProvider;
   late MockCovesApiService apiService;
@@ -97,7 +138,7 @@ void main() {
       signedInDid: myDid,
       signedInHandle: myHandle,
     );
-    apiService = MockCovesApiService();
+    apiService = _ProfileApi();
     when(apiService.getViewerAuthority())
         .thenAnswer((_) async => const ViewerAuthority(instanceAdmin: false));
     for (final (did, handle) in [(myDid, myHandle), (otherDid, otherHandle)]) {
@@ -190,6 +231,7 @@ void main() {
   Future<void> pumpProfile(
     WidgetTester tester, {
     String? actor,
+    bool withSaves = false,
     Size size = const Size(540, 960),
   }) async {
     tester.view.physicalSize = size;
@@ -218,11 +260,20 @@ void main() {
 
     await tester.pumpWidget(
       MultiProvider(
-        providers: profileScreenProviders(
-          auth: authProvider,
-          apiService: apiService,
-          commentService: MockCommentService(),
-        ),
+        providers: [
+          ...profileScreenProviders(
+            auth: authProvider,
+            apiService: apiService,
+            commentService: MockCommentService(),
+          ),
+          if (withSaves)
+            ChangeNotifierProvider(
+              create: (_) => SavesProvider(
+                apiService: apiService,
+                authProvider: authProvider,
+              ),
+            ),
+        ],
         child: MaterialApp.router(theme: AppTheme.dark, routerConfig: router),
       ),
     );
@@ -238,20 +289,346 @@ void main() {
     await pumpFrames(tester);
   }
 
-  final tabRows = <({String name, String? actor, Matcher likesTab})>[
-    (name: 'own profile', actor: null, likesTab: findsOneWidget),
-    (name: 'another user\'s profile', actor: otherDid, likesTab: findsNothing),
+  const phone = Size(390, 844);
+  Finder profileTabBar() => find.byKey(const ValueKey('profile_tab_bar'));
+
+  Finder tabIcon(String label) => find.descendant(
+    of: profileTabBar(),
+    matching: switch (label) {
+      'Posts' => find.byIcon(Icons.grid_view),
+      'Comments' => find.byIcon(Icons.chat_bubble_outline),
+      'Likes' => find.byWidgetPredicate(
+        (widget) => widget is LucideGlyph && widget.paths == LucidePaths.heart,
+      ),
+      'Saves' => find.byIcon(Icons.bookmark_border),
+      _ => throw ArgumentError(label),
+    },
+  );
+
+  void expectOnPhone(WidgetTester tester, Finder target) {
+    expect(target, findsOneWidget);
+    final rect = tester.getRect(target);
+    expect(rect.left, greaterThanOrEqualTo(0));
+    expect(rect.right, lessThanOrEqualTo(phone.width));
+  }
+
+  final tabRows = <({String name, String? actor, Matcher privateTab})>[
+    (name: 'own profile', actor: null, privateTab: findsOneWidget),
+    (
+      name: 'another user\'s profile',
+      actor: otherDid,
+      privateTab: findsNothing,
+    ),
   ];
   for (final row in tabRows) {
     testWidgets('the ${row.name} shows its tabs', (tester) async {
       stubLikes([]);
-      await pumpProfile(tester, actor: row.actor);
+      await pumpProfile(tester, actor: row.actor, withSaves: true, size: phone);
 
       expect(find.text('Posts'), findsOneWidget);
       expect(find.text('Comments'), findsOneWidget);
-      expect(find.text('Likes'), row.likesTab);
+      expect(find.text('Likes'), row.privateTab);
+      expect(find.text('Saves'), row.privateTab);
+      if (row.actor == null) {
+        expect(
+          tester.getCenter(find.text('Saves')).dx,
+          greaterThan(tester.getCenter(find.text('Likes')).dx),
+        );
+      }
     });
   }
+
+  for (final size in [phone, const Size(800, 960)]) {
+    testWidgets(
+      'own profile at ${size.width}px evenly spaces natural-width tab labels',
+      (tester) async {
+        await pumpProfile(tester, withSaves: true, size: size);
+        // Measure the strip, not the viewport: Ahem can push Saves offscreen.
+        final gaps = <double>[];
+        double? previousRight;
+        for (final label in ['Posts', 'Comments', 'Likes', 'Saves']) {
+          final icon = tester.getRect(tabIcon(label));
+          final text = find.text(label);
+          final bounds = tester.getRect(text);
+          final paragraph = tester.renderObject<RenderBox>(text);
+          expect(
+            bounds.width,
+            closeTo(paragraph.getMaxIntrinsicWidth(double.infinity), 1),
+            reason: label,
+          );
+          expect(icon.right, lessThan(bounds.left));
+          if (previousRight != null) {
+            gaps.add(icon.left - previousRight);
+          }
+          previousRight = bounds.right;
+        }
+        expect(gaps, everyElement(greaterThanOrEqualTo(16)));
+        expect(gaps, everyElement(closeTo(gaps.first, 1)));
+      },
+    );
+  }
+
+  testWidgets('dragging the strip reveals Saves without leaving Posts', (
+    tester,
+  ) async {
+    await pumpProfile(tester, withSaves: true, size: phone);
+    final saves = find.text('Saves');
+    final before = tester.getCenter(saves).dx;
+    await tester.dragFrom(
+      tester.getCenter(profileTabBar()) + const Offset(140, 0),
+      const Offset(-300, 0),
+    );
+    await pumpFrames(tester);
+    expect(tester.getCenter(saves).dx, lessThan(before));
+    expectOnPhone(tester, saves);
+    expect(isTabSelected(tester, 'Posts'), isTrue);
+  });
+
+  testWidgets('swiping profile content moves through all four tabs and back', (
+    tester,
+  ) async {
+    when(
+      apiService.getActorComments(
+        actor: myDid,
+        community: anyNamed('community'),
+        limit: anyNamed('limit'),
+        cursor: anyNamed('cursor'),
+      ),
+    ).thenAnswer((_) async => ActorCommentsResponse(comments: []));
+    stubLikes([_liked(_likedPost())]);
+    await pumpProfile(tester, withSaves: true, size: phone);
+    expect(isTabSelected(tester, 'Posts'), isTrue);
+
+    // Measure relative edges so scrolling the entire strip doesn't count.
+    double likesToSavesGap() =>
+        tester.getRect(tabIcon('Saves')).left -
+        tester.getRect(find.text('Likes')).right;
+    final initialGap = likesToSavesGap();
+
+    Future<void> swipe(double dx, String tab) async {
+      final gesture = await tester.startGesture(Offset(dx < 0 ? 320 : 70, 620));
+      await gesture.moveBy(Offset(dx / 2, 0));
+      await tester.pump();
+      expect(likesToSavesGap(), closeTo(initialGap, 1));
+      await gesture.moveBy(Offset(dx / 2, 0));
+      await gesture.up();
+      // The strip scrolls the selected filter into view after the page snaps.
+      await tester.pumpAndSettle();
+      expect(likesToSavesGap(), closeTo(initialGap, 1));
+      expect(
+        isTabSelected(tester, tab),
+        isTrue,
+        reason: 'Expected $tab after swipe',
+      );
+      expectOnPhone(tester, find.text(tab));
+      expectOnPhone(tester, tabIcon(tab));
+      if (tab == 'Likes' || tab == 'Saves') {
+        final filter = find.byTooltip('Filter ${tab.toLowerCase()}');
+        expectOnPhone(tester, filter.hitTestable());
+      }
+    }
+
+    await swipe(-250, 'Comments');
+    await swipe(-250, 'Likes');
+    expect(postCardWithTitle(likedPostTitle), findsOneWidget);
+    await swipe(-250, 'Saves');
+    expect(postCardWithTitle('A post I saved'), findsOneWidget);
+    await swipe(250, 'Likes');
+    expect(postCardWithTitle(likedPostTitle), findsOneWidget);
+    await swipe(250, 'Comments');
+    await swipe(250, 'Posts');
+  });
+
+  testWidgets('partial profile drag follows the finger and cancels back', (
+    tester,
+  ) async {
+    when(
+      apiService.getActorComments(
+        actor: myDid,
+        community: anyNamed('community'),
+        limit: anyNamed('limit'),
+        cursor: anyNamed('cursor'),
+      ),
+    ).thenAnswer((_) async => ActorCommentsResponse(comments: []));
+    await pumpProfile(tester, withSaves: true, size: phone);
+    final body = find.text('No posts yet');
+    final before = tester.getCenter(body);
+
+    Rect underline() {
+      final strip = find.descendant(
+        of: profileTabBar(),
+        matching: find.byWidgetPredicate(
+          (w) => w is CustomPaint && w.foregroundPainter != null,
+        ),
+      );
+      final canvas = TestRecordingCanvas();
+      tester
+          .widget<CustomPaint>(strip)
+          .foregroundPainter!
+          .paint(canvas, tester.getSize(strip));
+      final draw = canvas.invocations.singleWhere(
+        (call) => call.invocation.memberName == #drawRRect,
+      );
+      final line = draw.invocation.positionalArguments.first as RRect;
+      return line.outerRect.shift(tester.getTopLeft(strip));
+    }
+
+    final underlineBefore = underline();
+    final commentsLeft = tester.getTopLeft(tabIcon('Comments')).dx;
+    final commentsRight = tester.getTopRight(find.text('Comments')).dx;
+    final gesture = await tester.startGesture(const Offset(320, 620));
+    await gesture.moveBy(const Offset(-40, 0));
+    await tester.pump();
+    final first = tester.getCenter(body);
+    final underlineFirst = underline();
+    await gesture.moveBy(const Offset(-40, 0));
+    await tester.pump();
+    final second = tester.getCenter(body);
+    final underlineSecond = underline();
+    await gesture.cancel();
+    await pumpFrames(tester);
+    final underlineAfter = underline();
+
+    expect(first.dx, lessThan(before.dx - 10));
+    expect(second.dx - first.dx, closeTo(-40, 3));
+    expect(tester.getCenter(body).dx, closeTo(before.dx, 1));
+    expect(isTabSelected(tester, 'Posts'), isTrue);
+    for (final (position, painted) in [
+      (first, underlineFirst),
+      (second, underlineSecond),
+    ]) {
+      final fraction = (before.dx - position.dx) / phone.width;
+      expect(
+        painted.left,
+        closeTo(
+          ui.lerpDouble(underlineBefore.left, commentsLeft, fraction)!,
+          2,
+        ),
+        reason: 'Underline left follows the page fraction',
+      );
+      expect(
+        painted.right,
+        closeTo(
+          ui.lerpDouble(underlineBefore.right, commentsRight, fraction)!,
+          2,
+        ),
+        reason: 'Underline right follows the page fraction',
+      );
+    }
+    expect(underlineAfter.left, closeTo(underlineBefore.left, 1));
+    expect(underlineAfter.right, closeTo(underlineBefore.right, 1));
+  });
+
+  for (final tab in ['Posts', 'Comments', 'Likes', 'Saves']) {
+    testWidgets('empty profile $tab has a feed-style 64px category icon', (
+      tester,
+    ) async {
+      stubLikes([]);
+      when(
+        apiService.getActorComments(
+          actor: myDid,
+          community: anyNamed('community'),
+          limit: anyNamed('limit'),
+          cursor: anyNamed('cursor'),
+        ),
+      ).thenAnswer((_) async => ActorCommentsResponse(comments: []));
+      (apiService as _ProfileApi).savedPage = Future.value(
+        const SavedPage(syncState: 'ready', items: []),
+      );
+      await pumpProfile(tester, withSaves: true, size: phone);
+      await tester.ensureVisible(find.text(tab));
+      await pumpFrames(tester);
+      await tester.tap(find.text(tab));
+      await pumpFrames(tester);
+
+      final emptyText = find.textContaining('No ${tab.toLowerCase()} yet');
+      expect(emptyText, findsOneWidget);
+      final glyph = find.descendant(
+        of: find.byType(CustomScrollView),
+        matching: find.byWidgetPredicate(
+          (widget) => widget is Icon && widget.size == 64,
+        ),
+      );
+      expect(glyph, findsOneWidget);
+      expect(tester.getSize(glyph), const Size(64, 64));
+      expect(
+        tester.getBottomLeft(glyph).dy,
+        lessThan(tester.getTopLeft(emptyText).dy),
+      );
+      if (tab == 'Posts') {
+        expect(tester.widget<Icon>(glyph).icon, Icons.forum);
+      }
+    });
+  }
+
+  testWidgets('initial profile Saves loading has no linear progress strip', (
+    tester,
+  ) async {
+    final page = Completer<SavedPage>();
+    (apiService as _ProfileApi).savedPage = page.future;
+    await pumpProfile(tester, withSaves: true, size: phone);
+    await tester.ensureVisible(find.text('Saves'));
+    await pumpFrames(tester);
+    await tester.tap(find.text('Saves'));
+    await pumpFrames(tester);
+
+    try {
+      final context = tester.element(find.byType(ProfileScreen));
+      expect(context.read<SavesProvider>().loading, isTrue);
+      expect(find.byType(LinearProgressIndicator), findsNothing);
+    } finally {
+      page.complete(const SavedPage(syncState: 'ready', items: []));
+      await pumpFrames(tester);
+    }
+  });
+
+  testWidgets(
+    'Filter saves narrows saved cards independently of Filter likes',
+    (tester) async {
+      stubLikesPages([
+        LikesResponse(feed: [_liked(_likedPost()), _likedComment()]),
+        LikesResponse(feed: [_likedComment()]),
+      ]);
+      await pumpProfile(tester, withSaves: true, size: phone);
+      await tester.ensureVisible(find.text('Likes'));
+      await pumpFrames(tester);
+      await tester.tap(find.text('Likes'));
+      await pumpFrames(tester);
+      await chooseLikesFilter(tester, 'Comments');
+      expect(find.byTooltip('Filter saves'), findsNothing);
+      expect(find.text('Saves'), findsOneWidget);
+      await tester.ensureVisible(find.text('Saves'));
+      await pumpFrames(tester);
+      await tester.tap(find.text('Saves'));
+      await pumpFrames(tester);
+      expect(find.byTooltip('Filter likes'), findsNothing);
+      final post = postCardWithTitle('A post I saved');
+      final comment = commentCardWithText('A comment I saved');
+      expect(post, findsOneWidget);
+      expect(comment, findsOneWidget);
+
+      Future<void> chooseSaveFilter(String entry) async {
+        await tester.tap(find.byTooltip('Filter saves'));
+        await pumpFrames(tester);
+        await tester.tap(find.widgetWithText(MenuItemButton, entry));
+        await pumpFrames(tester);
+      }
+
+      await chooseSaveFilter('Comments');
+      expect(post, findsNothing);
+      expect(comment, findsOneWidget);
+      await chooseSaveFilter('All');
+      expect(post, findsOneWidget);
+      expect(comment, findsOneWidget);
+      await chooseSaveFilter('Posts');
+      expect(post, findsOneWidget);
+      expect(comment, findsNothing);
+      await tester.tap(find.text('Likes'));
+      await pumpFrames(tester);
+      expect(commentCardWithText(likedCommentText), findsOneWidget);
+      expect(postCardWithTitle(likedPostTitle), findsNothing);
+    },
+  );
 
   testWidgets('the likes filter control is at least 48x48', (tester) async {
     stubLikes([_liked(_likedPost())]);
@@ -272,9 +649,7 @@ void main() {
     expect(size.height, greaterThanOrEqualTo(48));
   });
 
-  // The selected Likes tab carries a 48px filter target beside its label
-  // inside a third of the tab bar; large accessibility text must not
-  // overflow it.
+  // The selected Likes tab carries a 48px filter target beside its label.
   for (final textScale in <double>[1.5, 2]) {
     testWidgets('the selected Likes tab with its filter fits a 320-wide '
         'screen at text scale $textScale', (tester) async {
@@ -283,6 +658,8 @@ void main() {
       stubLikes([_liked(_likedPost())]);
       await pumpProfile(tester, size: const Size(320, 960));
 
+      await tester.ensureVisible(find.text('Likes'));
+      await pumpFrames(tester);
       await tester.tap(find.text('Likes'));
       await pumpFrames(tester);
 
@@ -309,6 +686,8 @@ void main() {
     );
 
     // Leaving and returning to the tab reuses the loaded page.
+    await tester.ensureVisible(find.text('Posts'));
+    await pumpFrames(tester);
     await tester.tap(find.text('Posts'));
     await pumpFrames(tester);
     await tester.tap(find.text('Likes'));
@@ -677,9 +1056,6 @@ void main() {
     expect(find.text('No liked comments yet'), findsNothing);
   });
 
-  /// The profile's tab bar (Posts / Comments / Likes).
-  Finder profileTabBar() => find.byKey(const ValueKey('profile_tab_bar'));
-
   Finder tabBarFilterControl() => find.descendant(
     of: profileTabBar(),
     matching: find.byTooltip('Filter likes'),
@@ -705,6 +1081,8 @@ void main() {
       greaterThan(tester.getCenter(find.text('Likes')).dx),
     );
 
+    await tester.ensureVisible(find.text('Posts'));
+    await pumpFrames(tester);
     await tester.tap(find.text('Posts'));
     await pumpFrames(tester);
 
@@ -719,6 +1097,8 @@ void main() {
     ]);
     const size = Size(390, 844);
     await pumpProfile(tester, size: size);
+    await tester.ensureVisible(find.text('Likes'));
+    await pumpFrames(tester);
     await tester.tap(find.text('Likes'));
     await pumpFrames(tester);
     expect(find.text('All'), findsNothing);
@@ -745,6 +1125,29 @@ void main() {
     expect(size.width - tester.getTopRight(row).dx, greaterThanOrEqualTo(16));
   });
 
+  testWidgets('vertical scroll closes Filter likes without a pointer down', (
+    tester,
+  ) async {
+    stubLikes([
+      for (var i = 0; i < 6; i++) _liked(_post('like-$i', 'Like $i')),
+    ]);
+    await pumpProfile(tester, size: phone);
+    await tester.tap(find.text('Likes'));
+    await pumpFrames(tester);
+    await tester.tap(tabBarFilterControl());
+    await pumpFrames(tester);
+    expect(find.text('All'), findsOneWidget);
+
+    final profile = tester.state<NestedScrollViewState>(
+      find.byType(NestedScrollView),
+    );
+    final before = profile.outerController.offset;
+    profile.outerController.jumpTo(before + 80);
+    await pumpFrames(tester);
+    expect(profile.outerController.offset, greaterThan(before));
+    expect(find.text('All'), findsNothing);
+  });
+
   testWidgets('scrolling the likes list closes an open filter menu without '
       'changing the filter', (tester) async {
     // Enough likes to make the profile scrollable.
@@ -757,7 +1160,7 @@ void main() {
         ],
       ),
     ]);
-    await pumpProfile(tester);
+    await pumpProfile(tester, size: phone);
     await tester.tap(find.text('Likes'));
     await pumpFrames(tester);
 

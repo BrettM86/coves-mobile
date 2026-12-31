@@ -25,6 +25,7 @@ import 'providers/multi_feed_provider.dart';
 import 'providers/notification_preferences_change_signal.dart';
 import 'providers/notification_preferences_provider.dart';
 import 'providers/notifications_list_provider.dart';
+import 'providers/saves_provider.dart';
 import 'providers/sign_in_progress_tracker.dart';
 import 'providers/unread_notification_count_provider.dart';
 import 'providers/viewer_authority_provider.dart';
@@ -43,6 +44,7 @@ import 'screens/home/post_detail_loader.dart';
 import 'screens/home/profile_screen.dart';
 import 'screens/landing_screen.dart';
 import 'screens/moderation/modlog_screen.dart';
+import 'screens/saved_screen.dart';
 import 'screens/settings/settings_screen.dart';
 import 'services/comment_change_broadcast.dart';
 import 'services/comment_service.dart';
@@ -76,6 +78,8 @@ Future<void> main() async {
         ..tracesSampleRate = kDebugMode ? 1.0 : 0.2
         ..environment = kDebugMode ? 'development' : 'production'
         ..sendDefaultPii = false
+        // Saved rows and their cards use private subject URIs as widget keys.
+        ..reportViewHierarchyIdentifiers = false
         ..attachScreenshot = true
         // Kept from sentry 8.x; the API is flagged experimental in 9.x.
         // ignore: experimental_member_use
@@ -259,6 +263,14 @@ Future<Widget> bootstrapCovesApp() async {
       ),
       ChangeNotifierProvider.value(value: displayPreferencesProvider),
       ChangeNotifierProvider.value(value: voteProvider),
+      ChangeNotifierProvider(
+        create: (_) => SavesProvider(
+          apiService: apiService,
+          authProvider: authProvider,
+          postChangeBroadcast: postChangeBroadcast,
+          commentChangeBroadcast: commentChangeBroadcast,
+        ),
+      ),
       // Expose the shared API client so screens/widgets can context.read it
       Provider<CovesApiService>.value(value: apiService),
       Provider<PostChangeBroadcast>.value(value: postChangeBroadcast),
@@ -647,6 +659,7 @@ GoRouter createRouter(
           );
         },
       ),
+      GoRoute(path: '/saved', builder: (_, _) => const SavedScreen()),
       GoRoute(path: '/settings', builder: (_, _) => const SettingsScreen()),
       GoRoute(
         path: '/communities/create',
@@ -831,7 +844,8 @@ GoRouter createRouter(
 
       // Creating a community, and the admin tools, need an account.
       if (!isAuthenticated &&
-          (currentPath == '/communities/create' ||
+          (currentPath == '/saved' ||
+              currentPath == '/communities/create' ||
               currentPath == '/admin/communities')) {
         return '/login';
       }

@@ -9,6 +9,16 @@
 /// endpoints on the strength of this function alone.
 library;
 
+// Even otherwise public feeds can contain session-private viewer data.
+bool containsSaveData(Object? data) => switch (data) {
+  Map() =>
+    data.containsKey('saved') ||
+        data.containsKey('saveVersion') ||
+        data.values.any(containsSaveData),
+  List() => data.any(containsSaveData),
+  _ => false,
+};
+
 /// Community moderation, invitation and team procedures, the viewer's and
 /// the community's invitation lists, the ban list and the report queue (they
 /// carry reasons and DIDs), and community.get (its authenticated response

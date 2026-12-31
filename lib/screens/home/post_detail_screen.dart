@@ -473,7 +473,14 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
         if (kDebugMode) {
           debugPrint('🔄 Refreshing cached thread in background');
         }
-        _commentsProvider.loadComments(refresh: true);
+        // Another mounted route can still be listening to this same thread
+        // when sign-in returns to a focused comment. Finish building first.
+        final cached = _commentsProvider;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && cached == _commentsProvider) {
+            cached.loadComments(refresh: true);
+          }
+        });
       }
     } else {
       // No cached data - load fresh
@@ -1128,11 +1135,6 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
           onCommentInputTap: _openCommentComposer,
           onCommentCountTap: _scrollToComments,
           onVoteTap: () => _handleVote(voteProvider, direction: 'up'),
-          onSaveTap: () {
-            ScaffoldMessenger.of(context).showSnackBar(
-              appSnackBar('Save feature coming soon!', kind: SnackBarKind.info),
-            );
-          },
         );
       },
     );

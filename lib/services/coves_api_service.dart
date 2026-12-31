@@ -18,6 +18,8 @@ import '../models/notification_preferences.dart';
 import '../models/post.dart';
 import '../models/post_embed_input.dart';
 import '../models/post_get_result.dart';
+import '../models/save_session.dart';
+import '../models/saved.dart';
 import '../models/upload_image_response.dart';
 import '../models/user_profile.dart';
 import '../models/viewer_authority.dart';
@@ -56,7 +58,9 @@ class _ModerationSafeLogInterceptor extends Interceptor {
 
   @override
   void onRequest(RequestOptions options, RequestInterceptorHandler handler) {
-    if (_isPrivatePath(options.path)) {
+    if (options.extra.containsKey(savesSessionKey)) {
+      handler.next(options);
+    } else if (_isPrivatePath(options.path)) {
       debugPrint('${options.method} ${options.path.split('?').first}');
       handler.next(options);
     } else if (options.data is List<int>) {
@@ -78,7 +82,10 @@ class _ModerationSafeLogInterceptor extends Interceptor {
     ResponseInterceptorHandler handler,
   ) {
     final options = response.requestOptions;
-    if (_isPrivatePath(options.path)) {
+    if (options.extra.containsKey(savesSessionKey) ||
+        containsSaveData(response.data)) {
+      handler.next(response);
+    } else if (_isPrivatePath(options.path)) {
       debugPrint(
         '${options.method} ${options.path.split('?').first} '
         '${response.statusCode}',
@@ -92,7 +99,10 @@ class _ModerationSafeLogInterceptor extends Interceptor {
   @override
   void onError(DioException error, ErrorInterceptorHandler handler) {
     final options = error.requestOptions;
-    if (_isPrivatePath(options.path)) {
+    if (options.extra.containsKey(savesSessionKey) ||
+        containsSaveData(error.response?.data)) {
+      handler.next(error);
+    } else if (_isPrivatePath(options.path)) {
       debugPrint(
         '${options.method} ${options.path.split('?').first} '
         '${error.response?.statusCode ?? 'no status'}',
@@ -128,7 +138,7 @@ class CovesApiService {
     Future<bool> Function()? tokenRefresher,
     Future<void> Function()? signOutHandler,
     Dio? dio,
-  }) {
+  }) : _sessionKeyOf = sessionKeyOf {
     _dio = dio ?? createCovesDio(headers: {'Content-Type': 'application/json'});
 
     // Add retry interceptor FIRST for transient network errors
@@ -162,10 +172,120 @@ class CovesApiService {
   static const int maxPostGetUris = 25;
 
   late final Dio _dio;
+  final Object? Function() _sessionKeyOf;
+
+  ({Object? session, String origin}) get savesContext => (
+    session: _sessionKeyOf(),
+    origin: Uri.parse(_dio.options.baseUrl).origin,
+  );
+
+  Future<SavedPage> getSaved({
+    String filter = 'all',
+    String? cursor,
+    int limit = 50,
+  }) => _savesRequest(
+    '/xrpc/social.coves.actor.getSaved',
+    query: {'filter': filter, 'limit': limit, 'cursor': ?cursor},
+    parse: SavedPage.fromJson,
+  );
+
+  Future<String> createBookmark(String subject) => _bookmark(subject);
+
+  Future<void> deleteBookmark(String subject, String saveVersion) async {
+    await _bookmark(subject, saveVersion: saveVersion);
+  }
+
+  Future<String> _bookmark(
+    String subject, {
+    String? saveVersion,
+  }) => _savesRequest(
+    '/xrpc/social.coves.feed.bookmark.${saveVersion == null ? 'create' : 'delete'}',
+    body: {'subject': subject, 'saveVersion': ?saveVersion},
+    parse: (json) {
+      final version = json['saveVersion'];
+      if (json['subject'] != subject ||
+          version is! String ||
+          version.isEmpty ||
+          (saveVersion != null && saveVersion != version)) {
+        throw const SaveException('OutcomeUnknown');
+      }
+      return version;
+    },
+  );
+
+  // Only GET may replay after token refresh. No transport retries or redirects.
+  Future<T> _savesRequest<T>(
+    String path, {
+    Map<String, dynamic>? query,
+    Map<String, String>? body,
+    required T Function(Map<String, dynamic>) parse,
+  }) async {
+    final context = savesContext;
+    bool current() => context == savesContext;
+    if (context.session == null) {
+      throw const SaveException('AuthenticationRequired');
+    }
+    final fallback = body == null ? 'TemporarilyUnavailable' : 'OutcomeUnknown';
+    try {
+      final sequence = nextSaveSequence();
+      final response = await _dio.request<dynamic>(
+        path,
+        queryParameters: query,
+        data: body,
+        options: Options(
+          method: body == null ? 'GET' : 'POST',
+          followRedirects: false,
+          extra: {RetryInterceptor.noRetryKey: true, savesSessionKey: current},
+        ),
+      );
+      if (!current()) {
+        throw const SaveException('SessionChanged');
+      }
+      final result = decodeForSession((
+        session: context.session,
+        origin: context.origin,
+        sequence: sequence,
+      ), () => parse(_asJsonMap(response.data)));
+      return result;
+    } on SaveException {
+      rethrow;
+    } on DioException catch (error) {
+      if (!current()) {
+        throw const SaveException('SessionChanged');
+      }
+      final data = error.response?.data;
+      final code = data is Map ? data['error'] : null;
+      // The refresher clears definitively rejected sessions. A surviving
+      // session can retry later, but must never replay a bookmark write.
+      if (error.response?.statusCode == 401 &&
+          error.requestOptions.extra[savesRefreshAttemptedKey] == true) {
+        throw const SaveException('TemporarilyUnavailable');
+      }
+      if (error.response?.statusCode == 401 ||
+          error.type == DioExceptionType.cancel) {
+        throw const SaveException('AuthenticationRequired');
+      }
+      const known = {
+        'ConsentRequired',
+        'UnsupportedProvider',
+        'InvalidRequest',
+        'InvalidSubject',
+        'InvalidCursor',
+        'StaleVersion',
+        'TemporarilyUnavailable',
+        'OutcomeUnknown',
+      };
+      throw SaveException(
+        code is String && known.contains(code) ? code : fallback,
+      );
+    } on Object {
+      throw SaveException(fallback);
+    }
+  }
 
   /// Runs one API call with the shared error taxonomy.
   ///
-  /// Every endpoint goes through here so error handling cannot drift:
+  /// Saves use their own outcome taxonomy; other endpoints share this one:
   /// - [DioException] is mapped by [mapDioException] (the canonical mapper)
   /// - [ApiException]s thrown by [parse] (e.g. invalid response shape)
   ///   propagate untouched
@@ -182,13 +302,21 @@ class CovesApiService {
     bool redactParseErrorDetail = false,
     String? parseErrorCode,
   }) async {
+    Object? responseData;
     try {
       if (kDebugMode) {
         debugPrint('📡 Starting: $operation');
       }
 
+      final sequence = nextSaveSequence();
       final response = await send();
-      final result = parse(response.data);
+      responseData = response.data;
+      final uri = response.requestOptions.uri;
+      final result = decodeForSession((
+        session: response.requestOptions.extra[originSessionKey],
+        origin: uri.hasAuthority ? uri.origin : '',
+        sequence: sequence,
+      ), () => parse(responseData));
 
       if (kDebugMode) {
         debugPrint('✅ Succeeded: $operation');
@@ -204,9 +332,10 @@ class CovesApiService {
       // etc.) are deliberately degraded to a parse ApiException so callers
       // only ever see the ApiException taxonomy.
       if (kDebugMode) {
+        final redact = redactParseErrorDetail || containsSaveData(responseData);
         debugPrint(
           '❌ Error parsing $operation response: '
-          '${redactParseErrorDetail ? e.runtimeType : e}',
+          '${redact ? e.runtimeType : e}',
         );
       }
       throw ApiException(

@@ -7,10 +7,11 @@ import 'package:flutter/foundation.dart';
 /// Supports multiple environments:
 /// - Production: Coves production server (prod flavor)
 /// - Local: Local PDS + PLC for development/testing (dev flavor)
+/// - Saves: isolated HTTPS phone stack (explicit dev build only)
 /// - Test: Closed loopback port, selected under host-side `flutter test`
 ///
 /// Environment is determined by (in priority order):
-/// 1. --dart-define=ENVIRONMENT=local/production (explicit override)
+/// 1. --dart-define=ENVIRONMENT=local/production/saves (explicit override)
 /// 2. --dart-define=ENV=dev/local/prod/production (shorthand override)
 /// 3. Flutter flavor (dev -> local, prod -> production)
 /// 4. Under host-side `flutter test` (flutter_tester sets FLUTTER_TEST) in a
@@ -21,7 +22,7 @@ import 'package:flutter/foundation.dart';
 /// An empty value falls through to the next priority. A non-empty value that
 /// is not in the accepted list for its input throws a [StateError], so a typo
 /// such as ENVIRONMENT=dev cannot silently select production.
-enum Environment { production, local, test }
+enum Environment { production, local, saves, test }
 
 class EnvironmentConfig {
   const EnvironmentConfig({
@@ -102,6 +103,10 @@ class EnvironmentConfig {
     handleSuffix: '.coves.social',
   );
 
+  String get sessionNamespace => environment == Environment.saves
+      ? 'saves_${Uri.parse(apiUrl).host}'
+      : environment.name;
+
   /// Host-side `flutter test` configuration
   ///
   /// Every requested endpoint points at port 1 on loopback, a closed port
@@ -131,6 +136,7 @@ class EnvironmentConfig {
   /// non-empty value is not recognized.
   @visibleForTesting
   static EnvironmentConfig resolve({
+    required String phoneHost,
     required String environmentOverride,
     required String environmentShorthand,
     required String flavor,
@@ -142,12 +148,31 @@ class EnvironmentConfig {
         break;
       case 'local':
         return local;
+      case 'saves':
+        if (flavor != 'dev' || isFlutterTest || kReleaseMode) {
+          throw StateError('The saves stack requires a non-release dev APK.');
+        }
+        if (!RegExp(r'^[a-z0-9-]+(\.[a-z0-9-]+)+$').hasMatch(phoneHost)) {
+          throw StateError('Set PHONE_HOST to the saves fixture hostname.');
+        }
+        final origin = 'https://$phoneHost';
+        return EnvironmentConfig(
+          environment: Environment.saves,
+          apiUrl: origin,
+          webUrl: origin,
+          handleResolverUrl: '$origin/xrpc/com.atproto.identity.resolveHandle',
+          // The AppView resolves identities inside the isolated network.
+          plcDirectoryUrl: test.plcDirectoryUrl,
+          streamableApiUrl: test.streamableApiUrl,
+          communityHandleDomain: 'saves.local.coves.dev',
+          handleSuffix: '.pds.saves.local.coves.dev',
+        );
       case 'production':
         return production;
       default:
         throw StateError(
           'Unrecognized --dart-define=ENVIRONMENT=$environmentOverride; '
-          'accepted values: local, production',
+          'accepted values: local, production, saves (dev APK only)',
         );
     }
 
@@ -209,6 +234,7 @@ class EnvironmentConfig {
   /// Computed once: every input is fixed for the life of the process, and
   /// this is read on every Dio construction.
   static final EnvironmentConfig current = resolve(
+    phoneHost: const String.fromEnvironment('PHONE_HOST'),
     environmentOverride: _envOverride,
     environmentShorthand: _envShorthand,
     flavor: _flavor,

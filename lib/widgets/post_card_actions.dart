@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 
 import '../models/post.dart';
 import '../providers/auth_provider.dart';
+import '../providers/saves_provider.dart';
 import '../providers/vote_provider.dart';
 import '../theme/coves_palette.dart';
 import '../utils/display_utils.dart';
@@ -21,6 +22,7 @@ import 'icons/downvote_icon.dart';
 import 'icons/reply_icon.dart';
 import 'immediate_tap_detector.dart';
 import 'post_options_menu.dart';
+import 'save_button.dart';
 import 'share_button.dart';
 import 'sign_in_dialog.dart';
 import 'squish_on_press.dart';
@@ -108,14 +110,15 @@ class _PostCardActionsState extends State<PostCardActions> {
   Widget build(BuildContext context) {
     final palette = context.palette;
     final compactActions = MediaQuery.sizeOf(context).width <= 340;
+    final hasSaves = context.read<SavesProvider?>() != null;
     final neutralIconColor = Theme.of(context).brightness == Brightness.dark
         ? palette.textMeta
         : palette.textSecondary;
 
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+    final actions = Wrap(
+      alignment: WrapAlignment.spaceBetween,
       children: [
-        // Left side: Three dots menu and share
+        // Left side: menu, share and save
         Row(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -163,7 +166,9 @@ class _PostCardActionsState extends State<PostCardActions> {
                         child: AppTouchTarget(
                           alignment: Alignment.centerLeft,
                           child: Padding(
-                            padding: CardActionLayout.menuPadding,
+                            padding: hasSaves
+                                ? CardActionLayout.trioMenuPadding
+                                : CardActionLayout.menuPadding,
                             child: Icon(
                               Icons.more_horiz,
                               size: CardActionLayout.menuIconSize,
@@ -182,8 +187,11 @@ class _PostCardActionsState extends State<PostCardActions> {
             ShareButton(
               url: _postWebUrl,
               tooltip: 'Share post',
-              padding: const EdgeInsets.symmetric(vertical: 10),
+              padding: hasSaves
+                  ? CardActionLayout.trioSharePadding
+                  : EdgeInsets.zero,
             ),
+            SaveButton.post(post.post, afterShare: true),
           ],
         ),
 
@@ -421,5 +429,6 @@ class _PostCardActionsState extends State<PostCardActions> {
         ),
       ],
     );
+    return SizedBox(width: double.infinity, child: actions);
   }
 }

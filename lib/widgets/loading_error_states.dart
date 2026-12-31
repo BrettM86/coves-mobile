@@ -9,6 +9,53 @@ import 'icons/lucide_paths.dart';
 const postUnavailableTitle = 'This post is no longer available';
 const postUnavailableMessage = 'It may have been deleted or removed.';
 
+class FeedEmptyState extends StatelessWidget {
+  const FeedEmptyState({
+    required this.icon,
+    required this.title,
+    this.message,
+    super.key,
+  });
+
+  final IconData icon;
+  final String title;
+  final String? message;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 64, color: palette.accent),
+            const SizedBox(height: 24),
+            Text(
+              title,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 20,
+                color: palette.textPrimary,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            if (message != null) ...[
+              const SizedBox(height: 8),
+              Text(
+                message!,
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 14, color: palette.textSecondary),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 /// Full-screen loading indicator
 class FullScreenLoading extends StatelessWidget {
   const FullScreenLoading({super.key});

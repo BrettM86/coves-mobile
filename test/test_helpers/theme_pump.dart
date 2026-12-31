@@ -28,7 +28,7 @@ Future<void> expectStatusBarFade(
   WidgetTester tester, {
   required double collapseOffset,
 }) async {
-  final scroll = find.byType(CustomScrollView);
+  final scroll = find.bySubtype<CustomScrollView>().first;
   final controller = tester.widget<CustomScrollView>(scroll).controller!;
   final context = tester.element(scroll);
   final inset = MediaQuery.paddingOf(context).top;

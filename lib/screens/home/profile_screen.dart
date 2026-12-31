@@ -1,10 +1,12 @@
 import 'dart:async';
 import 'dart:ui';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
+import '../../constants/app_motion.dart';
 import '../../constants/app_spacing.dart';
 import '../../models/comment.dart';
 import '../../models/liked_item.dart';
@@ -12,6 +14,7 @@ import '../../models/post.dart';
 import '../../models/user_profile.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/block_provider.dart';
+import '../../providers/saves_provider.dart';
 import '../../providers/user_profile_provider.dart';
 import '../../providers/viewer_authority_provider.dart';
 import '../../services/comment_change_broadcast.dart';
@@ -41,6 +44,7 @@ import '../../widgets/profile_header.dart';
 import '../../widgets/share_button.dart';
 import '../../widgets/status_bar_overlay.dart';
 import '../compose/reply_screen.dart';
+import '../saved_screen.dart';
 import 'edit_profile_screen.dart';
 
 /// Profile screen displaying user profile with header and posts
@@ -98,9 +102,21 @@ class _ProfileViewState extends State<_ProfileView> {
   int _selectedTabIndex = 0;
   bool _commentsLoadedOnce = false;
   bool _likesLoadedOnce = false;
+  final _saved = GlobalKey<SavedScreenState>();
+  final _filterMenu = MenuController();
+  late final PageController _pages = PageController(
+    keepPage: false,
+    onAttach: (_) {
+      // Retry remounts the pager. Restore the surviving selection, not a
+      // private page saved by a previous session.
+      if (_selectedTabIndex != 0 && _pages.positions.length == 1) {
+        _pages.jumpToPage(_effectiveTab(context.read<UserProfileProvider>()));
+      }
+    },
+  );
+  final _nested = GlobalKey<NestedScrollViewState>();
 
   final ScrollController _scrollController = ScrollController();
-  late final PaginationScrollListener _paginationListener;
 
   // One pending post-frame "does the content fill the viewport?" check.
   bool _viewportFillCheckScheduled = false;
@@ -108,13 +124,6 @@ class _ProfileViewState extends State<_ProfileView> {
   @override
   void initState() {
     super.initState();
-    // Pagination is driven by the scroll position, not by the item builder:
-    // triggering a load from build() re-enters the provider mid-frame.
-    _paginationListener = PaginationScrollListener(
-      controller: _scrollController,
-      onLoadMore: _loadMoreForActiveTab,
-    )..attach();
-
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _loadProfile();
     });
@@ -122,16 +131,14 @@ class _ProfileViewState extends State<_ProfileView> {
 
   @override
   void dispose() {
-    _paginationListener.dispose();
+    _pages.dispose();
     _scrollController.dispose();
     super.dispose();
   }
 
-  /// The tab to render and act on. The Likes tab exists only on the own
-  /// profile; while it is hidden (a session change, or a profile that is
-  /// not the viewer's) a stored Likes selection falls back to Posts.
+  /// Fall back to Posts if a session change hides the private tabs.
   int _effectiveTab(UserProfileProvider profileProvider) {
-    if (_selectedTabIndex == 2 && !profileProvider.isOwnProfile) {
+    if (_selectedTabIndex >= 2 && !profileProvider.isOwnProfile) {
       return 0;
     }
     return _selectedTabIndex;
@@ -149,13 +156,15 @@ class _ProfileViewState extends State<_ProfileView> {
       profileProvider.loadMoreComments();
     } else if (tab == 2) {
       profileProvider.loadMoreLikes();
+    } else if (tab == 3) {
+      _saved.currentState?.loadMore();
     }
   }
 
   /// Keep loading while the active tab's content does not fill the
   /// viewport.
   ///
-  /// [PaginationScrollListener] only fires on scroll events, so a short first
+  /// Scroll notifications only fire on scroll events, so a short first
   /// page would never trigger loading more. This runs after layout instead of
   /// during build, with at most one callback outstanding.
   void _scheduleViewportFillCheck({
@@ -175,8 +184,12 @@ class _ProfileViewState extends State<_ProfileView> {
     _viewportFillCheckScheduled = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _viewportFillCheckScheduled = false;
-      if (mounted) {
-        _paginationListener.checkNow();
+      final inner = _nested.currentState?.innerController;
+      // During a swipe both lists are attached. Check once the page settles.
+      if (inner != null &&
+          inner.positions.length == 1 &&
+          isNearScrollEnd(inner.position)) {
+        _loadMoreForActiveTab();
       }
     });
   }
@@ -192,6 +205,10 @@ class _ProfileViewState extends State<_ProfileView> {
       _selectedTabIndex = index;
     });
 
+    _ensureTabLoaded(index);
+  }
+
+  void _ensureTabLoaded(int index) {
     // Lazy load comments when first switching to Comments tab
     if (index == 1 && !_commentsLoadedOnce) {
       _commentsLoadedOnce = true;
@@ -273,6 +290,21 @@ class _ProfileViewState extends State<_ProfileView> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
+              if (context.read<SavesProvider?>() != null) ...[
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(
+                    Icons.bookmark_border,
+                    color: sheetPalette.textSecondary,
+                  ),
+                  title: const Text('Saved'),
+                  onTap: () {
+                    Navigator.pop(sheetContext);
+                    context.push('/saved');
+                  },
+                ),
+                Divider(color: sheetPalette.hairline, height: 1),
+              ],
               ListTile(
                 contentPadding: EdgeInsets.zero,
                 leading: LucideGlyph(
@@ -482,20 +514,56 @@ class _ProfileViewState extends State<_ProfileView> {
 
     final profile = profileProvider.profile;
 
+    final saves = activeTab == 3 ? context.watch<SavesProvider>() : null;
+    if (saves != null) {
+      _scheduleViewportFillCheck(
+        isLoading: saves.loading,
+        isLoadingMore: false,
+        hasMore: saves.hasMore,
+        loadMoreError: saves.message,
+      );
+    }
     final tabBar = Container(
       color: palette.canvas,
       child: _ProfileTabBar(
+        filterMenu: _filterMenu,
+        pages: _pages,
         selectedIndex: activeTab,
-        showLikes: profileProvider.isOwnProfile,
-        onTabChanged: _onTabChanged,
+        showPrivateTabs: profileProvider.isOwnProfile,
+        onTabChanged: (index) {
+          _onTabChanged(index);
+          if (MediaQuery.disableAnimationsOf(context)) {
+            _pages.jumpToPage(index);
+          } else {
+            _pages.animateToPage(
+              index,
+              duration: AppMotion.page,
+              curve: Curves.easeInOut,
+            );
+          }
+        },
         likesFilter: profileProvider.likesFilter,
         onLikesFilterChanged: profileProvider.setLikesFilter,
+        savesFilter: LikesFilter.values.byName(saves?.filter ?? 'all'),
+        onSavesFilterChanged: (filter) =>
+            _saved.currentState?.selectFilter(filter.wireValue),
       ),
     );
 
     final page = Scaffold(
       backgroundColor: palette.canvas,
       body: RefreshIndicator(
+        // The list's overscroll passes through the pager and outer header.
+        notificationPredicate: (notification) {
+          if (notification.metrics.axis != Axis.vertical) {
+            return false;
+          }
+          // MenuAnchor follows the horizontal strip, not the profile below it.
+          if (notification is ScrollUpdateNotification && _filterMenu.isOpen) {
+            _filterMenu.close();
+          }
+          return notification.depth == 2;
+        },
         color: palette.accent,
         backgroundColor: palette.surface,
         onRefresh: () async {
@@ -513,12 +581,16 @@ class _ProfileViewState extends State<_ProfileView> {
               await profileProvider.loadComments(refresh: true);
             } else if (tab == 2) {
               await profileProvider.loadLikes(refresh: true);
+            } else if (tab == 3) {
+              await _saved.currentState?.refresh();
             }
           }
         },
-        child: CustomScrollView(
+        child: NestedScrollView(
+          key: _nested,
           controller: _scrollController,
-          slivers: [
+          physics: const AlwaysScrollableScrollPhysics(),
+          headerSliverBuilder: (context, _) => [
             // Collapsing app bar with profile header and frosted glass effect
             SliverAppBar(
               backgroundColor: Colors.transparent,
@@ -628,26 +700,84 @@ class _ProfileViewState extends State<_ProfileView> {
                     ? 0.0
                     : constraints.viewportMainAxisExtent -
                           constraints.remainingPaintExtent;
-                return SliverPersistentHeader(
-                  pinned: true,
-                  delegate: _ProfileTabBarDelegate(
-                    topSpace: (statusBarInset - distanceToTop).clamp(
-                      0.0,
-                      statusBarInset,
+                return SliverOverlapAbsorber(
+                  handle: NestedScrollView.sliverOverlapAbsorberHandleFor(
+                    context,
+                  ),
+                  sliver: SliverPersistentHeader(
+                    pinned: true,
+                    delegate: _ProfileTabBarDelegate(
+                      topSpace: (statusBarInset - distanceToTop).clamp(
+                        0.0,
+                        statusBarInset,
+                      ),
+                      child: tabBar,
                     ),
-                    child: tabBar,
                   ),
                 );
               },
             ),
-            // Content based on selected tab
-            if (activeTab == 0)
-              _buildPostsList(profileProvider)
-            else if (activeTab == 1)
-              _buildCommentsList(profileProvider)
-            else
-              _buildLikesList(profileProvider),
           ],
+          body: NotificationListener<ScrollEndNotification>(
+            onNotification: (notification) {
+              // Like the home feed, commit swipes only once the page settles.
+              if (notification.metrics case PageMetrics(:final page?)
+                  when notification.depth == 0) {
+                _onTabChanged(page.round());
+              }
+              return false;
+            },
+            child: PageView.builder(
+              key: ValueKey(profileProvider.isOwnProfile),
+              controller: _pages,
+              dragStartBehavior: DragStartBehavior.down,
+              itemCount: profileProvider.isOwnProfile ? 4 : 2,
+              itemBuilder: (context, index) {
+                final pending =
+                    (index == 1 && !_commentsLoadedOnce) ||
+                    (index == 2 && !_likesLoadedOnce);
+                if (pending) {
+                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                    if (context.mounted) {
+                      _ensureTabLoaded(index);
+                    }
+                  });
+                }
+                return NotificationListener<ScrollUpdateNotification>(
+                  onNotification: (notification) {
+                    if (notification.depth == 0 &&
+                        index == activeTab &&
+                        notification.metrics.extentAfter <
+                            notification.metrics.viewportDimension *
+                                kPaginationPrefetchViewports) {
+                      _loadMoreForActiveTab();
+                    }
+                    return false;
+                  },
+                  child: CustomScrollView(
+                    controller: PrimaryScrollController.of(context),
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    slivers: [
+                      SliverOverlapInjector(
+                        handle: NestedScrollView.sliverOverlapAbsorberHandleFor(
+                          context,
+                        ),
+                      ),
+                      if (pending)
+                        const SliverFillRemaining(child: FullScreenLoading())
+                      else
+                        switch (index) {
+                          0 => _buildPostsList(profileProvider),
+                          1 => _buildCommentsList(profileProvider),
+                          2 => _buildLikesList(profileProvider),
+                          _ => SavedScreen.profileSliver(key: _saved),
+                        },
+                    ],
+                  ),
+                );
+              },
+            ),
+          ),
         ),
       ),
     );
@@ -759,11 +889,9 @@ class _ProfileViewState extends State<_ProfileView> {
       onRetryLoadMore: profileProvider.retryLoadMorePosts,
       idOf: (feedViewPost) => feedViewPost.post.uri,
       footerKey: const ValueKey<String>('profile_posts_footer'),
-      emptyWidget: Center(
-        child: Text(
-          'No posts yet',
-          style: TextStyle(fontSize: 16, color: palette.textSecondary),
-        ),
+      emptyWidget: const FeedEmptyState(
+        icon: Icons.forum,
+        title: 'No posts yet',
       ),
       itemBuilder: (context, feedViewPost, index) {
         final tombstone = feedViewPost.tombstone;
@@ -835,11 +963,9 @@ class _ProfileViewState extends State<_ProfileView> {
       onRetryLoadMore: profileProvider.retryLoadMoreComments,
       idOf: (comment) => comment.uri,
       footerKey: const ValueKey<String>('profile_comments_footer'),
-      emptyWidget: Center(
-        child: Text(
-          'No comments yet',
-          style: TextStyle(fontSize: 16, color: palette.textSecondary),
-        ),
+      emptyWidget: const FeedEmptyState(
+        icon: Icons.chat_bubble,
+        title: 'No comments yet',
       ),
       itemBuilder: (context, comment, index) {
         final commentCard = _ProfileCommentCard(comment: comment);
@@ -929,11 +1055,9 @@ class _ProfileViewState extends State<_ProfileView> {
       onRetryLoadMore: profileProvider.retryLoadMoreLikes,
       idOf: (item) => item.uri,
       footerKey: const ValueKey<String>('profile_likes_footer'),
-      emptyWidget: Center(
-        child: Text(
-          _likesEmptyText(profileProvider.likesFilter),
-          style: TextStyle(fontSize: 16, color: palette.textSecondary),
-        ),
+      emptyWidget: FeedEmptyState(
+        icon: Icons.favorite,
+        title: _likesEmptyText(profileProvider.likesFilter),
       ),
       itemBuilder: (context, item, index) {
         final card = switch (item) {
@@ -972,25 +1096,46 @@ class _ProfileViewState extends State<_ProfileView> {
 }
 
 /// Tab bar for profile content with icons
-class _ProfileTabBar extends StatelessWidget {
+class _ProfileTabBar extends StatefulWidget {
   const _ProfileTabBar({
+    required this.filterMenu,
+    required this.pages,
     required this.selectedIndex,
-    required this.showLikes,
+    required this.showPrivateTabs,
     required this.onTabChanged,
     required this.likesFilter,
     required this.onLikesFilterChanged,
+    required this.savesFilter,
+    required this.onSavesFilterChanged,
   });
 
+  final MenuController filterMenu;
+  final PageController pages;
   final int selectedIndex;
 
-  /// Likes are private to their owner, so only the own profile has the tab.
-  final bool showLikes;
+  final bool showPrivateTabs;
   final ValueChanged<int> onTabChanged;
   final LikesFilter likesFilter;
   final ValueChanged<LikesFilter> onLikesFilterChanged;
+  final LikesFilter savesFilter;
+  final ValueChanged<LikesFilter> onSavesFilterChanged;
+
+  @override
+  State<_ProfileTabBar> createState() => _ProfileTabBarState();
+}
+
+class _ProfileTabBarState extends State<_ProfileTabBar> {
+  final _strip = GlobalKey();
+  final _anchors = List.generate(4, (_) => GlobalKey());
 
   @override
   Widget build(BuildContext context) {
+    final _ProfileTabBar(
+      :pages,
+      :selectedIndex,
+      :showPrivateTabs,
+      :onTabChanged,
+    ) = widget;
     final palette = context.palette;
     return Container(
       key: const ValueKey('profile_tab_bar'),
@@ -998,47 +1143,160 @@ class _ProfileTabBar extends StatelessWidget {
       decoration: BoxDecoration(
         border: Border(bottom: BorderSide(color: palette.border)),
       ),
-      child: Row(
-        children: [
-          Expanded(
-            child: _TabItem(
-              label: 'Posts',
-              icon: Icons.grid_view,
-              isSelected: selectedIndex == 0,
-              onTap: () => onTabChanged(0),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final publicTabWidth = showPrivateTabs
+              ? null
+              : constraints.maxWidth / 2;
+          final row = CustomPaint(
+            foregroundPainter: _ProfileUnderline(
+              _strip,
+              _anchors,
+              pages,
+              selectedIndex,
+              palette.accent,
+              showPrivateTabs: showPrivateTabs,
             ),
-          ),
-          Expanded(
-            child: _TabItem(
-              label: 'Comments',
-              icon: Icons.chat_bubble_outline,
-              isSelected: selectedIndex == 1,
-              onTap: () => onTabChanged(1),
+            child: Row(
+              key: _strip,
+              mainAxisAlignment: MainAxisAlignment.spaceAround,
+              children: [
+                SizedBox(
+                  width: publicTabWidth,
+                  child: _TabItem(
+                    anchor: _anchors[0],
+                    padding: showPrivateTabs
+                        ? const EdgeInsetsDirectional.only(
+                            start: AppSpacing.md,
+                            end: AppSpacing.xl,
+                          )
+                        : const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+                    label: 'Posts',
+                    icon: Icons.grid_view,
+                    isSelected: selectedIndex == 0,
+                    onTap: () => onTabChanged(0),
+                  ),
+                ),
+                SizedBox(
+                  width: publicTabWidth,
+                  child: _TabItem(
+                    anchor: _anchors[1],
+                    padding: EdgeInsets.symmetric(
+                      horizontal: showPrivateTabs
+                          ? AppSpacing.xl
+                          : AppSpacing.lg,
+                    ),
+                    label: 'Comments',
+                    icon: Icons.chat_bubble_outline,
+                    isSelected: selectedIndex == 1,
+                    onTap: () => onTabChanged(1),
+                  ),
+                ),
+                if (showPrivateTabs) ...[
+                  _TabItem(
+                    anchor: _anchors[2],
+                    padding: const EdgeInsetsDirectional.only(
+                      start: AppSpacing.xl,
+                    ),
+                    label: 'Likes',
+                    lucidePaths: LucidePaths.heart,
+                    isSelected: selectedIndex == 2,
+                    onTap: () => onTabChanged(2),
+                    trailing: _ProfileFilterMenu(
+                      controller: widget.filterMenu,
+                      forSaves: false,
+                      selected: widget.likesFilter,
+                      onSelected: widget.onLikesFilterChanged,
+                    ),
+                  ),
+                  _TabItem(
+                    anchor: _anchors[3],
+                    padding: EdgeInsets.zero,
+                    label: 'Saves',
+                    icon: Icons.bookmark_border,
+                    isSelected: selectedIndex == 3,
+                    onTap: () => onTabChanged(3),
+                    trailing: _ProfileFilterMenu(
+                      controller: widget.filterMenu,
+                      forSaves: true,
+                      selected: widget.savesFilter,
+                      onSelected: widget.onSavesFilterChanged,
+                    ),
+                  ),
+                ],
+              ],
             ),
-          ),
-          if (showLikes)
-            Expanded(
-              child: _TabItem(
-                label: 'Likes',
-                lucidePaths: LucidePaths.heart,
-                isSelected: selectedIndex == 2,
-                onTap: () => onTabChanged(2),
-                trailing: selectedIndex == 2
-                    ? _LikesFilterMenu(
-                        selected: likesFilter,
-                        onSelected: onLikesFilterChanged,
-                      )
-                    : null,
-              ),
+          );
+          if (!showPrivateTabs) {
+            return row;
+          }
+          return SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minWidth: constraints.maxWidth),
+              child: row,
             ),
-        ],
+          );
+        },
       ),
     );
   }
 }
 
-class _TabItem extends StatelessWidget {
+/// Measure after layout so the line follows the icon and text, excluding the
+/// filter button, at any text scale and scroll offset.
+class _ProfileUnderline extends CustomPainter {
+  _ProfileUnderline(
+    this.strip,
+    this.anchors,
+    this.pages,
+    this.selectedIndex,
+    this.color, {
+    required this.showPrivateTabs,
+  }) : super(repaint: pages);
+
+  final GlobalKey strip;
+  final List<GlobalKey> anchors;
+  final PageController pages;
+  final int selectedIndex;
+  final bool showPrivateTabs;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final page =
+        ((pages.positions.length == 1 ? pages.page : null) ??
+                selectedIndex.toDouble())
+            .clamp(0.0, showPrivateTabs ? 3.0 : 1.0);
+    final row = strip.currentContext!.findRenderObject()!;
+    Rect bounds(int index) {
+      final box =
+          anchors[index].currentContext!.findRenderObject()! as RenderBox;
+      return box.localToGlobal(Offset.zero, ancestor: row) & box.size;
+    }
+
+    final line = Rect.lerp(
+      bounds(page.floor()),
+      bounds(page.ceil()),
+      page % 1,
+    )!;
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(line, const Radius.circular(2)),
+      Paint()..color = color,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_ProfileUnderline old) =>
+      old.selectedIndex != selectedIndex ||
+      old.color != color ||
+      old.showPrivateTabs != showPrivateTabs;
+}
+
+class _TabItem extends StatefulWidget {
   const _TabItem({
+    required this.anchor,
+    required this.padding,
     required this.label,
     this.icon,
     this.lucidePaths,
@@ -1047,6 +1305,8 @@ class _TabItem extends StatelessWidget {
     this.trailing,
   });
 
+  final Key anchor;
+  final EdgeInsetsGeometry padding;
   final String label;
   final IconData? icon;
 
@@ -1059,12 +1319,48 @@ class _TabItem extends StatelessWidget {
   final Widget? trailing;
 
   @override
+  State<_TabItem> createState() => _TabItemState();
+}
+
+class _TabItemState extends State<_TabItem> {
+  @override
+  void didUpdateWidget(_TabItem oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.isSelected && !oldWidget.isSelected) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || !widget.isSelected) {
+          return;
+        }
+        // Only move the strip, never the profile's vertical scroll position.
+        Scrollable.maybeOf(
+          context,
+          axis: Axis.horizontal,
+        )?.position.ensureVisible(
+          context.findRenderObject()!,
+          alignment: 0.5,
+          duration: const Duration(milliseconds: 200),
+          curve: Curves.easeOut,
+        );
+      });
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     final palette = context.palette;
+    final _TabItem(
+      :label,
+      :icon,
+      :lucidePaths,
+      :isSelected,
+      :onTap,
+      :trailing,
+    ) = widget;
     return GestureDetector(
       onTap: onTap,
       behavior: HitTestBehavior.opaque,
       child: Container(
+        padding: widget.padding,
         alignment: Alignment.center,
         // The underline spans the icon and label. A trailing control (the
         // Likes filter) sits beside them in its own full-height hit area.
@@ -1090,7 +1386,7 @@ class _TabItem extends StatelessWidget {
                                 ? palette.textPrimary
                                 : palette.textSecondary,
                           )
-                        else
+                        else if (icon != null)
                           Icon(
                             icon,
                             size: 16,
@@ -1098,7 +1394,8 @@ class _TabItem extends StatelessWidget {
                                 ? palette.textPrimary
                                 : palette.textSecondary,
                           ),
-                        const SizedBox(width: 6),
+                        if (icon != null || lucidePaths != null)
+                          const SizedBox(width: 6),
                         Flexible(
                           child: Text(
                             label,
@@ -1119,18 +1416,18 @@ class _TabItem extends StatelessWidget {
                       ],
                     ),
                     const SizedBox(height: 4),
-                    Container(
-                      height: 3,
-                      decoration: BoxDecoration(
-                        color: isSelected ? palette.accent : Colors.transparent,
-                        borderRadius: BorderRadius.circular(2),
-                      ),
-                    ),
+                    SizedBox(key: widget.anchor, height: 3),
                   ],
                 ),
               ),
             ),
-            ?trailing,
+            // The filter occupies the same gap as two 24px tab insets.
+            // Keep that space when inactive so Saves never moves away.
+            if (trailing != null)
+              SizedBox.square(
+                dimension: kMinInteractiveDimension,
+                child: isSelected ? trailing : null,
+              ),
           ],
         ),
       ),
@@ -1138,19 +1435,31 @@ class _TabItem extends StatelessWidget {
   }
 }
 
-/// The Likes tab's All / Posts / Comments menu; the glyph turns the primary
+/// The private tabs' All / Posts / Comments menu; the glyph turns the primary
 /// color while a filter narrows the list.
 ///
 /// A MenuAnchor rather than a PopupMenuButton: it has no modal barrier and
 /// closes when the profile scrolls.
-class _LikesFilterMenu extends StatelessWidget {
-  const _LikesFilterMenu({required this.selected, required this.onSelected});
+class _ProfileFilterMenu extends StatelessWidget {
+  const _ProfileFilterMenu({
+    required this.controller,
+    required this.forSaves,
+    required this.selected,
+    required this.onSelected,
+  });
 
+  final MenuController controller;
+  final bool forSaves;
   final LikesFilter selected;
   final ValueChanged<LikesFilter> onSelected;
 
   /// The same icons the profile tabs use, so each filter reads at a glance.
-  static Widget _icon(LikesFilter filter, Color color) => switch (filter) {
+  Widget _icon(LikesFilter filter, Color color) => switch (filter) {
+    LikesFilter.all when forSaves => Icon(
+      Icons.bookmark_border,
+      size: 18,
+      color: color,
+    ),
     LikesFilter.all => LucideGlyph(LucidePaths.heart, size: 18, color: color),
     LikesFilter.posts => Icon(Icons.grid_view, size: 18, color: color),
     LikesFilter.comments => Icon(
@@ -1171,6 +1480,7 @@ class _LikesFilterMenu extends StatelessWidget {
     final palette = context.palette;
     final style = MenuTheme.of(context).style;
     return MenuAnchor(
+      controller: controller,
       // reservedPadding limits the panel width but still allows the panel
       // to touch the screen edge. Give the visible surface its own margin.
       style: const MenuStyle(
@@ -1211,7 +1521,7 @@ class _LikesFilterMenu extends StatelessWidget {
         ),
       ],
       builder: (context, controller, _) => Tooltip(
-        message: 'Filter likes',
+        message: forSaves ? 'Filter saves' : 'Filter likes',
         child: Semantics(
           button: true,
           // No ink splash: the ripple made the menu feel slow to open.

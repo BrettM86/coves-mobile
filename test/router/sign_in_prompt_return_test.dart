@@ -12,6 +12,7 @@ import 'package:coves_flutter/providers/block_provider.dart';
 import 'package:coves_flutter/providers/comments_provider.dart';
 import 'package:coves_flutter/providers/community_subscription_provider.dart';
 import 'package:coves_flutter/providers/multi_feed_provider.dart';
+import 'package:coves_flutter/providers/saves_provider.dart';
 import 'package:coves_flutter/providers/sign_in_progress_tracker.dart';
 import 'package:coves_flutter/providers/vote_provider.dart';
 import 'package:coves_flutter/screens/auth/login_screen.dart';
@@ -21,6 +22,7 @@ import 'package:coves_flutter/screens/home/main_shell_screen.dart';
 import 'package:coves_flutter/screens/home/post_detail_screen.dart';
 import 'package:coves_flutter/services/comments_provider_cache.dart';
 import 'package:coves_flutter/services/coves_api_service.dart';
+import 'package:coves_flutter/services/coves_http.dart';
 import 'package:coves_flutter/services/post_change_broadcast.dart';
 import 'package:coves_flutter/services/profile_cache.dart';
 import 'package:coves_flutter/services/viewer_state_hydrator.dart';
@@ -37,6 +39,7 @@ import 'package:provider/provider.dart';
 import '../test_helpers/bluesky_import_test_helpers.dart';
 import '../test_helpers/fake_providers.dart';
 import '../test_helpers/first_sign_in_test_helpers.dart';
+import '../test_helpers/sign_in_exchange_harness.dart';
 import '../test_helpers/sign_in_flow_fakes.dart';
 import '../test_helpers/test_mocks.dart';
 
@@ -340,8 +343,13 @@ Future<void> _openPostFromFeed(
   WidgetTester tester,
   _RouterHarness harness, {
   String firstComment = 'First comment',
+  SavesProvider? saves,
 }) async {
-  await tester.pumpWidget(harness.app());
+  await tester.pumpWidget(
+    saves == null
+        ? harness.app()
+        : ChangeNotifierProvider.value(value: saves, child: harness.app()),
+  );
   harness.router.go('/feed');
   await tester.pumpAndSettle();
   expect(find.byType(MainShellScreen), findsOneWidget);
@@ -421,6 +429,50 @@ Future<void> _signInOnLoginScreen(
 }
 
 void main() {
+  testWidgets('signed-out Save returns to the focused comment without replay', (
+    tester,
+  ) async {
+    _usePhoneViewport(tester);
+    final harness = _RouterHarness();
+    final backend = FakeAuthBackend();
+    final api = CovesApiService(
+      dio: createCovesDio()..httpClientAdapter = backend,
+      sessionKeyOf: () => harness.auth.did,
+      tokenGetter: () async => harness.auth.isAuthenticated ? 'test' : null,
+    );
+    final saves = SavesProvider(apiService: api, authProvider: harness.auth);
+    try {
+      await _openPostFromFeed(tester, harness, saves: saves);
+      await tester.tap(find.byTooltip('Comment options'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(MenuItemButton, 'Save'));
+      await tester.pumpAndSettle();
+      await _confirmSignInPrompt(
+        tester,
+        'Sign in to save this item privately.',
+      );
+      await _signInOnLoginScreen(tester, harness, _firstDid);
+
+      expect(find.byType(LoginScreen), findsNothing);
+      final detail = tester.widget<PostDetailScreen>(
+        find.byType(PostDetailScreen),
+      );
+      expect(detail.post.post.uri, _postUri);
+      expect(harness.commentRequestDids.last, _firstDid);
+      expect(find.text('First comment'), findsOneWidget);
+      expect(
+        backend.requests.where((request) => request.method == 'POST'),
+        isEmpty,
+      );
+      // Simply popping back to the anonymous post would leave it unfocused.
+      expect(detail.focusCommentUri, _commentUri);
+    } finally {
+      await harness.dispose(tester);
+      saves.dispose();
+      api.dispose();
+    }
+  });
+
   testWidgets(
     'given a signed-out viewer on a post opened from /feed, when they upvote '
     'a comment and sign in from the prompt, then they are back on the post '

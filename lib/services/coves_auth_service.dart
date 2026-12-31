@@ -205,7 +205,7 @@ class CovesAuthService {
   // This ensures switching between builds doesn't send prod tokens to dev
   // servers
   String get _storageKey =>
-      'coves_session_${EnvironmentConfig.current.environment.name}';
+      'coves_session_${EnvironmentConfig.current.sessionNamespace}';
 
   // HTTP client for API calls - injected for testing or created in initialize()
   Dio? _dio;

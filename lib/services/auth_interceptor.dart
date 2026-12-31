@@ -2,6 +2,11 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 
 import 'log_redaction.dart';
+import 'retry_interceptor.dart';
+
+const originSessionKey = 'coves.authOriginSession';
+const savesSessionKey = 'coves.savesSession';
+const savesRefreshAttemptedKey = 'coves.savesRefreshAttempted';
 
 /// Creates a Dio interceptor that handles authentication and automatic
 /// token refresh on 401 errors.
@@ -45,9 +50,9 @@ InterceptorsWrapper createAuthInterceptor({
   required String serviceName,
   required Dio dio,
 }) {
-  const originSessionKey = 'coves.authOriginSession';
   bool ownsSession(RequestOptions options) =>
       options.extra.containsKey(originSessionKey) &&
+      ((options.extra[savesSessionKey] as bool Function()?)?.call() ?? true) &&
       options.extra[originSessionKey] == sessionKeyOf();
 
   return InterceptorsWrapper(
@@ -72,8 +77,21 @@ InterceptorsWrapper createAuthInterceptor({
         );
       }
       // Fetch fresh token before each request, within the originating session.
-      final token = await tokenGetter?.call();
-      if (!ownsSession(options)) {
+      final String? token;
+      try {
+        token = await tokenGetter?.call();
+      } on Object {
+        return handler.reject(
+          DioException(
+            requestOptions: options,
+            type: DioExceptionType.cancel,
+            message: 'Token unavailable.',
+          ),
+        );
+      }
+      if (!ownsSession(options) ||
+          (options.extra.containsKey(savesSessionKey) &&
+              (token == null || token.isEmpty))) {
         return handler.reject(
           DioException(
             requestOptions: options,
@@ -101,9 +119,16 @@ InterceptorsWrapper createAuthInterceptor({
       return handler.next(options);
     },
     onError: (error, handler) async {
+      final saves = error.requestOptions.extra.containsKey(savesSessionKey);
+      if (!saves &&
+          error.requestOptions.extra[RetryInterceptor.noRetryKey] == true) {
+        return handler.next(error);
+      }
       // Like history and feed interactions are private like notifications
       // and are logged the same way.
       final privateNotification =
+          saves ||
+          containsSaveData(error.response?.data) ||
           isPrivateNotificationPath(error.requestOptions.path) ||
           isPrivateSearchPath(error.requestOptions.path) ||
           isPrivateLikesPath(error.requestOptions.path) ||
@@ -160,12 +185,19 @@ InterceptorsWrapper createAuthInterceptor({
 
         try {
           // Attempt to refresh the token
+          if (saves) {
+            error.requestOptions.extra[savesRefreshAttemptedKey] = true;
+          }
           final refreshSucceeded = await tokenRefresher();
           if (!ownsSession(error.requestOptions)) {
             return handler.next(error);
           }
 
           if (refreshSucceeded) {
+            // Renew for the next user action, but never replay a saves write.
+            if (saves && error.requestOptions.method != 'GET') {
+              return handler.next(error);
+            }
             if (kDebugMode) {
               debugPrint(
                 '✅ $serviceName: Token refresh successful, retrying request',

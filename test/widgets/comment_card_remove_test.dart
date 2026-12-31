@@ -146,6 +146,7 @@ void main() {
                         : const {},
                   ),
                   sessionStamp: stamp,
+                  onDelete: (_) async {},
                   reloadAfterModeration: () async => true,
                 ),
               ),

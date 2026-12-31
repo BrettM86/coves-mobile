@@ -6,6 +6,7 @@ import '../models/post.dart';
 import '../providers/multi_feed_provider.dart';
 import '../theme/coves_palette.dart';
 import '../utils/responsive_utils.dart';
+import 'loading_error_states.dart';
 import 'post_card.dart';
 import 'post_tombstone_card.dart';
 import 'seen_tracker.dart';
@@ -144,39 +145,14 @@ class _FeedPageState extends State<FeedPage>
           slivers: [
             SliverFillRemaining(
               hasScrollBody: false,
-              child: Center(
-                child: Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(Icons.forum, size: 64, color: palette.accent),
-                      const SizedBox(height: 24),
-                      Text(
-                        widget.isAuthenticated
-                            ? 'No posts yet'
-                            : 'No posts to discover',
-                        style: TextStyle(
-                          fontSize: 20,
-                          color: palette.textPrimary,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        widget.isAuthenticated
-                            ? 'Subscribe to communities to see '
-                                  'posts in your feed'
-                            : 'Check back later for new posts',
-                        style: TextStyle(
-                          fontSize: 14,
-                          color: palette.textSecondary,
-                        ),
-                        textAlign: TextAlign.center,
-                      ),
-                    ],
-                  ),
-                ),
+              child: FeedEmptyState(
+                icon: Icons.forum,
+                title: widget.isAuthenticated
+                    ? 'No posts yet'
+                    : 'No posts to discover',
+                message: widget.isAuthenticated
+                    ? 'Subscribe to communities to see posts in your feed'
+                    : 'Check back later for new posts',
               ),
             ),
           ],

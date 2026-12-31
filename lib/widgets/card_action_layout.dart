@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
-/// Lets the menu use part of the card margin for taps. The matching
-/// [menuPadding] keeps its icon aligned with the content above it.
+/// Lets the menu use part of the card margin for taps.
 class CardActionLayout extends StatelessWidget {
   const CardActionLayout({
     required this.padding,
@@ -13,9 +12,12 @@ class CardActionLayout extends StatelessWidget {
 
   static const menuIconSize = 18.0;
   static const _iconGap = 18.0;
-  static const menuPadding = EdgeInsets.only(
-    left: kMinInteractiveDimension - menuIconSize - _iconGap,
-  );
+  // Each 48px target is wider than an icon plus its gap. In a trio,
+  // inset Menu twice, Share once and Save not at all.
+  static const _step = kMinInteractiveDimension - menuIconSize - _iconGap;
+  static const menuPadding = EdgeInsets.only(left: _step);
+  static const trioMenuPadding = EdgeInsets.only(left: 2 * _step);
+  static const trioSharePadding = EdgeInsets.only(left: _step);
 
   final EdgeInsets padding;
   final Widget? actions;

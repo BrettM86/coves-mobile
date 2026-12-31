@@ -201,6 +201,7 @@ void main() {
           comment: view ?? comment(),
           sessionStamp: null,
           parentPost: post,
+          onDelete: (_) async {},
         ),
         sharer: sharer,
       ),

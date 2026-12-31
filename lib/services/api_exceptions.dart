@@ -229,6 +229,7 @@ ApiException mapDioException(DioException error, {required String operation}) {
     // Like history, feed interactions, email verification codes and sign-up
     // requests are private like notifications and are logged the same way.
     final privateNotification =
+        containsSaveData(error.response?.data) ||
         isPrivateNotificationPath(error.requestOptions.path) ||
         isPrivateSearchPath(error.requestOptions.path) ||
         isPrivateLikesPath(error.requestOptions.path) ||

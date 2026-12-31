@@ -182,6 +182,18 @@ class _LoginScreenState extends State<LoginScreen> with RouteAware {
       }
       return;
     }
+    // Signing in resets anonymous feeds. Reload the original Save target
+    // under the new account, without replaying a private write.
+    if (GoRouterState.of(context).extra case {
+      'savePost': final String post,
+      'saveComment': final String? comment,
+    }) {
+      final focus = comment == null
+          ? ''
+          : '?comment=${Uri.encodeQueryComponent(comment)}';
+      context.pushReplacement('/post/${Uri.encodeComponent(post)}$focus');
+      return;
+    }
     final baseLocation = GoRouter.of(context)
         .routerDelegate
         .currentConfiguration

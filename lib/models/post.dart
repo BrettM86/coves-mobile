@@ -15,6 +15,7 @@ import 'community_moderation.dart';
 import 'facet.dart';
 import 'moderation.dart';
 import 'post_get_result.dart';
+import 'save_session.dart';
 
 export 'facet.dart' show RichTextFacet, parseFacetsFromRecord;
 
@@ -140,7 +141,9 @@ class ViewerState {
   ViewerState({
     this.vote,
     this.voteUri,
-    this.saved = false,
+    this.saved,
+    this.saveVersion,
+    this.saveSession,
     this.savedUri,
     this.tags,
     this.moderation = const {},
@@ -151,7 +154,9 @@ class ViewerState {
     return ViewerState(
       vote: json['vote'] as String?,
       voteUri: json['voteUri'] as String?,
-      saved: json['saved'] as bool? ?? false,
+      saved: json['saved'] as bool?,
+      saveVersion: json['saveVersion'] as String?,
+      saveSession: decodingSaveSession,
       savedUri: json['savedUri'] as String?,
       tags: (json['tags'] as List<dynamic>?)?.cast<String>(),
       moderation: parseModerationCapabilities(json['moderation']),
@@ -167,8 +172,10 @@ class ViewerState {
   /// AT-URI of the vote record
   final String? voteUri;
 
-  /// Whether the post is saved/bookmarked
-  final bool saved;
+  /// Null when the server did not supply private state.
+  final bool? saved;
+  final String? saveVersion;
+  final Object? saveSession;
 
   /// AT-URI of the saved record
   final String? savedUri;

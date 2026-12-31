@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 import 'community_moderation.dart';
 import 'moderation.dart';
 import 'post.dart';
+import 'save_session.dart';
 
 class CommentsResponse {
   CommentsResponse({required this.post, this.cursor, required this.comments});
@@ -448,6 +449,9 @@ class CommentView {
           : CommentViewerState(
               vote: currentViewer.vote,
               voteUri: currentViewer.voteUri,
+              saved: currentViewer.saved,
+              saveVersion: currentViewer.saveVersion,
+              saveSession: currentViewer.saveSession,
             ),
       embed: embed,
       parsedEmbed: parsedEmbed,
@@ -521,6 +525,9 @@ class CommentViewerState {
   CommentViewerState({
     this.vote,
     this.voteUri,
+    this.saved,
+    this.saveVersion,
+    this.saveSession,
     this.moderation = const {},
     this.communityModeration = const {},
   });
@@ -529,6 +536,9 @@ class CommentViewerState {
     return CommentViewerState(
       vote: json['vote'] as String?,
       voteUri: json['voteUri'] as String?,
+      saved: json['saved'] as bool?,
+      saveVersion: json['saveVersion'] as String?,
+      saveSession: decodingSaveSession,
       moderation: parseModerationCapabilities(json['moderation']),
       communityModeration: parseCommunityModerationCapabilities(
         json['communityModeration'],
@@ -541,6 +551,10 @@ class CommentViewerState {
 
   /// AT-URI of the vote record (if backend provides it)
   final String? voteUri;
+
+  final bool? saved;
+  final String? saveVersion;
+  final Object? saveSession;
 
   final Set<ModerationCapability> moderation;
 

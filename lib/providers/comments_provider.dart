@@ -396,6 +396,9 @@ class CommentsProvider with ChangeNotifier {
       viewer: CommentViewerState(
         vote: live.viewer?.vote,
         voteUri: live.viewer?.voteUri,
+        saved: live.viewer?.saved,
+        saveVersion: live.viewer?.saveVersion,
+        saveSession: live.viewer?.saveSession,
       ),
       moderation: removal.moderation,
     );

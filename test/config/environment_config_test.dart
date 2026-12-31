@@ -65,7 +65,9 @@ void main() {
       String environmentShorthand = '',
       String flavor = '',
       bool isFlutterTest = true,
+      String phoneHost = 'fixture.example.ts.net',
     }) => EnvironmentConfig.resolve(
+      phoneHost: phoneHost,
       environmentOverride: environmentOverride,
       environmentShorthand: environmentShorthand,
       flavor: flavor,
@@ -114,6 +116,62 @@ void main() {
     test('flavor selects local or production', () {
       expect(resolve(flavor: 'dev'), isConfig(EnvironmentConfig.local));
       expect(resolve(flavor: 'prod'), isConfig(EnvironmentConfig.production));
+    });
+
+    test('saves override isolates dev endpoints and storage namespace', () {
+      final config = resolve(
+        environmentOverride: 'saves',
+        flavor: 'dev',
+        isFlutterTest: false,
+      );
+
+      expect(config.apiUrl, 'https://fixture.example.ts.net');
+      expect(config.webUrl, config.apiUrl);
+      expect(
+        config.handleResolverUrl,
+        '${config.apiUrl}/xrpc/com.atproto.identity.resolveHandle',
+      );
+      expect(config.plcDirectoryUrl, 'http://127.0.0.1:1');
+      expect(config.communityHandleDomain, 'saves.local.coves.dev');
+      expect(config.handleSuffix, '.pds.saves.local.coves.dev');
+      expect(config.sessionNamespace, 'saves_fixture.example.ts.net');
+      expect(EnvironmentConfig.local.sessionNamespace, 'local');
+      expect(EnvironmentConfig.production.sessionNamespace, 'production');
+    });
+
+    test('saves requires a bare phone fixture hostname', () {
+      for (final host in ['', 'https://fixture.example.ts.net', 'host:8444']) {
+        expect(
+          () => resolve(
+            environmentOverride: 'saves',
+            flavor: 'dev',
+            isFlutterTest: false,
+            phoneHost: host,
+          ),
+          throwsStateError,
+        );
+      }
+    });
+
+    test('saves override rejects flavors other than dev', () {
+      for (final flavor in ['', 'prod', 'staging']) {
+        expect(
+          () => resolve(
+            environmentOverride: 'saves',
+            flavor: flavor,
+            isFlutterTest: false,
+          ),
+          throwsStateError,
+          reason: 'flavor=$flavor',
+        );
+      }
+    });
+
+    test('saves override rejects host Flutter tests even with dev flavor', () {
+      expect(
+        () => resolve(environmentOverride: 'saves', flavor: 'dev'),
+        throwsStateError,
+      );
     });
 
     test('ENVIRONMENT beats ENV, and ENV beats flavor', () {

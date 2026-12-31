@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../constants/app_spacing.dart';
 import '../models/post.dart';
+import '../providers/saves_provider.dart';
 import '../theme/coves_palette.dart';
 import '../utils/display_utils.dart';
 import 'animated_vote_count.dart';
@@ -10,6 +12,7 @@ import 'icons/animated_heart_icon.dart';
 import 'icons/lucide_icon_painter.dart';
 import 'icons/lucide_paths.dart';
 import 'icons/reply_icon.dart';
+import 'save_button.dart';
 import 'squish_on_press.dart';
 
 /// The compose hint shared by PostDetail and the collapsed reply editor.
@@ -179,16 +182,19 @@ class PostActionBar extends StatelessWidget {
                 ),
               ),
             ),
-            _ActionButton(
-              iconWidget: Icon(
-                isSaved ? Icons.bookmark : Icons.bookmark_border,
-                size: 24,
+            if (context.read<SavesProvider?>() != null)
+              SaveButton.post(post.post)
+            else
+              _ActionButton(
+                iconWidget: Icon(
+                  isSaved ? Icons.bookmark : Icons.bookmark_border,
+                  size: 24,
+                ),
+                count: 0,
+                color: isSaved ? palette.accent : null,
+                semanticLabel: isSaved ? 'Unsave post' : 'Save post',
+                onTap: onSaveTap,
               ),
-              count: 0,
-              color: isSaved ? palette.accent : null,
-              semanticLabel: isSaved ? 'Unsave post' : 'Save post',
-              onTap: onSaveTap,
-            ),
             // Comment count button
             _ActionButton(
               iconWidget: const ReplyIcon(size: 22),

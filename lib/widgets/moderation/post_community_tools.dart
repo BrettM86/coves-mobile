@@ -129,7 +129,9 @@ Future<void> Function() _postReloader({
         viewer: ViewerState(
           vote: viewer?.vote,
           voteUri: viewer?.voteUri,
-          saved: viewer?.saved ?? false,
+          saved: viewer?.saved,
+          saveVersion: viewer?.saveVersion,
+          saveSession: viewer?.saveSession,
           savedUri: viewer?.savedUri,
           tags: viewer?.tags,
           moderation: viewer?.moderation ?? const {},

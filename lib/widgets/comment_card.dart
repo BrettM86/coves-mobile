@@ -17,6 +17,7 @@ import '../models/post.dart';
 import '../providers/auth_provider.dart';
 import '../providers/block_provider.dart';
 import '../providers/comments_provider.dart';
+import '../providers/saves_provider.dart';
 import '../providers/viewer_authority_provider.dart';
 import '../providers/vote_provider.dart';
 import '../services/acting_authority.dart';
@@ -67,8 +68,10 @@ import 'moderation/moderation_failure_decision.dart';
 import 'op_badge.dart';
 import 'report_dialog.dart';
 import 'rich_text_renderer.dart';
+import 'save_button.dart';
 import 'sensitive_content.dart';
 import 'separated_selection_area.dart';
+import 'share_button.dart';
 import 'sign_in_dialog.dart';
 import 'squish_on_press.dart';
 import 'tappable_author.dart';
@@ -206,6 +209,11 @@ class _CommentCardState extends State<CommentCard> {
   VoidCallback? get onTap => widget.onTap;
   bool get _hasReply =>
       widget.showThreadLine && !comment.isTombstoned && onTap != null;
+  bool get _pairedMenu => _hasReply || !widget.showThreadLine;
+  bool get _hasActionTrio =>
+      !widget.showThreadLine &&
+      widget.parentPost != null &&
+      context.read<SavesProvider?>() != null;
   VoidCallback? get onLongPress => widget.onLongPress;
   bool get isCollapsed => widget.isCollapsed;
   int get collapsedCount => widget.collapsedCount;
@@ -344,7 +352,7 @@ class _CommentCardState extends State<CommentCard> {
                 _resizeContent(
                   CardActionLayout(
                     key: _contentKey,
-                    pairedMenu: _hasReply,
+                    pairedMenu: _pairedMenu,
                     actions: isCollapsed || comment.isTombstoned
                         ? null
                         : ContentOnlySelectionExclusion(
@@ -446,6 +454,9 @@ class _CommentCardState extends State<CommentCard> {
                               // up against the timestamp. Invisible at
                               // widths where the row was already clean.
                               const SizedBox(width: 8),
+                              if (widget.showThreadLine &&
+                                  !comment.isTombstoned)
+                                CommentSaveIndicator(comment),
                               // Show collapsed count OR time ago
                               if (isCollapsed && collapsedCount > 0)
                                 _buildCollapsedBadge()
@@ -811,15 +822,17 @@ class _CommentCardState extends State<CommentCard> {
             leadingIcon: const LucideGlyph(LucidePaths.pencil, size: 20),
             child: const Text('Edit comment'),
           ),
-        if (hasPrecedingActions || labelItems.isNotEmpty || onEdit != null)
+        if ((showRemove || onDelete != null) &&
+            (hasPrecedingActions || labelItems.isNotEmpty || onEdit != null))
           const Divider(),
         if (showRemove) removeItem,
-        AppMenuItem(
-          label: 'Delete comment',
-          destructive: true,
-          onPressed: () => _handleMenuAction(context, 'delete'),
-          leadingIcon: const Icon(Icons.delete_outline),
-        ),
+        if (onDelete != null)
+          AppMenuItem(
+            label: 'Delete comment',
+            destructive: true,
+            onPressed: () => _handleMenuAction(context, 'delete'),
+            leadingIcon: const Icon(Icons.delete_outline),
+          ),
       ];
     }
 
@@ -1683,7 +1696,7 @@ class _CommentCardState extends State<CommentCard> {
   /// comment with a body, except in the reply preview, where the body is
   /// already selectable, and while the comment is concealed as sensitive. The
   /// menu disappears entirely when it would hold no item.
-  Widget _buildCommentMenu(BuildContext context) {
+  Widget _buildCommentMenu(BuildContext context, String? permalink) {
     final parentPost = widget.parentPost;
 
     return Consumer2<AuthProvider, BlockProvider>(
@@ -1738,32 +1751,35 @@ class _CommentCardState extends State<CommentCard> {
             CommunityModerationCapability.retractLabel,
           ),
         );
-        if (parentPost == null && !showSelectText && moderationItems.isEmpty) {
-          // Without a menu, Reply starts at the content edge.
+        final canSave =
+            widget.showThreadLine && context.watch<SavesProvider?>() != null;
+        if (!canSave &&
+            parentPost == null &&
+            !showSelectText &&
+            moderationItems.isEmpty) {
+          // Without a menu, the next action starts at the content edge.
           return SizedBox(
-            width: _hasReply ? CardActionLayout.menuPadding.left : 0,
+            width: _pairedMenu ? CardActionLayout.menuPadding.left : 0,
           );
         }
-
-        final permalink = parentPost == null
-            ? null
-            : comment.webUrl(WebLinkBuilder.current(), parentPost: parentPost);
 
         return _buildMenuAnchor(
           inActionRow: true,
           menuChildren: [
+            if (canSave) commentSaveMenuItem(context, comment, parentPost),
             if (parentPost != null) ...[
-              MenuItemButton(
-                // The tapped item is gone by the time the sheet opens, so the
-                // popover anchors on the trigger, which stays put.
-                onPressed: () => shareLinkFrom(
-                  context,
-                  permalink,
-                  globalRectOf(_menuTriggerKey.currentContext),
+              if (widget.showThreadLine)
+                MenuItemButton(
+                  // The tapped item is gone by the time the sheet opens, so the
+                  // popover anchors on the trigger, which stays put.
+                  onPressed: () => shareLinkFrom(
+                    context,
+                    permalink,
+                    globalRectOf(_menuTriggerKey.currentContext),
+                  ),
+                  leadingIcon: const ShareIcon(size: 20),
+                  child: const Text('Share'),
                 ),
-                leadingIcon: const ShareIcon(size: 20),
-                child: const Text('Share'),
-              ),
               MenuItemButton(
                 onPressed: () => copyLinkToClipboard(context, permalink),
                 leadingIcon: const Icon(Icons.link, size: 20),
@@ -1809,9 +1825,11 @@ class _CommentCardState extends State<CommentCard> {
                   : palette.textSecondary,
             ),
             tooltip: 'Comment options',
-            padding: inActionRow && _hasReply
-                ? CardActionLayout.menuPadding
-                : EdgeInsets.zero,
+            padding: !inActionRow || !_pairedMenu
+                ? EdgeInsets.zero
+                : _hasActionTrio
+                ? CardActionLayout.trioMenuPadding
+                : CardActionLayout.menuPadding,
             constraints: inActionRow
                 ? AppTouchTarget.constraints
                 : const BoxConstraints(),
@@ -1951,6 +1969,16 @@ class _CommentCardState extends State<CommentCard> {
     }
   }
 
+  Widget _layoutActions({required List<Widget> children}) {
+    if (widget.showThreadLine) {
+      return Row(children: children);
+    }
+    return SizedBox(
+      width: double.infinity,
+      child: Wrap(alignment: WrapAlignment.spaceBetween, children: children),
+    );
+  }
+
   /// Builds the action buttons row (menu and vote controls)
   Widget _buildActionButtons(BuildContext context) {
     // Selects this comment's vote state only, so a vote elsewhere in the
@@ -1980,55 +2008,74 @@ class _CommentCardState extends State<CommentCard> {
             ? 'Remove downvote'
             : 'Downvote comment';
         final replyTap = _hasReply ? onTap : null;
-
-        return Row(
+        final parentPost = widget.parentPost;
+        final permalink = parentPost == null
+            ? null
+            : comment.webUrl(WebLinkBuilder.current(), parentPost: parentPost);
+        return _layoutActions(
           children: [
-            _buildCommentMenu(context),
-            if (replyTap != null)
-              Semantics(
-                button: true,
-                label: 'Reply to comment',
-                excludeSemantics: true,
-                child: SquishOnPress.subtle(
-                  child: InkWell(
-                    splashFactory: NoSplash.splashFactory,
-                    overlayColor: _voteButtonOverlay,
-                    onTap: () {
-                      HapticFeedback.mediumImpact().ignore();
-                      replyTap();
-                    },
-                    child: ConstrainedBox(
-                      constraints: AppTouchTarget.constraints,
-                      child: Padding(
-                        padding: const EdgeInsets.only(right: 12),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            CustomPaint(
-                              size: const Size.square(15),
-                              painter: LucideIconPainter(
-                                paths: LucidePaths.cornerUpLeft,
-                                color: neutralColor,
-                              ),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _buildCommentMenu(context, permalink),
+                if (!widget.showThreadLine) ...[
+                  if (parentPost != null)
+                    ShareButton(
+                      url: permalink,
+                      tooltip: 'Share comment',
+                      padding: _hasActionTrio
+                          ? CardActionLayout.trioSharePadding
+                          : EdgeInsets.zero,
+                    ),
+                  SaveButton.comment(comment, post: parentPost),
+                ],
+                if (replyTap != null)
+                  Semantics(
+                    button: true,
+                    label: 'Reply to comment',
+                    excludeSemantics: true,
+                    child: SquishOnPress.subtle(
+                      child: InkWell(
+                        splashFactory: NoSplash.splashFactory,
+                        overlayColor: _voteButtonOverlay,
+                        onTap: () {
+                          HapticFeedback.mediumImpact().ignore();
+                          replyTap();
+                        },
+                        child: ConstrainedBox(
+                          constraints: AppTouchTarget.constraints,
+                          child: Padding(
+                            padding: const EdgeInsets.only(right: 12),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                CustomPaint(
+                                  size: const Size.square(15),
+                                  painter: LucideIconPainter(
+                                    paths: LucidePaths.cornerUpLeft,
+                                    color: neutralColor,
+                                  ),
+                                ),
+                                const SizedBox(width: 5),
+                                Text(
+                                  'Reply',
+                                  style: TextStyle(
+                                    color: neutralColor,
+                                    fontSize: 12,
+                                    height: 1,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                              ],
                             ),
-                            const SizedBox(width: 5),
-                            Text(
-                              'Reply',
-                              style: TextStyle(
-                                color: neutralColor,
-                                fontSize: 12,
-                                height: 1,
-                                fontWeight: FontWeight.w500,
-                              ),
-                            ),
-                          ],
+                          ),
                         ),
                       ),
                     ),
                   ),
-                ),
-              ),
-            const Spacer(),
+              ],
+            ),
+            if (widget.showThreadLine) const Spacer(),
             Stack(
               alignment: Alignment.center,
               children: [
