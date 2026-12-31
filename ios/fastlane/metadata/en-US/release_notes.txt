@@ -1,6 +1,7 @@
-What's new in 1.13.0
+What's new in 1.14.0
 
-• Start a post from any community page with the new create button
-• Search a community's posts from the top of its page
-• Comment links and notifications take you straight to the right comment, even deep in a long thread
-• Coves links in posts and comments now open inside the app
+• Save posts and comments with private bookmarks, and find them in the new Saves tab on your profile
+• Share a post or image straight from the image viewer
+• Copy a post's text or link from its menu
+• Open authors and communities directly from search results
+• Links in profile and community descriptions are now tappable
