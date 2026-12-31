@@ -44,7 +44,6 @@ import 'screens/home/post_detail_loader.dart';
 import 'screens/home/profile_screen.dart';
 import 'screens/landing_screen.dart';
 import 'screens/moderation/modlog_screen.dart';
-import 'screens/saved_screen.dart';
 import 'screens/settings/settings_screen.dart';
 import 'services/comment_change_broadcast.dart';
 import 'services/comment_service.dart';
@@ -659,7 +658,6 @@ GoRouter createRouter(
           );
         },
       ),
-      GoRoute(path: '/saved', builder: (_, _) => const SavedScreen()),
       GoRoute(path: '/settings', builder: (_, _) => const SettingsScreen()),
       GoRoute(
         path: '/communities/create',
@@ -844,8 +842,7 @@ GoRouter createRouter(
 
       // Creating a community, and the admin tools, need an account.
       if (!isAuthenticated &&
-          (currentPath == '/saved' ||
-              currentPath == '/communities/create' ||
+          (currentPath == '/communities/create' ||
               currentPath == '/admin/communities')) {
         return '/login';
       }

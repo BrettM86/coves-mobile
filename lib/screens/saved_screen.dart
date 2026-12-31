@@ -22,12 +22,8 @@ import '../widgets/save_button.dart';
 import '../widgets/sensitive_content.dart';
 
 class SavedScreen extends StatefulWidget {
-  const SavedScreen({super.key}) : _inProfile = false;
-
   /// The profile owns the scroll view, refresh gesture and pinned filter.
-  const SavedScreen.profileSliver({super.key}) : _inProfile = true;
-
-  final bool _inProfile;
+  const SavedScreen.profileSliver({super.key});
 
   @override
   SavedScreenState createState() => SavedScreenState();
@@ -54,7 +50,7 @@ class SavedScreenState extends State<SavedScreen> with RouteAware {
     _comments?.addCommentChangeListener(_commentChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
-        unawaited(_load(filter: widget._inProfile ? _saves.filter : 'all'));
+        unawaited(_load(filter: _saves.filter));
       }
     });
   }
@@ -191,32 +187,28 @@ class SavedScreenState extends State<SavedScreen> with RouteAware {
   Widget build(BuildContext context) {
     final saves = context.watch<SavesProvider>();
     final items = saves.items;
+    final syncing = saves.syncState == 'syncing' && saves.message == null;
     final quiet =
-        saves.needsRecheck &&
-        saves.syncState != 'syncing' &&
-        _attempt < _retrySeconds.length;
-    if (widget._inProfile &&
-        items.isEmpty &&
+        (saves.needsRecheck && _attempt < _retrySeconds.length) ||
+        (syncing && items.isNotEmpty);
+    if (items.isEmpty &&
         saves.message == null &&
         (saves.loading || saves.syncState == null || quiet)) {
       return const SliverFillRemaining(child: FullScreenLoading());
     }
-    final empty =
-        saves.syncState == 'ready' &&
+    if (saves.syncState == 'ready' &&
         items.isEmpty &&
         !saves.hasMore &&
-        !quiet &&
-        !saves.loading &&
-        saves.message == null;
-    final (title, hint) = switch (saves.filter) {
-      _ when saves.libraryEmpty => (
-        'No saves yet',
-        'Save a post or comment to find it here.',
-      ),
-      'all' => ('No items to display', 'Pull to refresh.'),
-      final filter => ('No saved $filter.', null),
-    };
-    if (widget._inProfile && empty && !saves.showImportNotice) {
+        saves.message == null &&
+        !saves.showImportNotice) {
+      final (title, hint) = switch (saves.filter) {
+        _ when saves.libraryEmpty => (
+          'No saves yet',
+          'Save a post or comment to find it here.',
+        ),
+        'all' => ('No items to display', 'Pull to refresh.'),
+        final filter => ('No saved $filter.', null),
+      };
       return SliverFillRemaining(
         hasScrollBody: false,
         child: Semantics(
@@ -233,37 +225,16 @@ class SavedScreenState extends State<SavedScreen> with RouteAware {
         saves.message ??
         switch (saves.syncState) {
           'delayed' when quiet => null,
-          'syncing' => 'Syncing saves…',
+          'syncing' when !quiet => 'Pull down to refresh',
           'delayed' =>
             'Updating saves… Some changes may take longer to appear.',
           'failed' => 'Could not sync saves.',
-          'ready' when empty && !saves.showImportNotice =>
-            hint == null ? title : '$title. $hint',
           _ => null,
         };
     final slivers = <Widget>[
       SliverToBoxAdapter(
         child: Column(
           children: [
-            if (!widget._inProfile)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 12),
-                child: Wrap(
-                  spacing: 8,
-                  children: [
-                    for (final label in ['All', 'Posts', 'Comments'])
-                      ChoiceChip(
-                        label: Text(label),
-                        selected: saves.filter == label.toLowerCase(),
-                        onSelected: (selected) {
-                          if (selected) {
-                            selectFilter(label.toLowerCase());
-                          }
-                        },
-                      ),
-                  ],
-                ),
-              ),
             if (saves.showImportNotice)
               Padding(
                 padding: const EdgeInsetsDirectional.only(start: 16, end: 4),
@@ -306,10 +277,10 @@ class SavedScreenState extends State<SavedScreen> with RouteAware {
               )
             else if (!saves.loading &&
                 !quiet &&
+                !syncing &&
                 ((saves.retryable && saves.syncState != 'ready') ||
                     (saves.retryable && saves.message != null) ||
                     (saves.syncState == null && items.isEmpty) ||
-                    saves.syncState == 'syncing' ||
                     saves.syncState == 'delayed'))
               TextButton(
                 onPressed: () =>
@@ -326,8 +297,7 @@ class SavedScreenState extends State<SavedScreen> with RouteAware {
           child: _row(context, items[index]),
         ),
       ),
-      if ((saves.loading && (items.isEmpty || saves.hasMore)) ||
-          (quiet && items.isEmpty))
+      if (saves.loading && saves.hasMore)
         const SliverToBoxAdapter(child: LinearProgressIndicator())
       else if (saves.hasMore)
         SliverToBoxAdapter(
@@ -337,22 +307,7 @@ class SavedScreenState extends State<SavedScreen> with RouteAware {
           ),
         ),
     ];
-    if (widget._inProfile) {
-      return SliverMainAxisGroup(slivers: slivers);
-    }
-    return Scaffold(
-      backgroundColor: context.palette.canvas,
-      appBar: AppBar(title: const Text('Saved')),
-      body: SafeArea(
-        child: RefreshIndicator(
-          onRefresh: refresh,
-          child: CustomScrollView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            slivers: slivers,
-          ),
-        ),
-      ),
-    );
+    return SliverMainAxisGroup(slivers: slivers);
   }
 
   Widget _row(BuildContext context, SavedItem item) {

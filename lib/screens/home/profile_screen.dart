@@ -290,21 +290,6 @@ class _ProfileViewState extends State<_ProfileView> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (context.read<SavesProvider?>() != null) ...[
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: Icon(
-                    Icons.bookmark_border,
-                    color: sheetPalette.textSecondary,
-                  ),
-                  title: const Text('Saved'),
-                  onTap: () {
-                    Navigator.pop(sheetContext);
-                    context.push('/saved');
-                  },
-                ),
-                Divider(color: sheetPalette.hairline, height: 1),
-              ],
               ListTile(
                 contentPadding: EdgeInsets.zero,
                 leading: LucideGlyph(

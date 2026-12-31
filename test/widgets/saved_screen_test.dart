@@ -78,8 +78,9 @@ SavesHarness _library({String? reason}) => SavesHarness(
 Future<void> _pump(
   WidgetTester tester,
   SavesHarness h, {
-  Widget child = const SavedScreen(),
+  Widget child = const CustomScrollView(slivers: [SavedScreen.profileSliver()]),
   AuthProvider? auth,
+  bool settle = true,
 }) async {
   await tester.pumpWidget(
     MaterialApp(
@@ -97,7 +98,12 @@ Future<void> _pump(
       ),
     ),
   );
-  await tester.pumpAndSettle();
+  if (settle) {
+    await tester.pumpAndSettle();
+  } else {
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump(const Duration(milliseconds: 100));
+  }
 }
 
 Future<void> _phone(WidgetTester tester) async {
@@ -299,18 +305,20 @@ void main() {
     },
   );
 
-  for (final uncertain in [false, true]) {
+  for (final state in ['failed', 'ready', 'syncing']) {
     testWidgets(
-      'live ${uncertain ? 'uncertain' : 'failed'} create has no Saved success',
+      state == 'syncing'
+          ? 'uncertain save offers pull-to-refresh when polling stops'
+          : 'no success for ${state == 'ready' ? 'uncertain' : 'failed'} save',
       (tester) async {
         final h = SavesHarness((request) {
           if (request.method == 'GET') {
             return jsonAnswer(200, {
-              'syncState': 'ready',
-              'items': [unavailable(savedSubject, 'v1')],
+              'syncState': state,
+              'items': [if (state == 'ready') unavailable(savedSubject, 'v1')],
             });
           }
-          if (uncertain) {
+          if (state != 'failed') {
             throw DioException(
               requestOptions: request,
               type: DioExceptionType.receiveTimeout,
@@ -321,11 +329,18 @@ void main() {
         await _pump(tester, h, child: liveCard());
         await tester.tap(find.byTooltip('Save'));
         await tester.pumpAndSettle();
-        if (uncertain) {
+        if (state == 'ready') {
           expect(h.saves.stateFor(savedSubject).saved, isTrue);
         }
         expect(find.text('Saved'), findsNothing);
         expect(find.byIcon(Icons.check_circle_outline), findsNothing);
+        if (state == 'syncing') {
+          await _pump(tester, h, settle: false);
+          expect(find.text('Pull down to refresh'), findsOneWidget);
+          expect(find.byType(CircularProgressIndicator), findsNothing);
+          expect(find.byType(LinearProgressIndicator), findsNothing);
+          expect(find.textContaining('No saves yet'), findsNothing);
+        }
       },
     );
   }
@@ -456,11 +471,7 @@ void main() {
           'items': [],
         }),
       );
-      await _pump(
-        tester,
-        h,
-        child: const CustomScrollView(slivers: [SavedScreen.profileSliver()]),
-      );
+      await _pump(tester, h);
       expect(empty, findsNothing);
       await expectImportWarning(tester, h);
       await tester.tap(dismiss);
@@ -526,19 +537,6 @@ void main() {
     expect(jsonDecode(deletion.body), removed);
   });
 
-  for (final state in ['syncing', 'ready']) {
-    testWidgets('$state distinguishes import from an empty library', (
-      tester,
-    ) async {
-      final h = SavesHarness(
-        (_) => jsonAnswer(200, {'syncState': state, 'items': []}),
-      );
-      await _pump(tester, h);
-      expect(empty, state == 'ready' ? findsOneWidget : findsNothing);
-      expect(syncing, state == 'syncing' ? findsOneWidget : findsNothing);
-    });
-  }
-
   testWidgets('empty Comments, paged Posts and unavailable Unsave', (
     tester,
   ) async {
@@ -565,13 +563,13 @@ void main() {
     });
     await _pump(tester, h);
     final row = find.text('Item unavailable');
-    expect(find.text('All'), findsOneWidget);
+    final screen = tester.state<SavedScreenState>(find.byType(SavedScreen));
     expect(row, findsOneWidget);
-    await tester.tap(find.text('Comments'));
+    screen.selectFilter('comments');
     await tester.pumpAndSettle();
     expect(row, findsNothing);
     expect(empty, findsNothing);
-    await tester.tap(find.text('Posts'));
+    screen.selectFilter('posts');
     await tester.pumpAndSettle();
     if (row.evaluate().length == 1) {
       final more = find.text('Load more');
@@ -660,8 +658,12 @@ void main() {
     });
   }
 
-  for (final card in [PostCard, CommentCard]) {
-    testWidgets('Save on a live $card bookmarks its own subject', (
+  for (final (card, initialState) in [
+    (PostCard, 'ready'),
+    (CommentCard, 'ready'),
+    (PostCard, 'syncing'),
+  ]) {
+    testWidgets('Live $card saves its own subject ($initialState)', (
       tester,
     ) async {
       await _phone(tester);
@@ -710,7 +712,11 @@ void main() {
         reads++;
         final delayed = card == CommentCard && reads == 2;
         return jsonAnswer(200, {
-          'syncState': delayed ? 'delayed' : 'ready',
+          'syncState': !indexed
+              ? initialState
+              : delayed
+              ? 'delayed'
+              : 'ready',
           'items': [
             if (indexed && !delayed)
               {
@@ -728,7 +734,7 @@ void main() {
           ],
         });
       };
-      await _pump(tester, h);
+      await _pump(tester, h, settle: false);
       final original = find.textContaining(
         card == PostCard ? 'Saved title' : 'A useful reply',
         findRichText: true,
@@ -738,6 +744,9 @@ void main() {
         expect(original, findsOneWidget);
         expect(find.bySemanticsLabel('Unsave'), findsOneWidget);
         expect(empty, findsNothing);
+        expect(syncing, findsNothing);
+        expect(find.text('Pull down to refresh'), findsNothing);
+        expect(find.byType(CircularProgressIndicator), findsNothing);
         expect(find.textContaining('Updating saves'), findsNothing);
         expect(find.textContaining('taking longer'), findsNothing);
         expect(find.text('Retry'), findsNothing);
@@ -747,6 +756,18 @@ void main() {
 
       expect(reads, 1);
       expectQuietSave();
+      if (initialState == 'syncing') {
+        for (final seconds in [1, 2, 4]) {
+          await tester.pump(Duration(seconds: seconds));
+          await tester.pump(const Duration(milliseconds: 100));
+          expectQuietSave();
+        }
+        expect(reads, 4);
+        await tester.pump(const Duration(minutes: 2));
+        expect(reads, 4);
+        expectQuietSave();
+        return;
+      }
       indexed = true;
       final expectedReads = card == PostCard ? 2 : 3;
       for (var i = 0; i < 30 && reads < expectedReads; i++) {

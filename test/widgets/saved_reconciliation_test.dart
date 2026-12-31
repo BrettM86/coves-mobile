@@ -70,7 +70,7 @@ Future<void> _open(
               ),
             ),
           ],
-          child: const SavedScreen(),
+          child: const CustomScrollView(slivers: [SavedScreen.profileSliver()]),
         ),
       ),
     ),

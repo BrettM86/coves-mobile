@@ -561,6 +561,56 @@ void main() {
     });
   }
 
+  testWidgets('own profile menu shows Settings but no Saved destination', (
+    tester,
+  ) async {
+    await pumpProfile(tester, withSaves: true);
+    await tester.tap(find.byTooltip('Menu'));
+    await pumpFrames(tester);
+    expect(find.text('Settings'), findsOneWidget);
+    expect(find.text('Saved'), findsNothing);
+  });
+
+  testWidgets('profile Saves recovers by pulling down after polling stops', (
+    tester,
+  ) async {
+    final api = (apiService as _ProfileApi)
+      ..savedPage = Future.value(
+        const SavedPage(syncState: 'syncing', items: []),
+      );
+    await pumpProfile(tester, withSaves: true, size: phone);
+    await tester.ensureVisible(find.text('Saves'));
+    await pumpFrames(tester);
+    await tester.tap(find.text('Saves'));
+    await pumpFrames(tester);
+
+    final hint = find.text('Pull down to refresh');
+    for (final seconds in [1, 2, 4]) {
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(find.byType(LinearProgressIndicator), findsNothing);
+      expect(find.textContaining('No saves yet'), findsNothing);
+      expect(find.textContaining('No items to display'), findsNothing);
+      expect(find.textContaining('Syncing saves'), findsNothing);
+      expect(find.text('Refresh'), findsNothing);
+      expect(hint, findsNothing);
+      await tester.pump(Duration(seconds: seconds));
+      await tester.pump();
+    }
+    expect(hint, findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(find.textContaining('No saves yet'), findsNothing);
+    expect(find.textContaining('Syncing saves'), findsNothing);
+    expect(find.text('Refresh'), findsNothing);
+    expect(find.text('Retry'), findsNothing);
+
+    api.savedPage = null;
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, 600));
+    await tester.pumpAndSettle();
+    expect(isTabSelected(tester, 'Saves'), isTrue);
+    expect(postCardWithTitle('A post I saved'), findsOneWidget);
+    expect(hint, findsNothing);
+  });
+
   testWidgets('initial profile Saves loading has no linear progress strip', (
     tester,
   ) async {
