@@ -1,0 +1,7 @@
+What's new in 1.14.0
+
+• Save posts and comments with private bookmarks, and find them in the new Saves tab on your profile. If asked, sign in again to turn them on. Some account providers don't support them yet
+• Share a post or image straight from the image viewer
+• Copy a post's text or link from its menu
+• Open authors and communities directly from search results
+• Links in profile and community descriptions are now tappable
