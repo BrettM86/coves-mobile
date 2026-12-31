@@ -9,22 +9,29 @@ import '../widgets/app_snack_bar.dart';
 /// clipboard is then left untouched. Every "Copy link" action shares this one
 /// implementation so the surfaces cannot drift apart.
 Future<void> copyLinkToClipboard(BuildContext context, String? url) async {
-  final messenger = ScaffoldMessenger.of(context);
-
   if (url == null) {
-    messenger.showSnackBar(
+    ScaffoldMessenger.of(context).showSnackBar(
       appSnackBar("Couldn't create link", kind: SnackBarKind.error),
     );
     return;
   }
+  await copyToClipboard(context, url, label: 'Link');
+}
 
+Future<void> copyToClipboard(
+  BuildContext context,
+  String text, {
+  required String label,
+}) async {
+  final messenger = ScaffoldMessenger.of(context);
   try {
-    await Clipboard.setData(ClipboardData(text: url));
+    await Clipboard.setData(ClipboardData(text: text));
   } on PlatformException {
     if (context.mounted) {
+      final subject = label == 'DID' ? label : label.toLowerCase();
       messenger.showSnackBar(
         appSnackBar(
-          'Failed to copy link to clipboard',
+          'Failed to copy $subject to clipboard',
           kind: SnackBarKind.error,
         ),
       );
@@ -34,7 +41,7 @@ Future<void> copyLinkToClipboard(BuildContext context, String? url) async {
 
   if (context.mounted) {
     messenger.showSnackBar(
-      appSnackBar('Link copied to clipboard', kind: SnackBarKind.success),
+      appSnackBar('$label copied to clipboard', kind: SnackBarKind.success),
     );
   }
 }

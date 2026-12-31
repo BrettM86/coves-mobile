@@ -6,6 +6,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:url_launcher_platform_interface/url_launcher_platform_interface.dart';
+
+import '../test_helpers/mock_url_launcher_platform.dart';
 
 /// Selection on the profile bio: the bio in [ProfileDetails] is a selection
 /// region of its own, while the DID row in [ProfileHeader] keeps tap-to-copy.
@@ -13,11 +16,11 @@ import 'package:flutter_test/flutter_test.dart';
 const _bio = 'Writes about tide pools.\n\nLives by the sea.';
 const _did = 'did:plc:bioowner123';
 
-UserProfile _profile() => UserProfile(
+UserProfile _profile(String bio) => UserProfile(
   did: _did,
   handle: 'bio.owner.test',
   displayName: 'Bio Owner',
-  bio: _bio,
+  bio: bio,
   createdAt: DateTime.utc(2024, 3, 15, 12),
   stats: const ProfileStats(
     postCount: 12,
@@ -27,7 +30,7 @@ UserProfile _profile() => UserProfile(
 );
 
 /// Captures every `Clipboard.setData` text written during the test.
-List<String> _captureClipboard(WidgetTester tester) {
+List<String> _captureClipboard(WidgetTester tester, {bool fail = false}) {
   final copied = <String>[];
   tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
     SystemChannels.platform,
@@ -35,6 +38,9 @@ List<String> _captureClipboard(WidgetTester tester) {
       if (methodCall.method == 'Clipboard.setData') {
         final args = methodCall.arguments as Map<Object?, Object?>;
         copied.add(args['text']! as String);
+        if (fail) {
+          throw PlatformException(code: 'clipboard_unavailable');
+        }
       }
       return null;
     },
@@ -50,7 +56,7 @@ List<String> _captureClipboard(WidgetTester tester) {
 
 /// Pumps the profile screen skeleton (copied from `pumpAt` in
 /// profile_header_test.dart) with the bio fixture.
-Future<void> _pumpProfile(WidgetTester tester) async {
+Future<void> _pumpProfile(WidgetTester tester, {String bio = _bio}) async {
   tester.view.physicalSize = const Size(400, 900);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
@@ -58,7 +64,7 @@ Future<void> _pumpProfile(WidgetTester tester) async {
   // resumed, which is when SelectableRegion clears a selection on focus loss.
   tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
 
-  final profile = _profile();
+  final profile = _profile(bio);
   await tester.pumpWidget(
     MaterialApp(
       theme: AppTheme.dark,
@@ -84,15 +90,13 @@ Future<void> _pumpProfile(WidgetTester tester) async {
   await tester.pump();
 }
 
-RenderParagraph _bioParagraph(WidgetTester tester) =>
-    tester.renderObject<RenderParagraph>(
-      find.descendant(of: find.text(_bio), matching: find.byType(RichText)),
-    );
+RenderParagraph _bioParagraph(WidgetTester tester, [String bio = _bio]) =>
+    tester.renderObject<RenderParagraph>(find.text(bio, findRichText: true));
 
 /// Global rect covering [word] inside the bio.
-Rect _bioWordRect(WidgetTester tester, String word) {
-  final paragraph = _bioParagraph(tester);
-  final start = _bio.indexOf(word);
+Rect _bioWordRect(WidgetTester tester, String word, {String bio = _bio}) {
+  final paragraph = _bioParagraph(tester, bio);
+  final start = bio.indexOf(word);
   final boxes = paragraph.getBoxesForSelection(
     TextSelection(baseOffset: start, extentOffset: start + word.length),
   );
@@ -197,6 +201,23 @@ void main() {
   final android = TargetPlatformVariant.only(TargetPlatform.android);
   final iOS = TargetPlatformVariant.only(TargetPlatform.iOS);
 
+  testWidgets('only the URL in the profile bio opens a link', (tester) async {
+    final previous = UrlLauncherPlatform.instance;
+    final launcher = MockUrlLauncherPlatform();
+    UrlLauncherPlatform.instance = launcher;
+    addTearDown(() => UrlLauncherPlatform.instance = previous);
+    const url = 'http://example.org/pools';
+    const bio = '\n\n  Visit $url today  \n\n';
+    await _pumpProfile(tester, bio: bio);
+    expect(find.text(bio, findRichText: true), findsOneWidget);
+    await tester.tapAt(_bioWordRect(tester, 'Visit', bio: bio).center);
+    await tester.pumpAndSettle();
+    expect(launcher.launchedUrls, isEmpty);
+    await tester.tapAt(_bioWordRect(tester, 'example', bio: bio).center);
+    await tester.pumpAndSettle();
+    expect(launcher.launchedUrls, [url]);
+  });
+
   testWidgets(
     'Android: long-press "tide" in the bio, Select all, Copy copies exactly '
     'the bio',
@@ -210,6 +231,19 @@ void main() {
     (tester) => _expectBioSelectAllCopy(tester, 'Select All'),
     variant: iOS,
   );
+
+  testWidgets('a failed DID copy shows an error instead of success', (
+    tester,
+  ) async {
+    final attempted = _captureClipboard(tester, fail: true);
+    await _pumpProfile(tester);
+    await tester.tap(find.text(_did));
+    await tester.pumpAndSettle();
+
+    expect(attempted, [_did]);
+    expect(find.text('Failed to copy DID to clipboard'), findsOneWidget);
+    expect(find.text('DID copied to clipboard'), findsNothing);
+  });
 
   testWidgets('tapping the DID row with a bio selection clears the selection '
       'and copies the DID', (tester) async {

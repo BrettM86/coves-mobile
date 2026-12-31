@@ -30,6 +30,8 @@ import '../../widgets/bot_badge.dart';
 import '../../widgets/community_list_tile.dart';
 import '../../widgets/icons/lucide_icon_painter.dart';
 import '../../widgets/icons/lucide_paths.dart';
+import '../../widgets/tappable_author.dart';
+import '../../widgets/tappable_community.dart';
 import '../../widgets/user_avatar.dart';
 
 class GlobalSearchScreen extends StatelessWidget {
@@ -864,11 +866,14 @@ class _SearchResultsState extends State<_SearchResults>
     final palette = context.palette;
     final tombstoned = comment?.isTombstoned ?? post.isDeleted;
     final author = tombstoned ? null : comment?.author ?? post.author;
-    final community = Text(
-      '!${post.community.name}',
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-      style: TextStyle(color: palette.community, fontSize: 12),
+    final community = TappableCommunity(
+      communityDid: post.community.did,
+      child: Text(
+        '!${post.community.name}',
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(color: palette.community, fontSize: 12),
+      ),
     );
     final time = DateTimeUtils.formatTimeAgo(
       comment?.createdAt ?? post.createdAt,
@@ -911,11 +916,17 @@ class _SearchResultsState extends State<_SearchResults>
             Row(
               children: [
                 if (author != null) ...[
-                  UserAvatar(
-                    name: _authorLabel(author),
-                    did: author.did,
-                    avatarUrl: author.avatar,
-                    size: 36,
+                  ExcludeSemantics(
+                    child: TappableAuthor(
+                      authorDid: author.did,
+                      padding: EdgeInsets.zero,
+                      child: UserAvatar(
+                        name: _authorLabel(author),
+                        did: author.did,
+                        avatarUrl: author.avatar,
+                        size: 36,
+                      ),
+                    ),
                   ),
                   const SizedBox(width: 10),
                 ],
@@ -927,18 +938,25 @@ class _SearchResultsState extends State<_SearchResults>
                         children: [
                           Expanded(
                             child: author == null
-                                ? community
+                                ? Align(
+                                    alignment: AlignmentDirectional.centerStart,
+                                    child: community,
+                                  )
                                 : Row(
                                     children: [
                                       Flexible(
-                                        child: Text(
-                                          _authorLabel(author),
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: TextStyle(
-                                            color: palette.textPrimary,
-                                            fontSize: 14,
-                                            fontWeight: FontWeight.w600,
+                                        child: TappableAuthor(
+                                          authorDid: author.did,
+                                          padding: EdgeInsets.zero,
+                                          child: Text(
+                                            _authorLabel(author),
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              color: palette.textPrimary,
+                                              fontSize: 14,
+                                              fontWeight: FontWeight.w600,
+                                            ),
                                           ),
                                         ),
                                       ),

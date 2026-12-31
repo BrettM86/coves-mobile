@@ -16,7 +16,10 @@ import '../services/admin_tools_gate.dart';
 import '../services/coves_api_service.dart';
 import '../services/post_change_broadcast.dart';
 import '../theme/coves_palette.dart';
+import '../utils/clipboard.dart';
 import '../utils/error_messages.dart';
+import '../utils/post_web_link.dart';
+import '../utils/web_link_builder.dart';
 import 'app_confirm_dialog.dart';
 import 'app_menu_item.dart';
 import 'app_snack_bar.dart';
@@ -26,12 +29,13 @@ import 'moderation/post_admin_tools.dart';
 import 'moderation/post_community_tools.dart';
 import 'moderation/post_restore.dart';
 import 'report_dialog.dart';
+import 'rich_text_renderer.dart';
 import 'sign_in_dialog.dart';
 
 /// The options menu for a post, shared by the feed card's ⋯ and the post
 /// detail app bar's ⋮.
 ///
-/// Entries are grouped, with a divider between groups: the community
+/// Entries are grouped, with a divider between groups: copying; the community
 /// subscription; blocks; reporting or deleting; then any admin or
 /// community moderator tools. A post an admin may remove offers only the
 /// admin removal.
@@ -44,12 +48,16 @@ class PostOptionsMenu extends StatefulWidget {
     required this.post,
     required this.sessionStamp,
     required this.anchorBuilder,
+    required this.concealed,
+    required this.revealedSpoilers,
     this.onClose,
     this.onDeleted,
     super.key,
   });
 
   final FeedViewPost post;
+  final bool concealed;
+  final Set<String> revealedSpoilers;
 
   /// Lets the feed remove its tap target behind the menu on any dismissal.
   final VoidCallback? onClose;
@@ -442,6 +450,33 @@ class _PostOptionsMenuState extends State<PostOptionsMenu> {
       onClose: widget.onClose,
       crossAxisUnconstrained: false,
       menuChildren: [
+        MenuItemButton(
+          onPressed: () => copyLinkToClipboard(
+            context,
+            _post.webUrl(WebLinkBuilder.current()),
+          ),
+          leadingIcon: const Icon(Icons.link, size: 20),
+          child: const Text('Copy link'),
+        ),
+        if (!widget.concealed)
+          Builder(
+            // Read reveal state when the menu opens, not at card build time.
+            builder: (_) {
+              final text = RichTextRenderer.postTextForCopy(
+                _post,
+                widget.revealedSpoilers,
+              );
+              if (text.isEmpty) {
+                return const SizedBox.shrink();
+              }
+              return MenuItemButton(
+                onPressed: () => copyToClipboard(context, text, label: 'Text'),
+                leadingIcon: const Icon(Icons.copy, size: 20),
+                child: const Text('Copy text'),
+              );
+            },
+          ),
+        const Divider(),
         Consumer<CommunitySubscriptionProvider>(
           builder: (context, subscriptionProvider, _) {
             final isSubscribed = subscriptionProvider.isSubscribed(

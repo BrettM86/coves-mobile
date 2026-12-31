@@ -198,7 +198,12 @@ ImageLayout imageLayout(
 /// A placement filling whole lines also drops the line breaks after it, so
 /// a run of placements between two paragraphs leaves the one paragraph break
 /// before the run. Breaks left at either end of the preview are trimmed.
-List<(int, int)> previewTextRanges(String text, ImageLayout? layout) {
+/// Clipboard text keeps the first line's indentation, unlike a compact card.
+List<(int, int)> previewTextRanges(
+  String text,
+  ImageLayout? layout, {
+  bool preserveIndentation = false,
+}) {
   final placed = layout?.placed ?? const <PlacedImage>[];
   if (placed.isEmpty) {
     return [(0, text.length)];
@@ -255,7 +260,7 @@ List<(int, int)> previewTextRanges(String text, ImageLayout? layout) {
     return kept;
   }
   var (firstStart, firstEnd) = kept.first;
-  while (blank(firstStart)) {
+  while (preserveIndentation ? text[firstStart] == '\n' : blank(firstStart)) {
     firstStart++;
   }
   kept[0] = (firstStart, firstEnd);

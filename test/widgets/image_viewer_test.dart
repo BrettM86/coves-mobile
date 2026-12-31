@@ -1,10 +1,12 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:coves_flutter/constants/app_colors.dart';
 import 'package:coves_flutter/constants/app_theme.dart';
 import 'package:coves_flutter/models/post.dart';
+import 'package:coves_flutter/services/link_sharer.dart';
 import 'package:coves_flutter/services/media_saver.dart';
 import 'package:coves_flutter/utils/app_route_observer.dart';
 import 'package:coves_flutter/widgets/icons/lucide_icon_painter.dart';
@@ -35,6 +37,18 @@ const _twoImageGallery = [
     fullsize: 'https://cdn.test/fullsize-2.jpg',
   ),
 ];
+
+class _RecordingLinkSharer implements LinkSharer {
+  final List<String> sharedUrls = [];
+
+  @override
+  Future<void> shareLink(
+    String url, {
+    required Rect sharePositionOrigin,
+  }) async {
+    sharedUrls.add(url);
+  }
+}
 
 /// Records every requested URL and completes each save immediately.
 class _RecordingMediaSaver implements MediaSaver {
@@ -1882,6 +1896,89 @@ void main() {
       0.0,
       reason: 'cancellation must restore vertical translation',
     );
+  });
+
+  testWidgets(
+    'Share image shares the standalone viewer’s current fullsize URL',
+    (tester) async {
+      final sharer = _RecordingLinkSharer();
+      await tester.pumpWidget(
+        Provider<LinkSharer>.value(
+          value: sharer,
+          child: _harness(images: _twoImageGallery),
+        ),
+      );
+      await tester.tap(find.text('Open image'));
+      await tester.pumpAndSettle();
+      await tester.fling(find.byType(PageView), const Offset(-500, 0), 1200);
+      await tester.pumpAndSettle();
+      expect(_pageDots(index: 1, count: 2), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Share image'));
+      await tester.pumpAndSettle();
+      expect(sharer.sharedUrls, ['https://cdn.test/fullsize-2.jpg']);
+    },
+  );
+
+  testWidgets('Share closes on an image tap and on non-pointer paging', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.dark,
+        home: ImageViewer(
+          images: _twoImageGallery,
+          postUrl: 'https://coves.social/c/gaming/post/alice.coves.social/p1',
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final share = find.byTooltip('Share');
+    final postLink = find.text('Share post link');
+    await tester.tap(share);
+    await tester.pumpAndSettle();
+    expect(postLink, findsOneWidget);
+
+    await _singleTapAt(tester, tester.getCenter(_interactiveViewer().first));
+    expect(postLink, findsNothing);
+    _expectControls(
+      tester,
+      [share, _saveButton(), _closeButton()],
+      shown: true,
+      reason: 'the outside tap dismisses only the Share menu',
+    );
+
+    await tester.tap(share);
+    await tester.pumpAndSettle();
+    expect(postLink, findsOneWidget);
+    tester.widget<PageView>(find.byType(PageView)).controller!.jumpToPage(1);
+    await tester.pumpAndSettle();
+    expect(_pageDots(index: 1, count: 2), findsOneWidget);
+    expect(postLink, findsNothing);
+  });
+
+  testWidgets('a private image URI only offers the public post link', (
+    tester,
+  ) async {
+    const postUrl = 'https://coves.social/c/gaming/post/alice.coves.social/p1';
+    final sharer = _RecordingLinkSharer();
+    await tester.pumpWidget(
+      Provider<LinkSharer>.value(
+        value: sharer,
+        child: MaterialApp(
+          theme: AppTheme.dark,
+          home: ImageViewer(
+            images: [EmbedImage.local(File('local.jpg'))],
+            postUrl: postUrl,
+          ),
+        ),
+      ),
+    );
+    expect(find.byTooltip('Share image'), findsNothing);
+    await tester.tap(find.byTooltip('Share post link'));
+    await tester.pumpAndSettle();
+    expect(sharer.sharedUrls, [postUrl]);
   });
 
   group('save image', () {

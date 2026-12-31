@@ -65,6 +65,9 @@ const List<PostOptionsMenuRow> postOptionsMenuRows = [
     name: "signed out, someone else's post",
     viewer: MenuViewer.signedOut,
     expected: [
+      'Copy link',
+      'Copy text',
+      menuDivider,
       'Subscribe to !Gaming',
       menuDivider,
       'Block @alice.coves.social',
@@ -77,6 +80,9 @@ const List<PostOptionsMenuRow> postOptionsMenuRows = [
     name: "signed in and subscribed, someone else's post",
     viewer: MenuViewer.signedInSubscribed,
     expected: [
+      'Copy link',
+      'Copy text',
+      menuDivider,
       'Unsubscribe from !Gaming',
       menuDivider,
       'Block @alice.coves.social',
@@ -89,6 +95,9 @@ const List<PostOptionsMenuRow> postOptionsMenuRows = [
     name: 'signed in, own post',
     viewer: MenuViewer.postAuthor,
     expected: [
+      'Copy link',
+      'Copy text',
+      menuDivider,
       'Subscribe to !Gaming',
       menuDivider,
       'Block !Gaming',
@@ -100,6 +109,9 @@ const List<PostOptionsMenuRow> postOptionsMenuRows = [
     name: "admin with remove and label, someone else's post",
     viewer: MenuViewer.adminWithRemoveAndLabel,
     expected: [
+      'Copy link',
+      'Copy text',
+      menuDivider,
       'Subscribe to !Gaming',
       menuDivider,
       'Block @alice.coves.social',

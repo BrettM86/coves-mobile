@@ -2,15 +2,15 @@ import 'dart:math' as math;
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../models/user_profile.dart';
 import '../theme/coves_palette.dart';
+import '../utils/clipboard.dart';
 import '../utils/date_time_utils.dart';
 import '../utils/display_utils.dart';
 import '../utils/image_decode_size.dart';
-import 'app_snack_bar.dart';
 import 'bot_badge.dart';
+import 'rich_text_renderer.dart';
 import 'separated_selection_area.dart';
 import 'user_avatar.dart';
 
@@ -234,7 +234,7 @@ class ProfileHeader extends StatelessWidget {
         if (profile?.did != null) ...[
           const SizedBox(height: 4),
           GestureDetector(
-            onTap: () => _copyDid(context),
+            onTap: () => copyToClipboard(context, profile!.did, label: 'DID'),
             child: Row(
               children: [
                 Icon(Icons.qr_code_2, size: 14, color: palette.textSecondary),
@@ -256,13 +256,6 @@ class ProfileHeader extends StatelessWidget {
           ),
         ],
       ],
-    );
-  }
-
-  void _copyDid(BuildContext context) {
-    Clipboard.setData(ClipboardData(text: profile!.did));
-    ScaffoldMessenger.of(context).showSnackBar(
-      appSnackBar('DID copied to clipboard', kind: SnackBarKind.success),
     );
   }
 
@@ -412,7 +405,7 @@ class ProfileDetails extends StatelessWidget {
         children: [
           if (bio != null && bio.isNotEmpty) ...[
             SeparatedSelectionArea(
-              child: Text(
+              child: RichTextRenderer.withLinks(
                 bio,
                 style: TextStyle(
                   fontSize: 14,

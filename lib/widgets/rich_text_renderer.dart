@@ -8,9 +8,11 @@ import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:go_router/go_router.dart';
 
 import '../models/facet.dart';
+import '../models/post.dart';
 import '../theme/coves_palette.dart';
 import '../utils/block_lines.dart';
 import '../utils/image_layout.dart';
+import '../utils/rich_text_composer.dart';
 import '../utils/url_launcher.dart';
 import '../utils/url_policy.dart';
 import '../utils/utf8_offsets.dart';
@@ -56,10 +58,30 @@ class RichTextRenderer extends StatefulWidget {
     this.overflow,
     this.linkStyle,
     this.images,
+    this.imagePost,
     this.galleryFirstInLightbox = false,
     this.revealedSpoilers,
     super.key,
   });
+
+  /// Bios and descriptions arrive as plain text without server facets.
+  factory RichTextRenderer.withLinks(String text, {required TextStyle style}) {
+    final composed = composeFormattedRichText(text);
+    return RichTextRenderer(
+      text: composed.content,
+      facets: composed.facets,
+      style: style,
+    );
+  }
+
+  /// Copy the full post, excluding image stand-ins and masking hidden spoilers.
+  static String postTextForCopy(PostView post, Set<String> revealedSpoilers) {
+    final body = _RichTextRendererState._copyBody(post, revealedSpoilers);
+    return [
+      post.title ?? '',
+      body,
+    ].where((part) => part.isNotEmpty).join('\n\n');
+  }
 
   /// The text content to render
   final String text;
@@ -92,6 +114,9 @@ class RichTextRenderer extends StatefulWidget {
   /// Its accepted placements render as image blocks (left out of the compact
   /// preview); rejected ones render their covered text as plain text.
   final ImageLayout? images;
+
+  /// The post to offer alongside a placed image in the share menu.
+  final PostView? imagePost;
 
   /// Whether the surface draws [images]' gallery above the body, so a placed
   /// image's lightbox pages the gallery before the placements
@@ -198,7 +223,10 @@ class _RichTextRendererState extends State<RichTextRenderer> {
       );
     }
 
-    final resolved = _resolvedFacetsCache ??= _resolveFacets();
+    final resolved = _resolvedFacetsCache ??= _resolveFacets(
+      widget.text,
+      widget.facets!,
+    );
 
     // Compact mode: a single Text.rich so maxLines/ellipsis work
     if (widget.maxLines != null) {
@@ -276,12 +304,14 @@ class _RichTextRendererState extends State<RichTextRenderer> {
   }
 
   /// Converts facet byte ranges to char ranges, dropping invalid facets
-  List<_ResolvedFacet> _resolveFacets() {
-    final text = widget.text;
+  static List<_ResolvedFacet> _resolveFacets(
+    String text,
+    List<RichTextFacet> facets,
+  ) {
     final offsets = Utf8Offsets(text);
 
     final resolved = <_ResolvedFacet>[];
-    for (final facet in widget.facets!) {
+    for (final facet in facets) {
       final byteStart = facet.index.byteStart;
       final byteEnd = facet.index.byteEnd;
 
@@ -648,6 +678,7 @@ class _RichTextRendererState extends State<RichTextRenderer> {
             onTap: () => ImageViewer.open(
               context,
               layout.lightboxImages(shown, galleryFirst: galleryFirst),
+              post: widget.imagePost,
               initialIndex:
                   (galleryFirst ? layout.gallery.length : 0) +
                   shown.indexOf(placement),
@@ -803,6 +834,45 @@ class _RichTextRendererState extends State<RichTextRenderer> {
   );
 
   static final _whitespace = RegExp(r'\s');
+
+  static String _copyBody(PostView post, Set<String> revealed) {
+    final text = post.text;
+    final facets = post.facets;
+    if (facets == null || facets.isEmpty) {
+      return text;
+    }
+    final images = imageLayout(post.embed, text, facets);
+    final spoilers = _resolveFacets(text, facets).where(
+      (range) => range.facet.features.any((f) => f is SpoilerFacetFeature),
+    );
+    final result = StringBuffer();
+    // Use original offsets until both omissions and redactions are complete:
+    // one placeholder can replace two UTF-16 code units.
+    for (final (start, end) in previewTextRanges(
+      text,
+      images,
+      preserveIndentation: true,
+    )) {
+      var cursor = start;
+      for (final range in spoilers) {
+        if (range.charStart >= end) {
+          break;
+        }
+        if (range.charEnd <= cursor) {
+          continue;
+        }
+        final from = range.charStart.clamp(cursor, end);
+        result.write(text.substring(cursor, from));
+        cursor = range.charEnd.clamp(from, end);
+        // As in the renderer, the first covering spoiler owns the run.
+        final run = text.substring(from, cursor);
+        final key = '${range.charStart}:${range.charEnd}';
+        result.write(revealed.contains(key) ? run : _concealed(run));
+      }
+      result.write(text.substring(cursor, end));
+    }
+    return result.toString();
+  }
 
   /// Splits a code block's raw text into spans, redacting spoiler ranges
   ///

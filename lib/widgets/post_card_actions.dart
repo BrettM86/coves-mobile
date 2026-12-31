@@ -33,12 +33,16 @@ class PostCardActions extends StatefulWidget {
   const PostCardActions({
     required this.post,
     required this.sessionStamp,
+    required this.concealed,
+    required this.revealedSpoilers,
     this.showCommentButton = true,
     this.currentGalleryIndex,
     super.key,
   });
 
   final FeedViewPost post;
+  final bool concealed;
+  final Set<String> revealedSpoilers;
   final bool showCommentButton;
 
   /// The gallery page the card is on, so the comment button opens the post
@@ -117,6 +121,8 @@ class _PostCardActionsState extends State<PostCardActions> {
           children: [
             PostOptionsMenu(
               post: post,
+              concealed: widget.concealed,
+              revealedSpoilers: widget.revealedSpoilers,
               sessionStamp: widget.sessionStamp,
               onClose: _dismissLayer.hide,
               anchorBuilder: (context, controller) => OverlayPortal(

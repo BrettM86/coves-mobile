@@ -28,7 +28,7 @@ import '../services/community_record_catch_up.dart';
 import '../services/coves_api_service.dart';
 import '../services/moderation_errors.dart';
 import '../theme/coves_palette.dart';
-import '../utils/copy_link.dart';
+import '../utils/clipboard.dart';
 import '../utils/date_time_utils.dart';
 import '../utils/error_messages.dart';
 import '../utils/image_layout.dart';
@@ -525,6 +525,7 @@ class _CommentCardState extends State<CommentCard> {
                                 onOpen: (index) => ImageViewer.open(
                                   context,
                                   images.lightboxImages(images.openPlaced),
+                                  post: widget.parentPost,
                                   initialIndex:
                                       images.openPlaced.length + index,
                                 ),
@@ -593,6 +594,7 @@ class _CommentCardState extends State<CommentCard> {
       text: comment.content,
       facets: comment.contentFacets,
       images: images,
+      imagePost: widget.parentPost,
       style: TextStyle(
         color: context.palette.textPrimary,
         fontSize: 14,

@@ -41,7 +41,7 @@ void main() {
 
   /// A post in the author's own repo, with a valid handle and a community
   /// served by this instance.
-  FeedViewPost authorOwnedPost() {
+  FeedViewPost authorOwnedPost({PostEmbed? embed}) {
     return FeedViewPost(
       post: PostView(
         uri: 'at://did:plc:author123/social.coves.community.postv2/3kabcxyz',
@@ -58,6 +58,7 @@ void main() {
         ),
         createdAt: DateTime(2024),
         indexedAt: DateTime(2024),
+        embed: embed,
         record: const PostRecord(
           content: 'Test post content',
           title: 'Test Post Title',
@@ -105,11 +106,55 @@ void main() {
       (widget) => widget is ShareButton && widget.tooltip == 'Share post',
     );
     expect(shareButton, findsOneWidget);
+    final origin = tester.getRect(shareButton);
 
     await tester.tap(shareButton);
     await tester.pumpAndSettle();
 
     expect(linkSharer.sharedUrls, [expectedShareUrl]);
+    expect(linkSharer.sharePositionOrigins, [origin]);
     expect(find.text('Share coming soon!'), findsNothing);
+  });
+
+  testWidgets('Share in a post image viewer offers image and post links', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(400, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    const fullsize = 'https://cdn.test/fullsize.jpg';
+    final post = authorOwnedPost(
+      embed: ImagesPostEmbed(
+        type: 'social.coves.embed.images#view',
+        images: const [
+          EmbedImage(thumb: 'https://cdn.test/thumb.jpg', fullsize: fullsize),
+        ],
+        data: const {},
+      ),
+    );
+    await tester.pumpWidget(createTestWidget(post));
+    await tester.tap(find.byKey(const Key('post-images-embed')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('image-viewer')), findsOneWidget);
+
+    final shareButton = find.byWidgetPredicate(
+      (widget) => widget is IconButton && widget.tooltip == 'Share',
+    );
+    final origin = tester.getRect(shareButton);
+    await tester.tap(shareButton);
+    await tester.pumpAndSettle();
+    expect(find.text('Share image'), findsOneWidget);
+    expect(find.text('Share post link'), findsOneWidget);
+    expect(linkSharer.sharedUrls, isEmpty);
+    await tester.tap(find.text('Share image'));
+    await tester.pumpAndSettle();
+    expect(linkSharer.sharedUrls, [fullsize]);
+
+    await tester.tap(shareButton);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Share post link'));
+    await tester.pumpAndSettle();
+    expect(linkSharer.sharedUrls, [fullsize, expectedShareUrl]);
+    expect(linkSharer.sharePositionOrigins, [origin, origin]);
   });
 }

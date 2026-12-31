@@ -43,7 +43,8 @@ class TappableCommunity extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return InkWell(
-      onTap: () => context.push('/community/$communityDid'),
+      onTap: () =>
+          context.push('/community/${Uri.encodeComponent(communityDid)}'),
       borderRadius: BorderRadius.circular(borderRadius),
       child: Padding(padding: padding, child: child),
     );

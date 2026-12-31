@@ -47,6 +47,9 @@ class DetailedPostView extends StatefulWidget {
     this.showSources = true,
     this.initialImageIndex = 0,
     this.onImagePageChanged,
+    this.revealed,
+    this.onRevealChanged,
+    this.revealedSpoilers,
     super.key,
   });
 
@@ -74,6 +77,11 @@ class DetailedPostView extends StatefulWidget {
   /// Called with the gallery page after each swipe, so an owner that
   /// outlives this view can reopen it on the same page.
   final ValueChanged<int>? onImagePageChanged;
+
+  /// Shared with the detail app bar, which can outlive the scrolled header.
+  final bool? revealed;
+  final ValueChanged<bool>? onRevealChanged;
+  final Set<String>? revealedSpoilers;
 
   @override
   State<DetailedPostView> createState() => _DetailedPostViewState();
@@ -121,11 +129,13 @@ class _DetailedPostViewState extends State<DetailedPostView> {
   /// Whether the post's content is currently hidden behind the reveal
   /// controls. Only ever true for a self-labelled post.
   bool get _concealed =>
-      widget.post.post.isSensitive && _revealedUri != widget.post.post.uri;
+      widget.post.post.isSensitive &&
+      !(widget.revealed ?? _revealedUri == widget.post.post.uri);
 
   void _toggleReveal() {
     final uri = widget.post.post.uri;
-    final concealing = _revealedUri == uri;
+    final concealing = !_concealed;
+    widget.onRevealChanged?.call(!concealing);
     setState(() {
       _revealedUri = concealing ? null : uri;
       // Concealing unmounts the external carousel, which remounts on page
@@ -466,6 +476,7 @@ class _DetailedPostViewState extends State<DetailedPostView> {
     void open(int galleryIndex) => ImageViewer.open(
       context,
       layout.lightboxImages(layout.openPlaced, galleryFirst: true),
+      post: widget.post.post,
       initialIndex: galleryIndex,
     );
 
@@ -782,6 +793,8 @@ class _DetailedPostViewState extends State<DetailedPostView> {
       padding: const EdgeInsets.symmetric(horizontal: 16),
       child: RichTextRenderer(
         text: widget.post.post.text,
+        imagePost: widget.post.post,
+        revealedSpoilers: widget.revealedSpoilers,
         facets: widget.post.post.facets,
         images: layout,
         galleryFirstInLightbox: true,

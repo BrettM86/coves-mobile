@@ -23,9 +23,15 @@ import 'community_software_logo.dart';
 /// - Origin link below the handle for bridged communities
 /// - Stats row showing subscriber/member counts
 class CommunityHeader extends StatelessWidget {
-  const CommunityHeader({required this.community, this.viewerRole, super.key});
+  const CommunityHeader({
+    required this.community,
+    this.viewerRole,
+    this.onDescriptionTap,
+    super.key,
+  });
 
   final CommunityView? community;
+  final VoidCallback? onDescriptionTap;
 
   /// The viewer's role, shown as a badge beside the name; null for none.
   final CommunityRole? viewerRole;
@@ -166,15 +172,19 @@ class CommunityHeader extends StatelessWidget {
                     const SizedBox(height: 4),
                     Padding(
                       padding: AppSpacing.contentPadding,
-                      child: Text(
-                        community!.description!,
-                        style: TextStyle(
-                          fontSize: 14,
-                          color: palette.textPrimary,
-                          height: 1.4,
+                      child: GestureDetector(
+                        onTap: onDescriptionTap,
+                        behavior: HitTestBehavior.opaque,
+                        child: Text(
+                          community!.description!,
+                          style: TextStyle(
+                            fontSize: 14,
+                            color: palette.textPrimary,
+                            height: 1.4,
+                          ),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
                         ),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
                       ),
                     ),
                   ],

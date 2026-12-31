@@ -121,6 +121,7 @@ class _PostCardState extends State<PostCard> {
   /// this element across posts: a different post arriving in the same slot
   /// must start concealed even when its predecessor was revealed.
   String? _revealedUri;
+  final _revealedSpoilers = <String>{};
 
   /// The gallery page the reader swiped to, carried into the post detail.
   /// Not state: nothing here redraws when it changes.
@@ -131,8 +132,15 @@ class _PostCardState extends State<PostCard> {
     super.didUpdateWidget(oldWidget);
     // Cleared explicitly on any uri change, so revealing A, scrolling to B
     // and coming back to A conceals A again.
-    if (oldWidget.post.post.uri != widget.post.post.uri) {
+    final previous = oldWidget.post.post;
+    final next = widget.post.post;
+    if (previous.uri != next.uri ||
+        previous.cid != next.cid ||
+        previous.isSensitive != next.isSensitive) {
       _revealedUri = null;
+      _revealedSpoilers.clear();
+    }
+    if (previous.uri != next.uri) {
       _galleryIndex = 0;
     }
   }
@@ -146,6 +154,7 @@ class _PostCardState extends State<PostCard> {
     final uri = widget.post.post.uri;
     setState(() {
       _revealedUri = _revealedUri == uri ? null : uri;
+      _revealedSpoilers.clear();
     });
   }
 
@@ -164,7 +173,7 @@ class _PostCardState extends State<PostCard> {
       showSources: widget.showSources,
       embedHeight: widget.embedHeight,
       showAuthorDisplayName: widget.showAuthorDisplayName,
-      revealedSpoilers: widget.revealedSpoilers,
+      revealedSpoilers: widget.revealedSpoilers ?? _revealedSpoilers,
       concealed:
           widget.post.post.isSensitive &&
           !(widget.revealed ?? _revealedUri == widget.post.post.uri),
@@ -212,7 +221,7 @@ class _PostCardContent extends StatelessWidget {
   final bool showSources;
   final double embedHeight;
   final bool showAuthorDisplayName;
-  final Set<String>? revealedSpoilers;
+  final Set<String> revealedSpoilers;
 
   /// Whether the post's content is currently hidden behind the reveal
   /// controls. Only ever true for a self-labelled post.
@@ -304,6 +313,8 @@ class _PostCardContent extends StatelessWidget {
         actions: showActions
             ? PostCardActions(
                 post: post,
+                concealed: concealed,
+                revealedSpoilers: revealedSpoilers,
                 showCommentButton: showCommentButton,
                 sessionStamp: sessionStamp,
                 currentGalleryIndex: currentGalleryIndex,
@@ -544,6 +555,7 @@ class _PostCardContent extends StatelessWidget {
     if (showFullText) {
       return RichTextRenderer(
         text: post.post.text,
+        imagePost: post.post,
         facets: post.post.facets,
         images: images,
         style: DetailedPostView.bodyStyle(palette),
@@ -624,7 +636,7 @@ class _PostCardContent extends StatelessWidget {
         bounds: kFeedSingleRatioBounds,
         onTap: disableNavigation
             ? null
-            : () => ImageViewer.open(context, images),
+            : () => ImageViewer.open(context, images, post: post.post),
       );
     }
 
@@ -641,7 +653,12 @@ class _PostCardContent extends StatelessWidget {
       onPageChanged: onGalleryPageChanged,
       onOpen: disableNavigation
           ? null
-          : (index) => ImageViewer.open(context, images, initialIndex: index),
+          : (index) => ImageViewer.open(
+              context,
+              images,
+              initialIndex: index,
+              post: post.post,
+            ),
     );
   }
 

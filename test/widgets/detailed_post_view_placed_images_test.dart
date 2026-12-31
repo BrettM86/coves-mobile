@@ -153,6 +153,50 @@ Future<void> _tapVisible(WidgetTester tester, Finder target) async {
 }
 
 void main() {
+  test('post copy omits placed images without shifting spoiler offsets', () {
+    final post = _post([
+      _place('[image]', 0),
+      _place('Harbor at dusk', 1),
+      RichTextFacet(
+        index: _place('Outro', 2).index,
+        features: const [SpoilerFacetFeature()],
+      ),
+    ]);
+    expect(
+      RichTextRenderer.postTextForCopy(post.post, {}),
+      'Test Post Title\n\nIntro\n\nxxxxx',
+    );
+  });
+
+  test('post copy preserves indentation after a placed image', () {
+    const text = '[image]\n    code';
+    final post = _post([_place('[image]', 0, text: text)], text: text);
+
+    expect(
+      RichTextRenderer.postTextForCopy(post.post, {}),
+      'Test Post Title\n\n    code',
+    );
+  });
+
+  test('post copy preserves revealed outer spoiler with nested spoiler', () {
+    const text = 'abcdef';
+    final post = _post([
+      RichTextFacet(
+        index: _place('abcdef', 0, text: text).index,
+        features: const [SpoilerFacetFeature()],
+      ),
+      RichTextFacet(
+        index: _place('cd', 0, text: text).index,
+        features: const [SpoilerFacetFeature()],
+      ),
+    ], text: text);
+
+    expect(
+      RichTextRenderer.postTextForCopy(post.post, {'0:6'}),
+      'Test Post Title\n\nabcdef',
+    );
+  });
+
   testWidgets('placed images render as blocks in the body; the rest of the '
       'gallery sits above the body', (tester) async {
     final semantics = tester.ensureSemantics();

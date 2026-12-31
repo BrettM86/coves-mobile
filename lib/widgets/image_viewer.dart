@@ -14,9 +14,14 @@ import '../constants/app_theme.dart';
 import '../models/post.dart';
 import '../services/media_saver.dart';
 import '../utils/app_route_observer.dart';
+import '../utils/post_web_link.dart';
+import '../utils/share_link.dart';
+import '../utils/url_policy.dart';
+import '../utils/web_link_builder.dart';
 import 'app_snack_bar.dart';
 import 'icons/lucide_icon_painter.dart';
 import 'icons/lucide_paths.dart';
+import 'icons/share_icon.dart';
 import 'media/gif_player.dart';
 import 'media/image_error.dart';
 import 'media/media_page_dots.dart';
@@ -31,17 +36,23 @@ import 'separated_selection_area.dart';
 /// controls and the status bar; zooming in hides them. With a screen reader
 /// on, the controls always stay shown.
 class ImageViewer extends StatefulWidget {
-  const ImageViewer({required this.images, this.initialIndex = 0, super.key})
-    : assert(images.length > 0, 'viewer needs at least one image');
+  const ImageViewer({
+    required this.images,
+    this.initialIndex = 0,
+    this.postUrl,
+    super.key,
+  }) : assert(images.length > 0, 'viewer needs at least one image');
 
   final List<EmbedImage> images;
   final int initialIndex;
+  final String? postUrl;
 
   /// Pushes the viewer as a fullscreen dialog route.
   static void open(
     BuildContext context,
     List<EmbedImage> images, {
     int initialIndex = 0,
+    PostView? post,
   }) {
     if (images.isEmpty) {
       return;
@@ -50,6 +61,7 @@ class ImageViewer extends StatefulWidget {
     // degrades weirdly rather than crashing: an out-of-extent PageView and
     // an indicator like "5/3". Clamp instead of trusting the caller.
     final index = initialIndex.clamp(0, images.length - 1);
+    final postUrl = post?.webUrl(WebLinkBuilder.current());
     Navigator.of(context, rootNavigator: true).push<void>(
       PageRouteBuilder<void>(
         fullscreenDialog: true,
@@ -60,7 +72,7 @@ class ImageViewer extends StatefulWidget {
         transitionDuration: const Duration(milliseconds: 150),
         reverseTransitionDuration: const Duration(milliseconds: 150),
         pageBuilder: (context, animation, secondaryAnimation) =>
-            ImageViewer(images: images, initialIndex: index),
+            ImageViewer(images: images, initialIndex: index, postUrl: postUrl),
         transitionsBuilder: (context, animation, secondaryAnimation, child) =>
             FadeTransition(opacity: animation, child: child),
       ),
@@ -121,6 +133,8 @@ class _ImageViewerState extends State<ImageViewer>
     value: 1,
   );
   late int _index = widget.initialIndex;
+  final _shareKey = GlobalKey();
+  final _shareMenu = MenuController();
   bool _zoomed = false;
   bool _controlsVisible = true;
   bool _accessibleNavigation = false;
@@ -292,6 +306,9 @@ class _ImageViewerState extends State<ImageViewer>
 
   void _syncControlsHidden() {
     final hidden = _controlsHidden;
+    if (hidden) {
+      _shareMenu.close();
+    }
     _animateControls(shown: !hidden);
     if (_systemUiReleased || hidden == _statusBarHidden) {
       return;
@@ -671,6 +688,8 @@ class _ImageViewerState extends State<ImageViewer>
                   : const _DrivenPageScrollPhysics(),
               itemCount: widget.images.length,
               onPageChanged: (index) {
+                // The controls sit beside the PageView, outside its Scrollable.
+                _shareMenu.close();
                 setState(() {
                   _index = index;
                   _altTextOpen = false;
@@ -775,6 +794,53 @@ class _ImageViewerState extends State<ImageViewer>
     };
   }
 
+  Widget _buildShareButton() {
+    final postUrl = widget.postUrl;
+    final imageUrl = widget.images[_index].fullsize;
+    void share(String url) => unawaited(
+      shareLinkFrom(context, url, globalRectOf(_shareKey.currentContext)),
+    );
+    void shareImage() => share(imageUrl);
+
+    Widget button(String tooltip, VoidCallback onPressed) => IconButton(
+      key: _shareKey,
+      icon: const ShareIcon(size: 24, color: AppColors.textPrimary),
+      tooltip: tooltip,
+      style: _controlButtonStyle,
+      onPressed: onPressed,
+    );
+
+    // A newly posted image can still be a private file URI until indexed.
+    if (!isAllowedWebUrl(imageUrl)) {
+      return postUrl == null
+          ? const SizedBox.shrink()
+          : button('Share post link', () => share(postUrl));
+    }
+    if (postUrl == null) {
+      return button('Share image', shareImage);
+    }
+    return MenuAnchor(
+      controller: _shareMenu,
+      consumeOutsideTap: true,
+      builder: (context, controller, _) => button(
+        'Share',
+        controller.isOpen ? controller.close : controller.open,
+      ),
+      menuChildren: [
+        MenuItemButton(
+          onPressed: shareImage,
+          leadingIcon: const Icon(Icons.image_outlined, size: 20),
+          child: const Text('Share image'),
+        ),
+        MenuItemButton(
+          onPressed: () => share(postUrl),
+          leadingIcon: const Icon(Icons.link, size: 20),
+          child: const Text('Share post link'),
+        ),
+      ],
+    );
+  }
+
   Widget _buildControls(BuildContext context, bool multi) {
     final alt = widget.images[_index].alt;
     // The controls sit in the image's held inset, so the status bar going
@@ -823,27 +889,33 @@ class _ImageViewerState extends State<ImageViewer>
             child: SafeArea(
               child: Align(
                 alignment: Alignment.topLeft,
-                child: IconButton(
-                  // Same 24px footprint as the glyph so the button doesn't
-                  // shift while saving.
-                  icon: _saving
-                      ? const SizedBox.square(
-                          dimension: 24,
-                          child: Padding(
-                            padding: EdgeInsets.all(3),
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton(
+                      // Same 24px footprint as the glyph so the button doesn't
+                      // shift while saving.
+                      icon: _saving
+                          ? const SizedBox.square(
+                              dimension: 24,
+                              child: Padding(
+                                padding: EdgeInsets.all(3),
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: AppColors.textPrimary,
+                                ),
+                              ),
+                            )
+                          : const LucideGlyph(
+                              LucidePaths.download,
                               color: AppColors.textPrimary,
                             ),
-                          ),
-                        )
-                      : const LucideGlyph(
-                          LucidePaths.download,
-                          color: AppColors.textPrimary,
-                        ),
-                  tooltip: 'Save image',
-                  style: _controlButtonStyle,
-                  onPressed: _saving ? null : _onSavePressed,
+                      tooltip: 'Save image',
+                      style: _controlButtonStyle,
+                      onPressed: _saving ? null : _onSavePressed,
+                    ),
+                    _buildShareButton(),
+                  ],
                 ),
               ),
             ),

@@ -43,7 +43,7 @@ class TappableAuthor extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return InkWell(
-      onTap: () => context.push('/profile/$authorDid'),
+      onTap: () => context.push('/profile/${Uri.encodeComponent(authorDid)}'),
       borderRadius: BorderRadius.circular(borderRadius),
       child: Padding(padding: padding, child: child),
     );

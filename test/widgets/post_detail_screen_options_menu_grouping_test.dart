@@ -1,6 +1,5 @@
 // The post detail app bar's ⋮ menu offers the same grouped entries as the
-// feed card's ⋯ menu, held to the same literal rows. Hide post and Copy
-// link are gone.
+// feed card's ⋯ menu, held to the same literal rows.
 import 'package:coves_flutter/constants/app_theme.dart';
 import 'package:coves_flutter/screens/home/post_detail_screen.dart';
 import 'package:flutter/material.dart';
@@ -10,9 +9,19 @@ import 'package:provider/provider.dart';
 
 import '../test_helpers/post_options_menu_rows.dart';
 import '../test_helpers/pump_helpers.dart';
+import 'post_card_options_menu_grouping_test.dart' show copyTextVisibilityTests;
 
 void main() {
   group('post detail More options menu', () {
+    copyTextVisibilityTests(
+      tooltip: 'More options',
+      surface: (post, harness) => PostDetailScreen(
+        post: post,
+        sessionStamp: harness.sessionStamp,
+        isOptimistic: true,
+      ),
+    );
+
     for (final row in postOptionsMenuRows) {
       testWidgets('lists grouped entries: ${row.name}', (tester) async {
         tester.view.physicalSize = const Size(540, 1800);
@@ -52,7 +61,6 @@ void main() {
         await pumpFrames(tester);
 
         expect(openMenuRows(tester), row.expected);
-        expect(find.text('Copy link'), findsNothing);
         expect(find.text('Hide post'), findsNothing);
       });
     }

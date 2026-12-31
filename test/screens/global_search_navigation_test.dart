@@ -7,6 +7,7 @@ import 'package:coves_flutter/screens/home/global_search.dart';
 import 'package:coves_flutter/services/comment_change_broadcast.dart';
 import 'package:coves_flutter/services/coves_api_service.dart';
 import 'package:coves_flutter/services/post_change_broadcast.dart';
+import 'package:coves_flutter/widgets/user_avatar.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -131,22 +132,40 @@ void main() {
     });
   }
 
+  const postAuthor = 'did:web:example.com%3A8080';
+  const postCommunity = 'did:web:cove.example.com%3A8443';
+  const postUri = 'at://$postAuthor/social.coves.community.post/p';
   for (final (section, label, path, identifier) in [
-    ('Posts', 'Post P', postPath, removalPostUri),
+    ('Posts', 'Post P', postPath, postUri),
+    ('Posts', '@postauthor.coves.test', actorPath, postAuthor),
+    ('Posts', 'avatar', actorPath, postAuthor),
+    ('Posts', '!testcove', communityPath, postCommunity),
     ('Comments', targetText, postPath, removalPostUri),
+    ('Comments', '@commenter.coves.test', actorPath, targetAuthorDid),
+    ('Comments', 'avatar', actorPath, targetAuthorDid),
+    ('Comments', '!testcove', communityPath, postCommunity),
     ('People', '@player.test', actorPath, actor),
     ('Communities', 'Games', communityPath, community),
   ]) {
-    testWidgets('tapping a result in $section opens its destination', (
+    testWidgets('tapping $label in $section opens its destination', (
       tester,
     ) async {
       final api = MockCovesApiService();
       final auth = FakeAuthProvider();
+      final post = removalPost().post.copyWith(
+        community: CommunityRef(did: postCommunity, name: 'testcove'),
+      );
+      final result = FeedViewPost(
+        post: post.copyWith(
+          uri: postUri,
+          author: AuthorView(did: postAuthor, handle: 'postauthor.coves.test'),
+        ),
+      );
       when(api.searchPosts(q: 'game', sort: 'new'))
-          .thenAnswer((_) async => TimelineResponse(feed: [removalPost()]));
+          .thenAnswer((_) async => TimelineResponse(feed: [result]));
       when(api.searchComments(q: 'game')).thenAnswer(
         (_) async => (
-          comments: [(comment: liveTarget().comment, post: removalPost().post)],
+          comments: [(comment: liveTarget().comment, post: post)],
           cursor: null,
         ),
       );
@@ -199,13 +218,17 @@ void main() {
       await tester.enterText(find.byType(TextField), 'game');
       await tester.pump(const Duration(milliseconds: 350));
       await tester.pumpAndSettle();
-      await tester.tap(find.text(label, findRichText: true).first);
+      await tester.tap(
+        label == 'avatar'
+            ? find.byType(UserAvatar)
+            : find.text(label, findRichText: true).first,
+      );
       await tester.pumpAndSettle();
 
       expect(destination.fullPath, path);
       expect(destination.pathParameters.values.single, identifier);
       expect(destination.uri.queryParameters, {
-        if (section == 'Comments') 'comment': targetUri,
+        if (section == 'Comments' && path == postPath) 'comment': targetUri,
       });
     });
   }

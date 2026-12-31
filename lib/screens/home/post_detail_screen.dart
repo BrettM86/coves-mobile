@@ -148,6 +148,9 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
   /// Not state: nothing redraws when it changes.
   late int _imageIndex = widget.initialImageIndex;
 
+  bool _revealed = false;
+  final _revealedSpoilers = <String>{};
+
   // ScrollController created lazily; explicit comment focus overrides
   // restoration.
   late ScrollController _scrollController;
@@ -342,7 +345,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
         // action bar picks the vote up from this rebuild.
         setState(() {
           hydrator.hydratePost(result.post);
-          _post = _post.copyWith(post: result.post);
+          _replacePost(_post.copyWith(post: result.post));
           _postVoteHydration = _PostVoteHydration.current;
         });
         return;
@@ -494,15 +497,30 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
     // router page rebuilds) rebuild it from a stale snapshot; adopting it
     // for the same post would revert a published replacement.
     if (widget.post.post.uri != _post.post.uri) {
-      _post = widget.post;
+      _replacePost(widget.post);
       _imageIndex = widget.initialImageIndex;
     }
+  }
+
+  // The header may be offscreen when the post changes. Never apply its
+  // reveal choices to another revision, even at the same character offsets.
+  void _replacePost(FeedViewPost next) {
+    if (_post.post.uri != next.post.uri ||
+        _post.post.cid != next.post.cid ||
+        _post.post.isSensitive != next.post.isSensitive ||
+        next.tombstone != null) {
+      _revealed = false;
+      _revealedSpoilers.clear();
+    }
+    _post = next;
   }
 
   void _onPostChanged(PostChange change) {
     switch (change) {
       case PostReplaced(:final post) when post.uri == _post.post.uri:
-        setState(() => _post = _post.copyWith(post: post).withTombstone(null));
+        setState(
+          () => _replacePost(_post.copyWith(post: post).withTombstone(null)),
+        );
         // A server view no longer draws from the composer's files; a copy
         // of the optimistic post (a moderation update) still does.
         if (!_drawsFromOwnedImageFiles(post)) {
@@ -516,7 +534,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
       case PostWithheld(:final uri, :final tombstone)
           when uri == _post.post.uri:
         _focus = _CommentFocus.inactive;
-        setState(() => _post = _post.withTombstone(tombstone));
+        setState(() => _replacePost(_post.withTombstone(tombstone)));
       case PostReplaced() || PostRemoved() || PostWithheld():
         break;
     }
@@ -1512,6 +1530,8 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                       ),
                       PostOptionsMenu(
                         post: _post,
+                        concealed: _post.post.isSensitive && !_revealed,
+                        revealedSpoilers: _revealedSpoilers,
                         sessionStamp: widget.sessionStamp,
                         onDeleted: _leaveAfterDelete,
                         anchorBuilder: (context, controller) => Tooltip(
@@ -1572,6 +1592,12 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                   // when time changes
                                   _PostHeader(
                                     post: _post,
+                                    revealed: _revealed,
+                                    revealedSpoilers: _revealedSpoilers,
+                                    onRevealChanged: (value) => setState(() {
+                                      _revealed = value;
+                                      _revealedSpoilers.clear();
+                                    }),
                                     initialImageIndex: _imageIndex,
                                     onImagePageChanged: (index) =>
                                         _imageIndex = index,
@@ -1715,12 +1741,18 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
 class _PostHeader extends StatelessWidget {
   const _PostHeader({
     required this.post,
+    required this.revealed,
+    required this.revealedSpoilers,
+    required this.onRevealChanged,
     required this.initialImageIndex,
     required this.onImagePageChanged,
     required this.currentTimeNotifier,
   });
 
   final FeedViewPost post;
+  final bool revealed;
+  final Set<String> revealedSpoilers;
+  final ValueChanged<bool> onRevealChanged;
   final int initialImageIndex;
   final ValueChanged<int> onImagePageChanged;
   final ValueNotifier<DateTime?> currentTimeNotifier;
@@ -1732,6 +1764,9 @@ class _PostHeader extends StatelessWidget {
       builder: (context, currentTime, child) {
         return DetailedPostView(
           post: post,
+          revealed: revealed,
+          revealedSpoilers: revealedSpoilers,
+          onRevealChanged: onRevealChanged,
           currentTime: currentTime,
           initialImageIndex: initialImageIndex,
           onImagePageChanged: onImagePageChanged,

@@ -7,8 +7,10 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mockito/mockito.dart';
+import 'package:url_launcher_platform_interface/url_launcher_platform_interface.dart';
 
 import '../test_helpers/community_feed_harness.dart';
+import '../test_helpers/mock_url_launcher_platform.dart';
 import '../test_helpers/test_mocks.dart';
 
 const _description =
@@ -36,27 +38,26 @@ List<String> _captureClipboard(WidgetTester tester) {
   return copied;
 }
 
-/// The description `Text` inside the community header.
+/// The description paragraph inside the community header.
 Finder _headerDescription() => find.descendant(
   of: find.byType(CommunityHeader),
-  matching: find.text(_description),
+  matching: find.text(_description, findRichText: true),
 );
 
-/// The description `Text` on the About tab: the same text outside the header.
-Finder _aboutDescription() => find.byElementPredicate(
-  (element) =>
-      element.widget is Text &&
-      (element.widget as Text).data == _description &&
-      element.findAncestorWidgetOfExactType<CommunityHeader>() == null,
-);
+/// The description paragraph on the About tab, outside the header.
+Finder _aboutDescription([String description = _description]) =>
+    find.byElementPredicate(
+      (element) =>
+          element.widget is RichText &&
+          (element.widget as RichText).text.toPlainText() == description &&
+          element.findAncestorWidgetOfExactType<CommunityHeader>() == null,
+    );
 
 /// Global center of [word] inside the paragraph that [text] renders.
 Offset _wordCenter(WidgetTester tester, Finder text, String word) {
   expect(text, findsOneWidget);
-  final paragraph = tester.renderObject<RenderParagraph>(
-    find.descendant(of: text, matching: find.byType(RichText)),
-  );
-  final start = _description.indexOf(word);
+  final paragraph = tester.renderObject<RenderParagraph>(text);
+  final start = paragraph.text.toPlainText().indexOf(word);
   final boxes = paragraph.getBoxesForSelection(
     TextSelection(baseOffset: start, extentOffset: start + word.length),
   );
@@ -97,7 +98,10 @@ int _visibleHandleCount(WidgetTester tester) {
 }
 
 /// Pumps the community screen for `tidepools` on its Feed tab.
-Future<void> _pumpCommunity(WidgetTester tester) async {
+Future<void> _pumpCommunity(
+  WidgetTester tester, {
+  String description = _description,
+}) async {
   tester.view.physicalSize = const Size(400, 900);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
@@ -111,7 +115,7 @@ Future<void> _pumpCommunity(WidgetTester tester) async {
       did: communityFeedTestDid,
       name: 'tidepools',
       displayName: 'Tidepools',
-      description: _description,
+      description: description,
       subscriberCount: 1234,
     ),
   );
@@ -140,6 +144,46 @@ Future<void> _openAboutTab(WidgetTester tester) async {
 
 void main() {
   final android = TargetPlatformVariant.only(TargetPlatform.android);
+
+  testWidgets('tapping the header description opens About', (tester) async {
+    await _pumpCommunity(tester);
+    expect(_aboutDescription(), findsNothing);
+    await tester.tapAt(_wordCenter(tester, _headerDescription(), 'creatures'));
+    await tester.pumpAndSettle();
+    expect(_aboutDescription(), findsOneWidget);
+  });
+
+  testWidgets('tapping the About DID copies the community DID', (tester) async {
+    final copied = _captureClipboard(tester);
+    await _pumpCommunity(tester);
+    await _openAboutTab(tester);
+    final did = find.text(communityFeedTestDid);
+    await tester.ensureVisible(did);
+    await tester.pumpAndSettle();
+    await tester.tap(did);
+    await tester.pumpAndSettle();
+    expect(copied, [communityFeedTestDid]);
+  });
+
+  testWidgets('only the URL in the About description opens a link', (
+    tester,
+  ) async {
+    final previous = UrlLauncherPlatform.instance;
+    final launcher = MockUrlLauncherPlatform();
+    UrlLauncherPlatform.instance = launcher;
+    addTearDown(() => UrlLauncherPlatform.instance = previous);
+    const url = 'https://example.org/pools';
+    const description = 'Visit $url today';
+    await _pumpCommunity(tester, description: description);
+    await _openAboutTab(tester);
+    final about = _aboutDescription(description);
+    await tester.tapAt(_wordCenter(tester, about, 'Visit'));
+    await tester.pumpAndSettle();
+    expect(launcher.launchedUrls, isEmpty);
+    await tester.tapAt(_wordCenter(tester, about, 'example'));
+    await tester.pumpAndSettle();
+    expect(launcher.launchedUrls, [url]);
+  });
 
   testWidgets(
     'Select all then Copy on the About-tab description copies only the '
@@ -186,12 +230,7 @@ void main() {
 
       expect(_aboutDescription(), findsOneWidget);
       expect(
-        tester.getSemantics(
-          find.descendant(
-            of: _aboutDescription(),
-            matching: find.byType(RichText),
-          ),
-        ),
+        tester.getSemantics(_aboutDescription()),
         isSemantics(
           label: 'Rock pools and the creatures in them.\nNew members welcome.',
         ),

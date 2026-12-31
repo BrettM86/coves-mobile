@@ -26,6 +26,7 @@ import '../../services/post_change_broadcast.dart';
 import '../../services/seen_reporter.dart';
 import '../../services/viewer_state_hydrator.dart';
 import '../../theme/coves_palette.dart';
+import '../../utils/clipboard.dart';
 import '../../utils/community_handle_utils.dart';
 import '../../utils/cursor_pagination_controller.dart';
 import '../../utils/display_utils.dart';
@@ -47,6 +48,7 @@ import '../../widgets/loading_error_states.dart';
 import '../../widgets/paginated_sliver_list.dart';
 import '../../widgets/post_card.dart';
 import '../../widgets/post_tombstone_card.dart';
+import '../../widgets/rich_text_renderer.dart';
 import '../../widgets/seen_tracker.dart';
 import '../../widgets/separated_selection_area.dart';
 import '../../widgets/share_button.dart';
@@ -1002,6 +1004,9 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen> {
                         bottom: 0,
                         child: CommunityHeader(
                           community: _community,
+                          onDescriptionTap: _selectedTabIndex == 0
+                              ? () => _onTabChanged(1)
+                              : null,
                           viewerRole: viewer?.role,
                         ),
                       ),
@@ -1601,7 +1606,7 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen> {
                   border: Border.all(color: palette.border),
                 ),
                 child: SeparatedSelectionArea(
-                  child: Text(
+                  child: RichTextRenderer.withLinks(
                     _community!.description!,
                     style: TextStyle(
                       fontSize: 15,
@@ -1669,11 +1674,21 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen> {
                         : 'Private',
                   ),
                   const SizedBox(height: 12),
-                  _AboutStatRow(
-                    icon: Icons.qr_code_2,
-                    label: 'DID',
-                    value: _community!.did,
-                    isMonospace: true,
+                  Material(
+                    color: Colors.transparent,
+                    child: InkWell(
+                      onTap: () => copyToClipboard(
+                        context,
+                        _community!.did,
+                        label: 'DID',
+                      ),
+                      child: _AboutStatRow(
+                        icon: Icons.qr_code_2,
+                        label: 'DID',
+                        value: _community!.did,
+                        isMonospace: true,
+                      ),
+                    ),
                   ),
                 ],
               ),
